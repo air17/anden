@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffdf5"/><stop offset="1" stop-color="#dce4df"/></linearGradient><linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2e4b59"/><stop offset="1" stop-color="#172b38"/></linearGradient></defs>
+<rect width="512" height="512" rx="112" fill="#172b38"/>
+<!-- Perspective rails and a quiet platform edge. -->
+<path d="M208 368 166 432M294 368 336 432" fill="none" stroke="#5d7379" stroke-width="12" stroke-linecap="round"/>
+<path d="M190 404H312M182 422H324" stroke="#39515c" stroke-width="8" stroke-linecap="round"/>
+<path d="M367 263v133l42 35" fill="none" stroke="#304953" stroke-width="10" stroke-linecap="round"/>
+<!-- Rounded, contemporary metro nose, moving towards the viewer. -->
+<path d="M132 256c0-71 41-114 119-114s119 43 119 114v91c0 31-24 52-56 52H188c-32 0-56-21-56-52Z" fill="#0e202a" opacity=".4" transform="translate(0 10)"/>
+<path d="M132 251c0-71 41-114 119-114s119 43 119 114v91c0 31-24 52-56 52H188c-32 0-56-21-56-52Z" fill="url(#body)"/>
+<rect x="218" y="155" width="66" height="17" rx="8.5" fill="#ec653e"/>
+<path d="M162 249c0-43 25-66 89-66s89 23 89 66v24c0 12-10 22-22 22H184c-12 0-22-10-22-22Z" fill="url(#glass)"/>
+<path d="m188 225 33-22M200 243l47-33" stroke="#75908f" stroke-width="8" stroke-linecap="round" opacity=".35"/>
+<path d="M251 187v104" stroke="#dce4df" stroke-width="7"/>
+<path d="M146 330c60 15 150 15 210 0" fill="none" stroke="#ec653e" stroke-width="16"/>
+<rect x="166" y="309" width="34" height="14" rx="7" fill="#fffdf5"/>
+<rect x="302" y="309" width="34" height="14" rx="7" fill="#fffdf5"/>
+<rect x="216" y="361" width="70" height="8" rx="4" fill="#a0b0ac"/>
+<!-- Departure board: amber dot-matrix “2” and arrival chevrons. -->
+<rect x="293" y="87" width="143" height="100" rx="28" fill="#10232e" stroke="#172b38" stroke-width="12"/>
+<rect x="301" y="95" width="127" height="84" rx="21" fill="#ec653e"/>
+<g fill="#172b38">
+<circle cx="324" cy="116" r="4"/><circle cx="336" cy="116" r="4"/><circle cx="348" cy="116" r="4"/>
+<circle cx="348" cy="128" r="4"/>
+<circle cx="324" cy="140" r="4"/><circle cx="336" cy="140" r="4"/><circle cx="348" cy="140" r="4"/>
+<circle cx="324" cy="152" r="4"/>
+<circle cx="324" cy="164" r="4"/><circle cx="336" cy="164" r="4"/><circle cx="348" cy="164" r="4"/>
+</g>
+<path d="m372 124 12 13-12 13m22-26 12 13-12 13" fill="none" stroke="#172b38" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,253 @@
+import {filterStations,isStale,isLikelyMetroClosed,timeLabel as baseTimeLabel,nearestStation,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
+import {chooseLanguage} from './i18n.mjs';
+import {translateNetwork} from './renfe-i18n.mjs';
+import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs';
+import {filterBoard} from './board-filters.mjs';
+const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
+const renfe=network==='renfe';
+const storagePrefix=renfe?'anden-renfe':'anden';
+const apiPrefix=renfe?'/api/renfe':'/api';
+const defaultStation=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5']}:{id:'410',name:'Almendrales',lines:['3']};
+const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
+import {applyLineColor} from './line-colors.mjs';
+const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
+let languagePreference='auto';
+try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru'].includes(saved))languagePreference=saved;}catch{}
+let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
+const t=(key,values)=>translateNetwork(lang,key,values,network);
+const timeLabel=minutes=>baseTimeLabel(minutes,lang);
+const forecastHint=arrival=>baseForecastHint(arrival,lang);
+const $=id=>document.getElementById(id);
+function localizeStatic(){
+document.documentElement.lang=lang;
+for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
+for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));
+for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
+for(const node of document.querySelectorAll('[data-i18n-placeholder]'))node.placeholder=t(node.dataset.i18nPlaceholder);
+document.querySelector('meta[name="description"]').content=t('subtitle');
+$('language-select').value=languagePreference;
+}
+localizeStatic();
+
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
+const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
+let selected=read(`${storagePrefix}-station`,defaultStation);
+if(!selected||!/^\d+$/.test(String(selected.id))||!selected.name)selected=defaultStation;
+function readLineFilters(){
+ const value=read(`${storagePrefix}-line-filters-${selected.id}`,null);
+ return Array.isArray(value)?value.filter(line=>typeof line==='string'):null;
+}
+let selectedLines=readLineFilters();
+let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
+let stationsReady;
+function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
+function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
+function notice(message,kind=''){const node=$('notice');if(node.textContent!==message)node.textContent=message;node.hidden=!message;node.dataset.kind=message?kind:'';}
+function emptyBoard(key){$('arrivals').replaceChildren(el('div','loading-card',t(key)));}
+function stationHeading(){
+ $('station-name').textContent=selected.name;
+ const lines=selected.lines||[];
+ const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
+ const allSelected=lines.every(line=>active.has(String(line).toUpperCase()));
+ $('lines').replaceChildren(...(selected.lines||[]).map(line=>{
+  const button=el('button','line-badge line-filter',line);button.type='button';applyLineColor(button,line);
+  button.dataset.line=line;
+  const enabled=selectedLines===null||selectedLines.some(value=>value.toUpperCase()===String(line).toUpperCase());
+  button.setAttribute('aria-pressed',String(enabled));button.setAttribute('aria-label',t('filterLine',{line}));
+  button.addEventListener('click',()=>{
+   const next=new Set(active),key=String(line).toUpperCase();
+   if(allSelected){next.clear();next.add(key);}
+   else if(next.has(key))next.delete(key);else next.add(key);
+   selectedLines=lines.filter(value=>next.has(String(value).toUpperCase()));save(`${storagePrefix}-line-filters-${selected.id}`,selectedLines);
+   stationHeading();$('lines').querySelector(`[data-line="${CSS.escape(String(line))}"]`)?.focus({preventScroll:true});
+   if(current)render(current);
+  });return button;
+ }));
+ if(!allSelected){
+  const reset=el('button','line-filter-reset','×');reset.type='button';
+  reset.setAttribute('aria-label',t('resetLineFilters'));reset.title=t('resetLineFilters');
+  reset.addEventListener('click',()=>{
+   selectedLines=null;save(`${storagePrefix}-line-filters-${selected.id}`,null);
+   stationHeading();$('lines').querySelector('button')?.focus({preventScroll:true});
+   if(current)render(current);
+  });$('lines').append(reset);
+ }
+}
+function updateCardAges(){
+ if(renfe){if(current)render(current,{updateStatus:false});return;}
+ if(current){
+  const arrivals=visibleArrivals(current.arrivals||[]);
+  const keys=arrivals.map(a=>JSON.stringify([current.station?.id,a.line,a.destination,a.platform]));
+  const cards=Array.from($('arrivals').querySelectorAll('.arrival'));
+  if(cards.length!==keys.length||cards.some((card,i)=>card.dataset.rowKey!==keys[i]))render(current,{updateStatus:false});
+  for(const [index,card] of Array.from($('arrivals').querySelectorAll('.arrival')).entries()){
+   const a=arrivals[index];if(a)updateEstimate(card,a);
+  }
+ }
+ for(const row of $('arrivals').querySelectorAll('[data-generated-at]')){
+  const stale=isStale(row.dataset.generatedAt);row.hidden=!stale;
+  if(stale){const time=forecastAsOf(row.dataset.generatedAt,lang);const text=time?t('oldForecastAt',{time}):t('oldForecast');if(row.textContent!==text)row.textContent=text;}
+ }
+}
+function status(updateAges=true){
+ // The feed badge describes the last fetch, not the age of any single direction.
+ const offline=navigator.onLine===false;
+ const stale=offline||loadError!==null||!current||isStale(current.fetchedAt)||(renfe&&isRenfeSourceStale(current.generatedAt));
+ const label=t(stale?'notLive':'live'),indicator=$('live-status');indicator.classList.toggle('stale',stale);
+ if(indicator.textContent.trim()!==label)indicator.replaceChildren(el('i'),document.createTextNode(label));
+ if(updateAges)updateCardAges();
+ const kind=$('notice').dataset.kind;
+ if(kind==='switching')return;
+ const hasSaved=current&&visibleArrivals(current.arrivals||[]).length>0;
+ let key;
+ if(offline)key=hasSaved?'offline':'offlineEmpty';
+ else if(loadError==='source')key=hasSaved?'sourceFailedSaved':'sourceFailed';
+ else if(loadError==='server')key=hasSaved?'serverFailedSaved':'serverFailed';
+ else if(current&&stale)key=renfe&&isRenfeSourceStale(current.generatedAt)?'renfeStale':'stale';
+ if(key){
+  const closureHint=!renfe&&(key==='sourceFailed'||key==='sourceFailedSaved')&&isLikelyMetroClosed();
+  notice(t(key)+(closureHint?' '+t('sourceLikelyClosed'):''),'auto');
+ }
+ else if(kind==='auto')notice('');
+}
+let openForecastCard=null;
+function updateEstimate(card,a){
+ const eta=card.querySelector('.eta');
+ const numeric=typeof a.minutes==='number'&&a.minutes>0;
+ const label=timeLabel(a.minutes),cls=numeric?'eta-number':'eta-word';
+ if(eta.firstElementChild?.className!==cls||eta.firstElementChild?.textContent!==label){
+  eta.replaceChildren(el('span',cls,label));
+  if(numeric)eta.append(el('span','eta-unit',t('minutes')));
+ }
+ const next=card.querySelector('.next-train');
+ if(typeof a.nextMinutes!=='number'){next?.remove();return;}
+ const text=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
+ if(next){if(next.textContent!==text)next.textContent=text;}
+ else card.querySelector('.subline').after(el('span','next-train',text));
+}
+function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');openForecastCard.querySelector('.forecast-hint').hidden=true;openForecastCard=null;}
+function render(data,{updateStatus=true}={}){
+ const expanded=openForecastCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey;
+ closeForecastHint();current=data;const fragment=document.createDocumentFragment();
+ for(const [index,a] of visibleArrivals(data.arrivals||[]).entries()){
+  const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify([data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
+  const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||t('unknownDirection')));
+  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(document.createTextNode(a.platform?t('platform',{platform:a.platform}):t('firstTrain')));direction.append(sub);
+  const eta=el('span','eta');const numeric=typeof a.minutes==='number'&&a.minutes>0;eta.append(el('span',numeric?'eta-number':'eta-word',timeLabel(a.minutes)));if(numeric)eta.append(el('span','eta-unit',t('minutes')));
+  if(renfe){
+   direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
+   if(a.realtime!==true)direction.append(el('span','renfe-scheduled',t('renfeScheduled')));
+  }
+  if(typeof a.nextMinutes==='number'){
+   let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
+   if(renfe&&a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
+   direction.append(el('span','next-train',nextText));
+  }
+  if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
+  const hint=el('span','forecast-hint',forecastHint(a));hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');card.setAttribute('aria-describedby',hint.id);
+  card.addEventListener('click',()=>{const wasOpen=openForecastCard===card;closeForecastHint();if(!wasOpen){hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;}});
+  if(expanded===card.dataset.rowKey){hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;}
+  card.append(direction,eta,hint);fragment.append(card);
+ }
+ if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));
+ $('arrivals').replaceChildren(fragment);if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
+ $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
+}
+ document.addEventListener('click',event=>{if(openForecastCard&&!openForecastCard.contains(event.target))closeForecastHint();});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeForecastHint();});
+class MetroSourceError extends Error {}
+// Match only the upstream errors returned by /api/arrivals, not arbitrary text.
+const upstreamErrors=new Set([
+ 'Metro Madrid is temporarily unavailable; no predictions were invented.',
+ 'Timed out waiting for Metro Madrid',
+]);
+async function getJSON(url){
+ const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(60000)});
+ let data;
+ try{data=await response.json();}catch(error){if(response.ok)throw error;}
+ if(!response.ok){
+  if(renfe?data?.code==='RENFE_UPSTREAM_UNAVAILABLE':upstreamErrors.has(data?.error))throw new MetroSourceError();
+  throw new Error(`HTTP ${response.status}`);
+ }
+ return data;
+}
+function markOffline(){
+ // Keep the board not live until a successful fetch, even after reconnecting.
+ loadError??='offline';
+ if(!current)emptyBoard('failed');
+ if(!busy)$('arrivals').setAttribute('aria-busy','false');
+ status();
+}
+async function refresh(options={}){
+ const silent=options.silent===true;
+ if(busy)return;
+ if(navigator.onLine===false){markOffline();return;}
+ busy=true;
+ if(!silent){$('refresh').disabled=true;$('refresh-label').textContent=t('refreshing');$('refresh-icon').classList.add('spinning');$('arrivals').setAttribute('aria-busy','true');notice('');}
+ const id=String(selected.id);
+ try{
+  const data=await getJSON(`${apiPrefix}/arrivals?station=${encodeURIComponent(id)}`);
+  if(id!==String(selected.id))return;
+  loadError=navigator.onLine===false?'offline':null;
+  render(data);
+  save(`${storagePrefix}-snapshot-${id}`,data);
+ }catch(error){
+  loadError=navigator.onLine===false?'offline':error instanceof MetroSourceError?'source':'server';
+  if(!current)emptyBoard('failed');
+ }finally{
+  busy=false;
+  if(!silent){$('refresh').disabled=false;$('refresh-label').textContent=t('refresh');$('refresh-icon').classList.remove('spinning');$('arrivals').setAttribute('aria-busy','false');}
+  if(pendingStation){const next=pendingStation;pendingStation=null;selectStation(next);}
+  else status();
+ }
+}
+function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(el('span','',station.name));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
+async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
+function selectStation(station){selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
+$('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
+const POLL_MS=15_000;
+// Background refresh: a visible tab asks for new data every 15 s without
+// flashing the refresh button.
+function pollIfVisible(){if(document.hidden||!navigator.onLine||busy)return;refresh({silent:true});}
+window.addEventListener('offline',markOffline);
+window.addEventListener('online',()=>{status();pollIfVisible();});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)return;
+ status();
+ if(loadError||!current||!(Date.now()-Date.parse(current.fetchedAt)<POLL_MS))pollIfVisible();
+});
+setInterval(()=>{status();pollIfVisible();},POLL_MS);
+function locationMessage(message,error=false){$('location-status').hidden=!message;$('location-status').textContent=message;$('location-status').classList.toggle('error',error);}
+async function locateStation(){
+ const button=$('locate');if(button.disabled)return;
+ if(!navigator.geolocation){locationMessage(t('unsupportedLocation'),true);return;}
+ const revision=selectionRevision;
+ button.disabled=true;button.setAttribute('aria-busy','true');locationMessage(t('locating'));
+ try{
+  // Ask only from the user's click; coordinates stay in this browser.
+  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:30000}));
+  await stationsReady;
+  if(!stations.some(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)))await loadStations();
+  if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
+  const nearest=nearestStation(stations,position.coords.latitude,position.coords.longitude);
+  if(!nearest){locationMessage(t('failedCoordinates'),true);return;}
+  selectStation(nearest.station);
+  const distance=nearest.distance<1000?`${Math.round(nearest.distance)} ${t('meters')}`:`${new Intl.NumberFormat(lang,{maximumFractionDigits:1,minimumFractionDigits:1}).format(nearest.distance/1000)} ${t('kilometers')}`;
+  locationMessage(t('nearest',{station:nearest.station.name,distance}));
+ }catch(error){
+  locationMessage(error.code===1?t('locationDenied'):t('locationFailed'),true);
+ }finally{button.disabled=false;button.removeAttribute('aria-busy');}
+}
+$('locate').addEventListener('click',locateStation);
+$('language-select').addEventListener('change',event=>{
+ languagePreference=event.target.value;
+ save('anden-language',languagePreference);
+ lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
+ localizeStatic();stationHeading();
+ if(pendingStation)notice(t('switching'),'switching');
+ if(current)render(current);
+ else emptyBoard(navigator.onLine===false||loadError==='source'||loadError==='server'?'failed':'loading');
+ $('refresh-label').textContent=t($('refresh').disabled?'refreshing':'refresh');
+ showResults();locationMessage($('locate').disabled?t('locating'):'');status();
+});
+stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});

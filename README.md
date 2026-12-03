@@ -1,0 +1,160 @@
+# Andén
+
+**Your next train in Madrid.** A lightweight, mobile-first PWA for Metro de Madrid and Cercanías Madrid, with clear source freshness, line filters, and an offline snapshot when you lose connectivity.
+
+**[Open Andén →](https://anden.air17.eu.org)** · [Metro](https://anden.air17.eu.org/) · [Cercanías](https://anden.air17.eu.org/renfe/) · [Report an issue](https://github.com/air17/anden/issues)
+
+<p align="center">
+  <img src="docs/screenshots/metro.png" width="310" alt="Andén Metro page on a phone">
+  <img src="docs/screenshots/cercanias.png" width="310" alt="Andén Cercanías page on a phone">
+</p>
+
+## What it does
+
+- **Two networks, one interface.** Separate Metro and Cercanías pages, each with its own station and saved board.
+- **Find your station.** Accent-insensitive name and line search across bundled catalogues of 276 Metro and 95 Cercanías stations. Use the location button to select the nearest station; coordinates are processed in the browser, not sent to the backend.
+- **Choose the lines you need.** When all lines are selected, tapping a line isolates it. Add or remove other lines with further taps; **×** restores all lines. Preferences are saved per station and network.
+- **Only the next 30 minutes.** The nearest and following train are grouped by line, destination, and platform, without merging different platforms.
+- **Less timetable clutter.** On Cercanías, when more than three groups remain, timetable-only groups are hidden unless their nearest departure is less than five minutes away. Groups with live predictions remain visible.
+- **Automatic updates.** Visible, online tabs poll every 15 seconds. The backend caches each station for 12 seconds and coalesces concurrent requests. Manual refresh is available too.
+- **Honest freshness.** Tap a card to see when its forecast was formed. Timetable-only departures are explicitly marked; fetching old source data does not turn it into a new prediction.
+- **Installable and offline-capable.** Add the PWA to your home screen. Without connectivity, the last saved board is clearly identified as a snapshot, never LIVE.
+- **Five languages.** Spanish, English, French, Ukrainian, and Russian, with automatic language selection and a persistent manual override.
+- **No account or analytics.** Preferences and snapshots live in your browser. The app does not require user API keys.
+
+## Run locally
+
+Requires **Python 3.11+**. Node.js is only needed for development tests; there is no frontend build step.
+
+```sh
+git clone https://github.com/air17/anden.git
+cd anden
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py --host 127.0.0.1 --port 8787
+```
+
+Open **http://localhost:8787** for Metro or **http://localhost:8787/renfe/** for Cercanías. The backend needs outbound HTTPS access to the transport operators. No database or API-key configuration is required.
+
+Geolocation and service workers require a secure context: localhost works for development; use HTTPS for access from another device and PWA installation.
+
+## Architecture
+
+```text
+Browser / installed PWA
+  ├─ /             Metro
+  ├─ /renfe/       Cercanías
+  └─ shared vanilla JavaScript, CSS, localStorage and service worker
+          │ JSON requests every 15 s while visible and online
+          ▼
+Python HTTP server
+  ├─ independent station caches, 12 s TTL
+  ├─ request coalescing and bounded upstream concurrency
+  ├─ Metro XML → official website fallback
+  └─ Cercanías official station departure board
+```
+
+### Project layout
+
+```text
+server.py                 HTTP routes, station catalogues, caching and Metro website parser
+app_provider.py           Metro app XML provider
+renfe_provider.py         Cercanías station-board provider
+public/                   PWA shells, shared UI, translations and assets
+public/board-filters.mjs   Line selection, departure horizon and timetable filtering
+data/                     Bundled station catalogues and coordinates
+deploy/                   Caddy and hardened systemd examples
+test_*.py                 Python unit tests
+test_*.mjs                JavaScript unit tests
+tests/                    Playwright browser tests
+docs/screenshots/         Product screenshots
+```
+
+### HTTP API
+
+```text
+GET /api/stations
+GET /api/arrivals?station=410
+GET /api/renfe/stations
+GET /api/renfe/arrivals?station=35702
+```
+
+`410` is the Metro website ID for Almendrales; `35702` is the Renfe ID for Doce de Octubre. Operator IDs are not interchangeable. The frontend defaults to these two stations.
+
+Arrival responses preserve the station, source timestamps, fetch timestamp, line, destination, and platform where available. Cercanías additionally preserves absolute departure times and whether each train has a real-time prediction. The API can return a wider horizon than the filtered UI.
+
+## Data sources and accuracy
+
+This is an **independent project**, not an official Metro de Madrid or Renfe application.
+
+### Metro
+
+The primary source is the official app's XML service, for example:
+
+```text
+https://serviciosapp.metromadrid.es/servicios/rest/teleindicadores/351
+```
+
+If that source fails or returns no platform records, the backend falls back to the official website, for example:
+
+```text
+https://www.metromadrid.es/en/metro_next_trains/modal/410
+```
+
+These IDs refer to the same station in different systems. Existing platform records with missing or old estimates do not by themselves trigger fallback.
+
+For forecasts older than 90 seconds, the UI subtracts full elapsed minutes from the original source estimate. Negative results are treated as unavailable, and a valid following train can move into the primary slot. This is a calculated countdown, not a new source prediction. **“Arriving” does not confirm that a train's doors are open.**
+
+### Cercanías
+
+The backend reads the official station departure board, for example:
+
+```text
+https://tiempo-real.renfe.com/renfe-json-cutter/write/salidas/estacion/35702.json
+```
+
+Countdowns use absolute departure timestamps. A revised departure time is a prediction, not proof that the train has departed. Trains without real-time information are marked as timetable-only. LIVE requires a fresh successful fetch and a source board no older than five minutes.
+
+### Limitations and attribution
+
+- These are publicly reachable operator endpoints, not a documented, versioned API contract with a guaranteed SLA. Availability, coverage, formats, and forecasts may change.
+- A successful request can still contain stale data. A saved offline board is not evidence that a train is currently running.
+- Times are calculated in `Europe/Madrid`, independent of the device timezone.
+- Bundled catalogues may lag network changes. Some stations or directions may have no forecast.
+- Metro de Madrid and Cercanías/Renfe logos, names, colours, and source data belong to their respective owners. Their presence identifies the data source and does not imply affiliation or grant rights to those assets.
+- Public access to an endpoint does not by itself establish an open-data licence. Check the operator's terms before redistributing source data or running a high-volume service.
+
+## Tests
+
+Python and JavaScript unit tests:
+
+```sh
+python3 -m unittest -v test_server test_provider test_renfe
+node --test test_*.mjs
+```
+
+Browser tests require Node.js with the built-in test runner (Node 20+ recommended):
+
+```sh
+npm ci
+npx playwright install chromium
+# Start the Python server in another terminal, then:
+APP_URL=http://localhost:8787 npx playwright test tests --workers=2
+```
+
+The suite covers both networks, line solo/add/reset behaviour, translated empty states, forecast aging, timetable filtering, keyboard interaction, geolocation, polling, error classification, and offline reload. Most edge cases use explicit fixtures and a controlled clock; some smoke tests exercise real upstream data, so operator outages can affect those tests.
+
+## Deployment
+
+Example configuration lives in [`deploy/`](deploy/):
+
+- `anden.service` runs the backend on loopback with a dynamic service user, filesystem restrictions, and resource limits.
+- `Caddyfile` provides HTTPS and proxies to the backend while allowing same-origin geolocation.
+
+Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The bundled Python server is intended for modest deployments. For public traffic, add appropriate rate limiting and monitoring at your reverse proxy.
+
+The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
+
+## Contributing
+
+Bug reports should include the network, station, selected lines, approximate time, UI language, and what you expected to see. Screenshots help, but avoid sharing precise location or private browser data. For code changes, preserve the distinction between source predictions, timetable data, calculated countdowns, and offline snapshots; run the relevant unit and browser tests before opening a pull request.

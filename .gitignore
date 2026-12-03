@@ -1,0 +1,23 @@
+# Dependencies and Python environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Generated test output, tools, and design iterations
+artifacts/
+test-results/
+playwright-report/
+blob-report/
+designs/
+tools/
+*.log
+.DS_Store

@@ -1,0 +1,33 @@
+const {test,expect}=require('@playwright/test');
+const base=process.env.APP_URL||'http://127.0.0.1:8789';
+test.use({locale:'ru-RU',serviceWorkers:'block'});
+test('stale platform counts down from original provider time, expires and promotes following train',async({page})=>{
+ await page.clock.install({time:new Date('2026-07-12T10:01:31Z')});
+ await page.clock.pauseAt(new Date('2026-07-12T10:01:31Z'));
+ await page.route('**/api/stations',r=>r.fulfill({json:{stations:[]}}));
+ let failed=false;
+ await page.route('**/api/arrivals?station=*',r=>failed?r.abort('failed'):r.fulfill({json:{station:{id:'410',name:'Almendrales'},fetchedAt:'2026-07-12T10:01:31Z',arrivals:[
+  {line:'3',platform:'1',destination:'Moncloa',minutes:2,nextMinutes:4,generatedAt:'2026-07-12T10:00:00Z'},
+  {line:'3',platform:'2',destination:'El Casar',minutes:7,nextMinutes:null,generatedAt:null},
+ ]}}));
+ await page.goto(base);
+ const card=page.locator('.arrival').first();
+ await expect(card.locator('.eta-number')).toHaveText('1');
+ await expect(card.locator('.next-train')).toHaveText('Следующий: через 3 мин');
+ await card.click();await expect(card.locator('.forecast-hint')).toBeVisible();
+ await page.clock.runFor(60000);
+ await expect(card.locator('.eta-word')).toHaveText('Прибывает');
+ await expect(card.locator('.next-train')).toHaveText('Следующий: через 2 мин');
+ await expect(card.locator('.forecast-hint')).toBeVisible();
+ failed=true;
+ await page.clock.runFor(60000);
+ await expect(card.locator('.eta-number')).toHaveText('1');
+ await expect(card.locator('.next-train')).toHaveCount(0);
+ await page.clock.runFor(60000);
+ await expect(card.locator('.eta-word')).toHaveText('Прибывает');
+ await page.clock.runFor(60000);
+ await expect(card.locator('.eta-word')).toHaveText('Нет прогноза');
+ await expect(page.locator('.arrival').nth(1).locator('.eta-number')).toHaveText('7');
+ const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('anden-snapshot-410')));
+ expect(stored.arrivals[0].minutes).toBe(2);expect(stored.arrivals[0].nextMinutes).toBe(4);
+});
