@@ -1,4 +1,5 @@
-import {filterStations,isStale,isLikelyMetroClosed,timeLabel as baseTimeLabel,nearestStation,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
+import {filterStations,isStale,isLikelyMetroClosed,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
+import {assessPosition} from './location-utils.mjs';
 import {chooseLanguage} from './i18n.mjs';
 import {translateNetwork} from './renfe-i18n.mjs';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs';
@@ -39,6 +40,8 @@ function readLineFilters(){
 }
 let selectedLines=readLineFilters();
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
+const savedStations=read(`${storagePrefix}-stations`,[]);
+if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
 let stationsReady;
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
@@ -225,16 +228,28 @@ async function locateStation(){
  button.disabled=true;button.setAttribute('aria-busy','true');locationMessage(t('locating'));
  try{
   // Ask only from the user's click; coordinates stay in this browser.
-  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:30000}));
-  await stationsReady;
+  const getPosition=options=>new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,options));
+  let position=null;
+  try{position=await getPosition({enableHighAccuracy:false,timeout:4000,maximumAge:30000});}
+  catch(error){if(error.code===1)throw error;}
+  if(!stations.some(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)))await stationsReady;
   if(!stations.some(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)))await loadStations();
   if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
-  const nearest=nearestStation(stations,position.coords.latitude,position.coords.longitude);
+  let assessment=position?assessPosition(stations,position.coords):{nearest:null,confident:false};
+  if(!assessment.confident){
+   locationMessage(t('refiningLocation'));
+   position=await getPosition({enableHighAccuracy:true,timeout:15000,maximumAge:0});
+   if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
+   assessment=assessPosition(stations,position.coords);
+  }
+  const {nearest,confident}=assessment;
   if(!nearest){locationMessage(t('failedCoordinates'),true);return;}
+  if(!confident){locationMessage(t('impreciseLocation'),true);return;}
   selectStation(nearest.station);
   const distance=nearest.distance<1000?`${Math.round(nearest.distance)} ${t('meters')}`:`${new Intl.NumberFormat(lang,{maximumFractionDigits:1,minimumFractionDigits:1}).format(nearest.distance/1000)} ${t('kilometers')}`;
   locationMessage(t('nearest',{station:nearest.station.name,distance}));
  }catch(error){
+  if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
   locationMessage(error.code===1?t('locationDenied'):t('locationFailed'),true);
  }finally{button.disabled=false;button.removeAttribute('aria-busy');}
 }

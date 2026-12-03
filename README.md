@@ -38,6 +38,8 @@ Open **http://localhost:8787** for Metro or **http://localhost:8787/renfe/** for
 
 Geolocation and service workers require a secure context: localhost works for development; use HTTPS for access from another device and PWA installation.
 
+Location is requested only after pressing the location button. The first request favours speed (`enableHighAccuracy: false`, 4-second timeout) and accepts cached coordinates up to **30 seconds** old. If the reported accuracy cannot clearly distinguish the nearest station from the runner-up, a fresh high-accuracy request follows (15-second timeout). If that result is still ambiguous, the station is left unchanged and the user is asked to choose manually. An already saved station catalogue can be used without waiting for its network refresh. Browser accuracy is an estimate, so this is not a guarantee of the user's exact position.
+
 ## Architecture
 
 ```text
