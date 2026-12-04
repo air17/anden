@@ -20,7 +20,7 @@
 - **Honest freshness.** Tap a card to see when its forecast was formed. Timetable-only departures are explicitly marked; fetching old source data does not turn it into a new prediction.
 - **Installable and offline-capable.** Add the PWA to your home screen. Without connectivity, the last saved board is clearly identified as a snapshot, never LIVE.
 - **Five languages.** Spanish, English, French, Ukrainian, and Russian, with automatic language selection and a persistent manual override.
-- **No account or analytics.** Preferences and snapshots live in your browser. The app does not require user API keys.
+- **No account or third-party analytics.** Preferences and snapshots live in your browser. The app does not require user API keys. The hosted instance keeps private server access logs with request time, IP address, User-Agent, requested URL, and response status; these are not published in the repository.
 
 ## Run locally
 
@@ -156,6 +156,12 @@ Example configuration lives in [`deploy/`](deploy/):
 Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The bundled Python server is intended for modest deployments. For public traffic, add appropriate rate limiting and monitoring at your reverse proxy.
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
+
+### Private access logs
+
+Caddy writes JSON Lines to `/var/log/caddy/anden-access.json`, outside the public web root, with mode `0640`. Each completed request records an ISO 8601 UTC timestamp (`ts`), the TCP peer IP (`request.remote_ip`), the User-Agent (`request.headers.User-Agent`), URL, and response status. No untrusted forwarded header is treated as the client IP; if a trusted CDN is added, configure that explicitly before interpreting these records as visitor IPs.
+
+Files rotate at 10 MiB, retaining at most 10 compressed backups. The configured 720-hour age limit applies to rotated backups during cleanup, not as a strict expiry of every entry in the active file. Do not commit logs or make them web-accessible. Automatic refreshes, static asset requests, and bots also produce entries; request counts are not unique-user counts. Fully offline activity cannot reach the server and is not recorded. Do not enable Caddy's `log_credentials` option.
 
 ## Contributing
 

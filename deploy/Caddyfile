@@ -1,5 +1,16 @@
 anden.air17.eu.org, anden.204.168.156.180.sslip.io {
     encode zstd gzip
+    log {
+        output file /var/log/caddy/anden-access.json {
+            mode 0640
+            roll_size 10MiB
+            roll_keep 10
+            roll_keep_for 720h
+        }
+        format json {
+            time_format iso8601
+        }
+    }
     header {
         X-Content-Type-Options nosniff
         Referrer-Policy strict-origin-when-cross-origin
