@@ -280,27 +280,29 @@ class Handler(SimpleHTTPRequestHandler):
         if logger is None:
             return
         try:
+            parsed = urlsplit(self.path)
+            language = self.headers.get('X-Anden-Language')
+            mode = self.headers.get('X-Anden-Language-Mode')
+            # Only actual app API calls extend usage sessions, not page loads,
+            # assets, generic crawlers, unknown endpoints or HEAD probes.
+            if (self.command != 'GET'
+                    or parsed.path not in ('/api/stations', '/api/arrivals', '/api/renfe/stations', '/api/renfe/arrivals')
+                    or language not in ('es', 'en', 'fr', 'uk', 'ru')
+                    or mode not in ('auto', 'manual')):
+                return
             ip = self.client_address[0]
             if ipaddress.ip_address(ip).is_loopback:
                 forwarded = self.headers.get('X-Anden-Client-IP')
                 if forwarded:
                     ip = str(ipaddress.ip_address(forwarded))
-            metadata = {}
-            language = self.headers.get('X-Anden-Language')
-            mode = self.headers.get('X-Anden-Language-Mode')
-            if language in ('es', 'en', 'fr', 'uk', 'ru'):
-                metadata['language'] = language
-            if mode in ('auto', 'manual'):
-                metadata['language_mode'] = mode
-            parsed = urlsplit(self.path)
-            if parsed.path.startswith('/api/'):
-                network = 'renfe' if parsed.path.startswith('/api/renfe/') else 'metro'
-                service = self.server.renfe_service if network == 'renfe' else self.server.arrival_service
-                ids = parse_qs(parsed.query).get('station', [])
-                station_id = ids[0] if len(ids) == 1 else self.headers.get('X-Anden-Station-Id')
-                station = service.stations.get(station_id)
-                if station:
-                    metadata.update(station_id=str(station['id']), station_name=station['name'], network=network)
+            metadata = {'language': language, 'language_mode': mode}
+            network = 'renfe' if parsed.path.startswith('/api/renfe/') else 'metro'
+            service = self.server.renfe_service if network == 'renfe' else self.server.arrival_service
+            ids = parse_qs(parsed.query).get('station', [])
+            station_id = ids[0] if len(ids) == 1 else self.headers.get('X-Anden-Station-Id')
+            station = service.stations.get(station_id)
+            if station:
+                metadata.update(station_id=str(station['id']), station_name=station['name'], network=network)
             logger.record(ip, self.headers.get('User-Agent', '')[:2048], metadata=metadata)
         except Exception as exc:
             # Logging must not prevent a response during a disk/database failure.
