@@ -165,7 +165,11 @@ const upstreamErrors=new Set([
  'Timed out waiting for Metro Madrid',
 ]);
 async function getJSON(url){
- const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(60000)});
+ const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(60000),headers:{
+  'X-Anden-Language':lang,
+  'X-Anden-Language-Mode':languagePreference==='auto'?'auto':'manual',
+  'X-Anden-Station-Id':String(selected.id),
+ }});
  let data;
  try{data=await response.json();}catch(error){if(response.ok)throw error;}
  if(!response.ok){

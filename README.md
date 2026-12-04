@@ -20,7 +20,7 @@
 - **Honest freshness.** Tap a card to see when its forecast was formed. Timetable-only departures are explicitly marked; fetching old source data does not turn it into a new prediction.
 - **Installable and offline-capable.** Add the PWA to your home screen. Without connectivity, the last saved board is clearly identified as a snapshot, never LIVE.
 - **Five languages.** Spanish, English, French, Ukrainian, and Russian, with automatic language selection and a persistent manual override.
-- **No account or third-party analytics.** Preferences and snapshots live in your browser. The app does not require user API keys. The hosted instance keeps private server access logs with request time, IP address, User-Agent, requested URL, and response status; these are not published in the repository.
+- **No account or third-party analytics.** Preferences and snapshots live in your browser. The app does not require user API keys. The hosted instance keeps private, five-minute sliding usage sessions with IP, User-Agent, first/last request times, UI language and selected station; these are not published in the repository.
 
 ## Run locally
 
@@ -131,7 +131,7 @@ Countdowns use absolute departure timestamps. A revised departure time is a pred
 Python and JavaScript unit tests:
 
 ```sh
-python3 -m unittest -v test_server test_provider test_renfe
+python3 -m unittest -v test_server test_provider test_renfe test_usage_log test_usage_http
 node --test test_*.mjs
 ```
 
@@ -157,11 +157,15 @@ Adapt the domain, install paths, virtual environment, and port to your host. Ser
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 
-### Private access logs
+### Private usage sessions
 
-Caddy writes JSON Lines to `/var/log/caddy/anden-access.json`, outside the public web root, with mode `0640`. Each completed request records an ISO 8601 UTC timestamp (`ts`), the TCP peer IP (`request.remote_ip`), the User-Agent (`request.headers.User-Agent`), URL, and response status. No untrusted forwarded header is treated as the client IP; if a trusted CDN is added, configure that explicitly before interpreting these records as visitor IPs.
+The backend stores private usage records in SQLite, enabled with `ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3`. The systemd unit creates this directory with mode `0700`; the database is `0600`, outside the public web root. Local development does not store usage unless this environment variable is set.
 
-Files rotate at 10 MiB, retaining at most 10 compressed backups. The configured 720-hour age limit applies to rotated backups during cleanup, not as a strict expiry of every entry in the active file. Do not commit logs or make them web-accessible. Automatic refreshes, static asset requests, and bots also produce entries; request counts are not unique-user counts. Fully offline activity cannot reach the server and is not recorded. Do not enable Caddy's `log_credentials` option.
+A device is approximated by **IP + User-Agent**, not fingerprinting or a cookie. If its next request arrives less than **300 seconds after its previous request**, the same row is updated: `last_seen`, request count, and the most recently reported UI language, language mode (`auto` / `manual`), network and selected station. `first_seen` is unchanged. The window slides on every request; a gap of five minutes or more starts a new row. Static requests without UI metadata do not erase the existing metadata. Timestamps are Unix seconds in UTC.
+
+The language is the actual displayed UI language, including the resolved language when Auto is selected, not merely the browser's Accept-Language. Station names come from the server's catalogue and reflect the selected board, not unfinished search text. Language changes are recorded on the next API request, including the automatic poll. Caddy overwrites `X-Anden-Client-IP` with its TCP peer address; the backend accepts it only from a loopback proxy. If a trusted CDN is added, configure that explicitly first.
+
+There is no separate per-request access log, no import of the previous log format, and no backwards-compatibility schema. Never commit the database or expose it over HTTP. Shared IPs and identical User-Agents can merge devices; network changes can split one device into multiple records. Bots and automatic refreshes are included; fully offline activity cannot be recorded.
 
 ## Contributing
 
