@@ -1,4 +1,6 @@
+import {zhMessages} from './zh-i18n.mjs';
 export const messages = {
+  zh: zhMessages,
   "es": {
     "heroFirst": "Tu próximo",
     "heroLast": "tren",

@@ -5,7 +5,7 @@ import {renfeMessages,translateNetwork} from './public/renfe-i18n.mjs';
 
 test('Renfe dictionaries cover all supported languages without leaking Metro labels',()=>{
  const keys=Object.keys(renfeMessages.en).sort();
- for(const lang of ['es','en','fr','uk','ru']){
+ for(const lang of ['es','en','fr','uk','ru','zh']){
   assert.deepEqual(Object.keys(renfeMessages[lang]).sort(),keys);
   for(const key of keys)assert.ok(translateNetwork(lang,key,{},'renfe').length);
   assert.equal(translateNetwork(lang,'refresh',{},'renfe'),translate(lang,'refresh'));

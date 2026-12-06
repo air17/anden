@@ -41,3 +41,7 @@ class UsageHTTPTests(unittest.TestCase):
         requests.get(self.base+'/api/renfe/stations',headers={'X-Anden-Language':'en','X-Anden-Language-Mode':'manual','X-Anden-Station-Id':'35702'},timeout=3)
         data=self.http.usage_log.record.call_args.kwargs['metadata']
         self.assertEqual(data['station_name'],'Doce de Octubre');self.assertEqual(data['network'],'renfe')
+    def test_french_and_chinese_are_accepted_by_usage_filter(self):
+        for language in ('fr', 'zh'):
+            requests.get(self.base+'/api/stations',headers={'X-Anden-Language':language,'X-Anden-Language-Mode':'auto','X-Anden-Station-Id':'410'},timeout=3)
+            self.assertEqual(self.http.usage_log.record.call_args.kwargs['metadata']['language'],language)

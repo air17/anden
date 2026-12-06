@@ -12,6 +12,9 @@ test('first matching browser preference wins, including aliases and regions',()=
   [['de-DE','it-IT','uk-UA','es-ES'],'uk'],
   [['en-GB','es'],'en'],
   [['ru-RU','en'],'ru'],
+  [['zh-CN','en'],'zh'],
+  [['cmn-Hans-CN','en'],'zh'],
+  [['fr-FR','zh-CN'],'fr'],
   [[' ES-mx '],'es']
  ]) assert.equal(chooseLanguage(preferences),expected,preferences.join(', '));
 });
@@ -41,9 +44,9 @@ test('falls back to English without a match; ignores invalid tags and non-region
  assert.equal(translate('en','missingKey'),'missingKey');
 });
 
-test('all five dictionaries expose distinct failure states, with no tagline',()=>{
+test('all six dictionaries expose distinct failure states, with no tagline',()=>{
  const states=['sourceFailed','sourceFailedSaved','serverFailed','serverFailedSaved','offline','offlineEmpty','failed'];
- const languages=['en','es','fr','uk','ru'];
+ const languages=['en','es','fr','uk','ru','zh'];
  assert.deepEqual(Object.keys(messages).sort(),[...languages].sort());
  const keys=Object.keys(messages.en).sort();
  for(const lang of languages){
@@ -62,7 +65,7 @@ test('all five dictionaries expose distinct failure states, with no tagline',()=
 });
 
 test('time labels omit the city, without changing Metro branding or the forecast timezone',()=>{
- const city=/madrid|мадрид/iu;
+ const city=/madrid|мадрид|马德里/iu;
  for(const [lang,dictionary] of Object.entries(messages)){
   const generated=forecastHint({generatedAt:'2026-07-01T12:34:56Z'},lang);
   const stale=translate(lang,'oldForecastAt',{time:'14:34:56'});

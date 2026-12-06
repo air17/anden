@@ -13,7 +13,7 @@ const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
 import {applyLineColor} from './line-colors.mjs';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
-try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru'].includes(saved))languagePreference=saved;}catch{}
+try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru','zh'].includes(saved))languagePreference=saved;}catch{}
 let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
 const t=(key,values)=>translateNetwork(lang,key,values,network);
 const timeLabel=minutes=>baseTimeLabel(minutes,lang);

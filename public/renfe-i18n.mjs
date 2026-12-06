@@ -1,7 +1,9 @@
 import {translate} from './i18n.mjs';
+import {zhRenfeMessages} from './zh-i18n.mjs';
 
 // Network-specific copy; all shared controls keep the existing locale rules.
 export const renfeMessages={
+ zh:zhRenfeMessages,
  es:{
   subtitle:'Próximos trenes de Cercanías Madrid.',stationTitle:'ESTACIÓN DE CERCANÍAS',dialogTitle:'Estación de Cercanías',
   credit:'Datos de Renfe',disclaimer:'Las horas son aproximadas. Los datos sin previsión en tiempo real se indican como horarios.',

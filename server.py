@@ -287,7 +287,7 @@ class Handler(SimpleHTTPRequestHandler):
             # assets, generic crawlers, unknown endpoints or HEAD probes.
             if (self.command != 'GET'
                     or parsed.path not in ('/api/stations', '/api/arrivals', '/api/renfe/stations', '/api/renfe/arrivals')
-                    or language not in ('es', 'en', 'fr', 'uk', 'ru')
+                    or language not in ('es', 'en', 'fr', 'uk', 'ru', 'zh')
                     or mode not in ('auto', 'manual')):
                 return
             ip = self.client_address[0]
