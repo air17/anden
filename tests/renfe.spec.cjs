@@ -65,7 +65,7 @@ test('fresh fetch does not make an old feed live; distinguish source and backend
  // A Metro closure hint would normally be active at 03:00 in the operator timezone.
  await page.clock.setFixedTime(new Date('2026-07-12T01:00:00Z'));
  await page.route('**/api/renfe/arrivals?station=*',r=>r.fulfill({status:503,json:{code:'RENFE_UPSTREAM_UNAVAILABLE',error:'explicit fixture'}}));
- await page.locator('#refresh').click();await expect(page.locator('#notice')).toContainText('Cercanías departure information is temporarily unavailable');
+ await page.locator('#refresh').click();await expect(page.locator('#notice')).toContainText('Cercanías departure information is unavailable');
  await expect(page.locator('#notice')).not.toContainText(/closed|01:30|06:00/);
  await page.route('**/api/renfe/arrivals?station=*',r=>r.fulfill({status:502,json:{error:'generic backend failure'}}));
  await page.locator('#refresh').click();await expect(page.locator('#notice')).toContainText("Can't reach our service");

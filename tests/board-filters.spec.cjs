@@ -3,7 +3,7 @@ const base=process.env.APP_URL||'http://127.0.0.1:8793';
 const now=Date.parse('2026-07-12T10:00:00Z');
 const iso=seconds=>new Date(now+seconds*1000).toISOString();
 test.use({locale:'en-GB',serviceWorkers:'block'});
-for(const network of ['renfe','metro'])test(`${network}: operator logos, persisted line toggles, keyboard and 30-minute horizon`,async({page})=>{
+for(const network of ['renfe','metro'])test(`${network}: operator logos, persisted line toggles, keyboard and operator-specific train horizon`,async({page})=>{
  await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now));
  const renfe=network==='renfe',prefix=renfe?'/api/renfe':'/api';
  const station=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5','C4a']}:{id:'410',name:'Almendrales',lines:['3','5']};
@@ -16,24 +16,24 @@ for(const network of ['renfe','metro'])test(`${network}: operator logos, persist
  await page.goto(base+(renfe?'/renfe/':'/'));
  await expect(page.locator('.network-nav')).toHaveText('MetroCercanías');
  for(const image of await page.locator('.operator-logo').all())expect(await image.evaluate(n=>n.complete&&n.naturalWidth>0)).toBe(true);
- await expect(page.locator('.arrival')).toHaveCount(2);
- await expect(page.locator('.next-train')).toHaveCount(0);
+ await expect(page.locator('.arrival')).toHaveCount(renfe?2:3);
+ await expect(page.locator('.next-train')).toHaveCount(renfe?0:1);
  const button=page.locator(`#lines [data-line="${a}"]`);
  await expect(button).toHaveAttribute('aria-pressed','true');await button.click();
  await expect(page.locator('.arrival')).toHaveCount(1);await expect(page.locator('.arrival .line-badge')).toHaveText(a);
  await page.reload();await expect(button).toHaveAttribute('aria-pressed','true');await expect(page.locator('.arrival')).toHaveCount(1);
  const other=page.locator(`#lines [data-line="${b}"]`);
  await other.focus();await page.keyboard.press('Space');await expect(other).toHaveAttribute('aria-pressed','true');
- await expect(page.locator('.arrival')).toHaveCount(2);
+ await expect(page.locator('.arrival')).toHaveCount(renfe?2:3);
  // Even an explicitly selected full set must switch to one line on the next tap.
- await other.click();await expect(page.locator('.arrival')).toHaveCount(1);await expect(page.locator('.arrival .line-badge')).toHaveText(b);
+ await other.click();await expect(page.locator('.arrival')).toHaveCount(renfe?1:2);await expect(page.locator('.arrival .line-badge')).toHaveText(renfe?[b]:[b,b]);
  await expect(page.locator('.line-filter-reset')).toHaveAccessibleName('Reset: show all lines');
- await page.locator('.line-filter-reset').click();await expect(page.locator('.arrival')).toHaveCount(2);
+ await page.locator('.line-filter-reset').click();await expect(page.locator('.arrival')).toHaveCount(renfe?2:3);
  await expect(page.locator('.line-filter-reset')).toHaveCount(0);
- await page.reload();await expect(page.locator('.arrival')).toHaveCount(2);
+ await page.reload();await expect(page.locator('.arrival')).toHaveCount(renfe?2:3);
  await button.click();await button.click();
  await expect(page.locator('.arrival')).toHaveCount(0);await expect(page.locator('.loading-card')).toHaveText('Select at least one line.');
  await page.locator('.line-filter-reset').focus();await page.keyboard.press('Enter');
- await expect(page.locator('.arrival')).toHaveCount(2);
+ await expect(page.locator('.arrival')).toHaveCount(renfe?2:3);
  await button.click();await page.clock.runFor(15000);await expect(page.locator('.arrival')).toHaveCount(1);
 });

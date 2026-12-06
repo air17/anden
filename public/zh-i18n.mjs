@@ -2,7 +2,7 @@
 export const zhMessages={
  heroFirst:'下一班',heroLast:'列车',subtitle:'马德里地铁列车到站时间。',
  stationTitle:'地铁站',filterLine:'{line} 号线',noSelectedLines:'请至少选择一条线路。',
- resetLineFilters:'重置：显示所有线路',noFilteredArrivals:'所选线路在未来 30 分钟内没有列车。',
+ resetLineFilters:'重置：显示所有线路',noFilteredArrivals:'当前筛选条件下没有可显示的列车。',
  departures:'下一班列车',notLive:'未更新',live:'实时',loading:'正在查询到站时间…',
  updated:'更新时间',refresh:'刷新',refreshing:'正在刷新…',credit:'数据来源：马德里地铁',
  disclaimer:'显示的是预计到站时间，并非固定时刻表。',dialogTitle:'地铁站',
