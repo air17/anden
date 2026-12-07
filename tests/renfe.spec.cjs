@@ -1,5 +1,5 @@
 const {test,expect}=require('@playwright/test');
-const base=process.env.APP_URL||'http://127.0.0.1:8789';
+const base=process.env.APP_URL||'http://127.0.0.1:8793';
 const epoch=Date.parse('2026-07-12T10:00:00Z');
 const iso=offset=>new Date(epoch+offset*1000).toISOString();
 const stations=[{id:'35702',name:'Doce de Octubre',lines:['C5']},{id:'18000',name:'Atocha',lines:['C5','C4']}];
@@ -32,22 +32,24 @@ test('default, search, separate station state and shared language preference',as
  await expect(page.locator('#language-select')).toHaveValue('fr');
  await page.goto(`${base}/renfe/`);await expect(page.locator('#station-name')).toHaveText('Atocha');
 });
-test('absolute first two, independent platforms, schedule markers, countdown and hint focus survive promotion',async({page})=>{
- await fixture(page,[train(600),train(-1),train(15),train(300,{realtime:false}),train(240,{platform:'1'}),train(480,{platform:'2',realtime:false})]);
+test('absolute first two merge platforms, preserve schedule markers, countdown and hint focus on promotion',async({page})=>{
+ await fixture(page,[train(600),train(-1),train(15),train(300,{platform:'2',realtime:false}),train(240,{platform:'1',realtime:false}),train(480,{platform:'3'})]);
  await page.goto(`${base}/renfe/`);
- const cards=page.locator('.arrival'),primary=cards.filter({has:page.locator('.subline', {hasText:'Next train'})});
- await expect(cards).toHaveCount(3);
+ const cards=page.locator('.arrival'),primary=cards.first();
+ await expect(cards).toHaveCount(1);
  await expect(primary.locator('.eta-number')).toHaveText('1');
- await expect(primary.locator('.next-train')).toContainText('5');
+ await expect(primary.locator('.next-train')).toContainText('4');
  await expect(primary.locator('.next-train')).toContainText('Timetable only');
  await expect(primary.locator('.renfe-scheduled')).toHaveCount(0);
- await expect(cards.filter({hasText:'Track 2'}).locator('.renfe-scheduled')).toHaveText('Timetable only');
+ await expect(primary.locator('.next-train')).toContainText('Track 1');
  await primary.click();await expect(primary.locator('.forecast-hint')).toBeVisible();
  await page.clock.runFor(30000);
- await expect(primary.locator('.eta-number')).toHaveText('5');
- await expect(primary.locator('.next-train')).toContainText('10');
+ await expect(primary.locator('.eta-number')).toHaveText('4');
+ await expect(primary.locator('.next-train')).toContainText('5');
+ await expect(primary.locator('.next-train')).toContainText('Track 2');
+ await expect(primary.locator('.next-train')).toContainText('Timetable only');
  await expect(primary.locator('.renfe-scheduled')).toHaveText('Timetable only');
- await expect(primary.locator('.renfe-departure')).toHaveText('Departure: 12:05');
+ await expect(primary.locator('.renfe-departure')).toHaveText('Departure: 12:04');
  await expect(primary.locator('.forecast-hint')).toBeVisible();await expect(primary).toBeFocused();
  await expect(primary.locator('.forecast-hint')).not.toContainText(/Madrid/);
  await page.keyboard.press('Escape');await expect(primary.locator('.forecast-hint')).not.toBeVisible();

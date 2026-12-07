@@ -18,10 +18,13 @@ test('sorts first two departures and promotes third as earlier ones expire',()=>
  assert.equal(later.tripId,'second');assert.equal(later.minutes,3);assert.equal(later.nextArrival.tripId,'third');
  assert.deepEqual(displayRenfeArrivals(input,now+600001),[]);
 });
-test('never mixes platforms, destinations, or lines; unspecified platform groups separately',()=>{
+test('groups line and destination across platforms without losing individual track data',()=>{
  const input=[departure(120),departure(130,{platform:'1'}),departure(140,{platform:'2'}),departure(150,{destination:'Fuenlabrada'}),departure(160,{line:'C4'}),departure(180,{platform:null})];
- const rows=displayRenfeArrivals(input,now);assert.equal(rows.length,5);
- assert.equal(rows[0].nextMinutes,3);assert.equal(rows[1].nextMinutes,null);assert.equal(rows[2].nextMinutes,null);
+ const saved=structuredClone(input),rows=displayRenfeArrivals(input,now);assert.equal(rows.length,3);
+ assert.equal(rows[0].platform,null);assert.equal(rows[0].nextArrival.platform,'1');
+ const promoted=displayRenfeArrivals(input,now+130001)[0];
+ assert.equal(promoted.platform,'2');assert.equal(promoted.nextArrival.platform,null);
+ assert.deepEqual(input,saved);
 });
 test('rejects invalid timestamps and does not invent an estimate',()=>{
  assert.deepEqual(displayRenfeArrivals([departure(0,{departureAt:null}),departure(0,{departureAt:'bad'})],now),[]);

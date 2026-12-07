@@ -3,7 +3,7 @@ import {assessPosition} from './location-utils.mjs';
 import {chooseLanguage} from './i18n.mjs';
 import {translateNetwork} from './renfe-i18n.mjs';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs';
-import {filterBoard} from './board-filters.mjs';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const renfe=network==='renfe';
 const storagePrefix=renfe?'anden-renfe':'anden';
@@ -39,6 +39,7 @@ function readLineFilters(){
  return Array.isArray(value)?value.filter(line=>typeof line==='string'):null;
 }
 let selectedLines=readLineFilters();
+let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
 const savedStations=read(`${storagePrefix}-stations`,[]);
 if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
@@ -61,7 +62,7 @@ function stationHeading(){
    const next=new Set(active),key=String(line).toUpperCase();
    if(allSelected){next.clear();next.add(key);}
    else if(next.has(key))next.delete(key);else next.add(key);
-   selectedLines=lines.filter(value=>next.has(String(value).toUpperCase()));save(`${storagePrefix}-line-filters-${selected.id}`,selectedLines);
+   directionsExpanded=false;selectedLines=lines.filter(value=>next.has(String(value).toUpperCase()));save(`${storagePrefix}-line-filters-${selected.id}`,selectedLines);
    stationHeading();$('lines').querySelector(`[data-line="${CSS.escape(String(line))}"]`)?.focus({preventScroll:true});
    if(current)render(current);
   });return button;
@@ -70,7 +71,7 @@ function stationHeading(){
   const reset=el('button','line-filter-reset','×');reset.type='button';
   reset.setAttribute('aria-label',t('resetLineFilters'));reset.title=t('resetLineFilters');
   reset.addEventListener('click',()=>{
-   selectedLines=null;save(`${storagePrefix}-line-filters-${selected.id}`,null);
+   directionsExpanded=false;selectedLines=null;save(`${storagePrefix}-line-filters-${selected.id}`,null);
    stationHeading();$('lines').querySelector('button')?.focus({preventScroll:true});
    if(current)render(current);
   });$('lines').append(reset);
@@ -130,10 +131,12 @@ function updateEstimate(card,a){
 }
 function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');openForecastCard.querySelector('.forecast-hint').hidden=true;openForecastCard=null;}
 function render(data,{updateStatus=true}={}){
- const expanded=openForecastCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey;
+ const expanded=openForecastCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
  closeForecastHint();current=data;const fragment=document.createDocumentFragment();
- for(const [index,a] of visibleArrivals(data.arrivals||[]).entries()){
-  const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify([data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
+ const rows=visibleArrivals(data.arrivals||[]);
+ const board=renfe?renfeBoardPage(rows,directionsExpanded):{visible:rows};
+ for(const [index,a] of board.visible.entries()){
+  const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||t('unknownDirection')));
   const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(document.createTextNode(a.platform?t('platform',{platform:a.platform}):t('firstTrain')));direction.append(sub);
   const eta=el('span','eta');const numeric=typeof a.minutes==='number'&&a.minutes>0;eta.append(el('span',numeric?'eta-number':'eta-word',timeLabel(a.minutes)));if(numeric)eta.append(el('span','eta-unit',t('minutes')));
@@ -143,7 +146,10 @@ function render(data,{updateStatus=true}={}){
   }
   if(typeof a.nextMinutes==='number'){
    let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
-   if(renfe&&a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
+   if(renfe){
+    if(a.nextArrival?.platform!==a.platform)nextText+=` · ${a.nextArrival?.platform?t('platform',{platform:a.nextArrival.platform}):t('unknownPlatform')}`;
+    if(a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
+   }
    direction.append(el('span','next-train',nextText));
   }
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
@@ -153,7 +159,17 @@ function render(data,{updateStatus=true}={}){
   card.append(direction,eta,hint);fragment.append(card);
  }
  if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));
- $('arrivals').replaceChildren(fragment);if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
+ if(renfe&&board.hiddenCount){
+  const controls=el('div','directions-controls');
+  const toggle=el('button','directions-toggle',t(directionsExpanded?'fewerDirections':'moreDirections',{count:board.hiddenCount}));
+  toggle.id='directions-toggle';toggle.type='button';toggle.setAttribute('aria-expanded',String(directionsExpanded));
+  toggle.setAttribute('aria-controls','arrivals');
+  toggle.addEventListener('click',()=>{directionsExpanded=!directionsExpanded;render(current);$('directions-toggle')?.focus({preventScroll:true});});
+  controls.append(toggle);
+  if(!directionsExpanded)controls.append(el('p','directions-summary',t('hiddenNearest',{minutes:board.nextHidden.minutes})));
+  fragment.append(controls);
+ }
+ $('arrivals').replaceChildren(fragment);if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
  $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
 }
  document.addEventListener('click',event=>{if(openForecastCard&&!openForecastCard.contains(event.target))closeForecastHint();});
@@ -210,7 +226,7 @@ async function refresh(options={}){
 }
 function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(el('span','',station.name));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
 async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
-function selectStation(station){selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
+function selectStation(station){selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
 // Background refresh: a visible tab asks for new data every 15 s without

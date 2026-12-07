@@ -14,8 +14,8 @@
 - **Two networks, one interface.** Separate Metro and Cercanías pages, each with its own station and saved board.
 - **Find your station.** Accent-insensitive name and line search across bundled catalogues of 276 Metro and 95 Cercanías stations. Use the location button to select the nearest station; coordinates are processed in the browser, not sent to the backend.
 - **Choose the lines you need.** When all lines are selected, tapping a line isolates it. Add or remove other lines with further taps; **×** restores all lines. Preferences are saved per station and network.
-- **Useful departure horizons.** Metro shows all available forecasts, without a 30-minute cap. Cercanías prefers trains within 30 minutes; if none remain visible on the selected lines, it shows later upcoming trains instead. The nearest and following train are grouped by line, destination, and platform, without merging different platforms. Timetable decluttering never leaves the fallback board completely empty.
-- **Less timetable clutter.** On Cercanías, when more than three groups remain, timetable-only groups are hidden unless their nearest departure is less than five minutes away. Groups with live predictions remain visible.
+- **Every direction has its next train.** Metro shows all available forecasts without a time cap. Cercanías groups by line and destination, keeping its nearest train regardless of waiting time; the following train is shown only within 30 minutes. Tracks belong to each departure rather than creating duplicate direction cards.
+- **Compact boards at major stations.** Cercanías initially shows the six directions with the nearest departures. A “More N directions” button reveals the rest, with a summary of the nearest hidden departure. Line filters reset this expansion. Timetable-only departures remain available and explicitly marked, never removed just for lacking real-time data.
 - **Automatic updates.** Visible, online tabs poll every 15 seconds. The backend caches each station for 12 seconds and coalesces concurrent requests. Manual refresh is available too.
 - **Honest freshness.** Tap a card to see when its forecast was formed. Timetable-only departures are explicitly marked; fetching old source data does not turn it into a new prediction.
 - **Installable and offline-capable.** Add the PWA to your home screen. Without connectivity, the last saved board is clearly identified as a snapshot, never LIVE.
@@ -63,7 +63,7 @@ server.py                 HTTP routes, station catalogues, caching and Metro web
 app_provider.py           Metro app XML provider
 renfe_provider.py         Cercanías station-board provider
 public/                   PWA shells, shared UI, translations and assets
-public/board-filters.mjs   Line selection, departure horizon and timetable filtering
+public/board-filters.mjs   Line selection, following-train horizon and compact direction paging
 data/                     Bundled station catalogues and coordinates
 deploy/                   Caddy and hardened systemd examples
 test_*.py                 Python unit tests

@@ -16,3 +16,9 @@ test('Renfe dictionaries cover all supported languages without leaking Metro lab
  assert.equal(translateNetwork('ru','platform',{platform:'2'},'renfe'),'Путь 2');
  assert.equal(translateNetwork('en','renfeDepartureAt',{time:'12:30'},'renfe'),'Departure: 12:30');
 });
+test('direction counts have natural Russian and Ukrainian plural forms',()=>{
+ for(const [count,ru,uk] of [[1,'направление','напрямок'],[3,'направления','напрямки'],[9,'направлений','напрямків'],[11,'направлений','напрямків'],[21,'направление','напрямок']]){
+  assert.equal(translateNetwork('ru','moreDirections',{count},'renfe'),`Ещё ${count} ${ru}`);
+  assert.equal(translateNetwork('uk','moreDirections',{count},'renfe'),`Ще ${count} ${uk}`);
+ }
+});

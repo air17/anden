@@ -12,8 +12,8 @@ export function displayRenfeArrivals(arrivals,now=Date.now()){
  const upcoming=arrivals.filter(a=>Number.isFinite(Date.parse(a.departureAt))&&Date.parse(a.departureAt)>=now)
   .slice().sort((a,b)=>Date.parse(a.departureAt)-Date.parse(b.departureAt));
  for(const a of upcoming){
-  // An unspecified platform must never be merged into a known platform.
-  const key=JSON.stringify([a.line,a.destination,a.platform??null]);
+  // A direction is a line + destination; each departure retains its own platform.
+  const key=JSON.stringify([a.line,a.destination]);
   if(!groups.has(key))groups.set(key,[]);
   const group=groups.get(key);if(group.length<2)group.push(a);
  }

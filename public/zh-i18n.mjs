@@ -30,6 +30,7 @@ export const zhMessages={
 };
 
 export const zhRenfeMessages={
+ moreDirections:'再显示 {count} 个方向',fewerDirections:'收起更多方向',hiddenNearest:'隐藏方向中最近的列车将在 {minutes} 分钟后发车',unknownPlatform:'站台尚未公布',
  subtitle:'马德里 Cercanías 近郊列车的发车时间。',stationTitle:'Cercanías 车站',dialogTitle:'Cercanías 车站',
  credit:'数据来源：Renfe',disclaimer:'发车时间可能变更。没有实时预测的列车会标注“按时刻表”。',
  searchPlaceholder:'例如 Atocha 或 Doce de Octubre',platform:'{platform} 站台',
