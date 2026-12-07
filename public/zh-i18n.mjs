@@ -1,5 +1,6 @@
 // Mandarin Chinese, Simplified script. Keep official station names unchanged.
 export const zhMessages={
+ share:'分享',shareLink:'链接',shareCopied:'链接已复制。',shareManual:'复制此链接即可分享。',
  heroFirst:'下一班',heroLast:'列车',subtitle:'马德里地铁列车到站时间。',
  stationTitle:'地铁站',filterLine:'{line} 号线',noSelectedLines:'请至少选择一条线路。',
  resetLineFilters:'重置：显示所有线路',noFilteredArrivals:'当前筛选条件下没有可显示的列车。',

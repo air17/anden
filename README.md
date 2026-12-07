@@ -19,6 +19,7 @@
 - **Automatic updates.** Visible, online tabs poll every 15 seconds. The backend caches each station for 12 seconds and coalesces concurrent requests. Manual refresh is available too.
 - **Honest freshness.** Tap a card to see when its forecast was formed. Timetable-only departures are explicitly marked; fetching old source data does not turn it into a new prediction.
 - **Installable and offline-capable.** Add the PWA to your home screen. Without connectivity, the last saved board is clearly identified as a snapshot, never LIVE.
+- **Share the app.** The Share button opens the device’s share sheet where supported, otherwise copies the current network’s link. If clipboard access is blocked, it shows a selectable link. Shared links exclude query parameters and local preferences.
 - **Six languages.** Spanish, English, French, Ukrainian, Russian, and Mandarin Chinese (Simplified), with automatic language selection and a persistent manual override.
 - **No account or third-party analytics.** Preferences and snapshots live in your browser. The app does not require user API keys. The hosted instance keeps private, five-minute sliding usage sessions with IP, User-Agent, first/last request times, UI language and selected station; these are not published in the repository.
 

@@ -13,6 +13,7 @@ const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
 import {applyLineColor} from './line-colors.mjs';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
+let shareMessage=null;
 try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru','zh'].includes(saved))languagePreference=saved;}catch{}
 let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
 const t=(key,values)=>translateNetwork(lang,key,values,network);
@@ -27,6 +28,7 @@ for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(no
 for(const node of document.querySelectorAll('[data-i18n-placeholder]'))node.placeholder=t(node.dataset.i18nPlaceholder);
 document.querySelector('meta[name="description"]').content=t('subtitle');
 $('language-select').value=languagePreference;
+if(shareMessage)$('share-status').textContent=t(shareMessage);
 }
 localizeStatic();
 
@@ -274,6 +276,25 @@ async function locateStation(){
  }finally{button.disabled=false;button.removeAttribute('aria-busy');}
 }
 $('locate').addEventListener('click',locateStation);
+function showShareMessage(key){
+ shareMessage=key;$('share-status').textContent=key?t(key):'';$('share-status').hidden=!key;
+}
+$('share').addEventListener('click',async()=>{
+ const button=$('share'),url=new URL(renfe?'/renfe/':'/',location.origin).href;
+ button.disabled=true;showShareMessage(null);$('share-link').hidden=true;
+ try{
+  if(typeof navigator.share==='function'){
+   try{await navigator.share({title:'Andén',url});return;}
+   catch(error){if(error.name==='AbortError')return;}
+  }
+  try{await navigator.clipboard.writeText(url);showShareMessage('shareCopied');}
+  catch{
+   const input=$('share-link');input.value=url;input.hidden=false;input.focus();input.select();showShareMessage('shareManual');
+  }
+ }finally{button.disabled=false;}
+});
+$('share-link').addEventListener('click',event=>event.target.select());
+
 $('language-select').addEventListener('change',event=>{
  languagePreference=event.target.value;
  save('anden-language',languagePreference);

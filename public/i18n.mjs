@@ -2,6 +2,11 @@ import {zhMessages} from './zh-i18n.mjs';
 export const messages = {
   zh: zhMessages,
   "es": {
+    "share": "Compartir",
+    "shareLink": "Enlace",
+    "shareCopied": "Enlace copiado.",
+    "shareManual": "Copia este enlace para compartirlo.",
+
     "heroFirst": "Tu próximo",
     "heroLast": "tren",
     "subtitle": "Tiempos de llegada del Metro de Madrid.",
@@ -70,6 +75,11 @@ export const messages = {
     "oldForecastAt": "Previsión desactualizada · datos de las {time}"
   },
   "en": {
+    "share": "Share",
+    "shareLink": "Link",
+    "shareCopied": "Link copied.",
+    "shareManual": "Copy this link to share it.",
+
     "heroFirst": "Your next",
     "heroLast": "train",
     "subtitle": "Arrival times for the Madrid Metro.",
@@ -138,6 +148,11 @@ export const messages = {
     "oldForecastAt": "Prediction is out of date · data as of {time}"
   },
   "fr": {
+    "share": "Partager",
+    "shareLink": "Lien",
+    "shareCopied": "Lien copié.",
+    "shareManual": "Copiez ce lien pour le partager.",
+
     "heroFirst": "Votre prochain",
     "heroLast": "métro",
     "subtitle": "Heures d'arrivée des trains du métro de Madrid.",
@@ -206,6 +221,11 @@ export const messages = {
     "oldForecastAt": "Prévision périmée · données de {time}"
   },
   "uk": {
+    "share": "Поділитися",
+    "shareLink": "Посилання",
+    "shareCopied": "Посилання скопійовано.",
+    "shareManual": "Скопіюй це посилання, щоб поділитися.",
+
     "heroFirst": "Твій наступний",
     "heroLast": "поїзд",
     "subtitle": "Час прибуття поїздів у мадридському метро.",
@@ -274,6 +294,11 @@ export const messages = {
     "oldForecastAt": "Прогноз застарів · дані на {time}"
   },
   "ru": {
+    "share": "Поделиться",
+    "shareLink": "Ссылка",
+    "shareCopied": "Ссылка скопирована.",
+    "shareManual": "Скопируй эту ссылку, чтобы поделиться.",
+
     "heroFirst": "Твой следующий",
     "heroLast": "поезд",
     "subtitle": "Время прибытия поездов в мадридском метро.",
