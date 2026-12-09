@@ -48,6 +48,13 @@ if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.nam
 let stationsReady;
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
+function scheduleIcon(){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ for(const [key,value] of Object.entries({class:'schedule-icon',width:'16',height:'16',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
+ const path=document.createElementNS(ns,'path');
+ path.setAttribute('d','M2 2l20 20M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M16.33 10.17A10 10 0 0 1 19 11.83M2 8.82a15 15 0 0 1 4.18-2.65M10.66 4.07A15 15 0 0 1 22 8.82');
+ svg.append(path);return svg;
+}
 function notice(message,kind=''){const node=$('notice');if(node.textContent!==message)node.textContent=message;node.hidden=!message;node.dataset.kind=message?kind:'';}
 function emptyBoard(key){$('arrivals').replaceChildren(el('div','loading-card',t(key)));}
 function stationHeading(){
@@ -144,7 +151,7 @@ function render(data,{updateStatus=true}={}){
   const eta=el('span','eta');const numeric=typeof a.minutes==='number'&&a.minutes>0;eta.append(el('span',numeric?'eta-number':'eta-word',timeLabel(a.minutes)));if(numeric)eta.append(el('span','eta-unit',t('minutes')));
   if(renfe){
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
-   if(a.realtime!==true)direction.append(el('span','renfe-scheduled',t('renfeScheduled')));
+   if(a.realtime!==true){const scheduled=el('span','renfe-scheduled',t('renfeScheduled'));scheduled.prepend(scheduleIcon());direction.append(scheduled);}
   }
   if(typeof a.nextMinutes==='number'){
    let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
@@ -152,7 +159,9 @@ function render(data,{updateStatus=true}={}){
     if(a.nextArrival?.platform!==a.platform)nextText+=` · ${a.nextArrival?.platform?t('platform',{platform:a.nextArrival.platform}):t('unknownPlatform')}`;
     if(a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
    }
-   direction.append(el('span','next-train',nextText));
+   const following=el('span','next-train',nextText);
+   if(renfe&&a.nextArrival?.realtime!==true)following.prepend(scheduleIcon());
+   direction.append(following);
   }
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
   const hint=el('span','forecast-hint',forecastHint(a));hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');card.setAttribute('aria-describedby',hint.id);
