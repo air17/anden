@@ -151,7 +151,7 @@ function render(data,{updateStatus=true}={}){
   const eta=el('span','eta');const numeric=typeof a.minutes==='number'&&a.minutes>0;eta.append(el('span',numeric?'eta-number':'eta-word',timeLabel(a.minutes)));if(numeric)eta.append(el('span','eta-unit',t('minutes')));
   if(renfe){
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
-   if(a.realtime!==true){const scheduled=el('span','renfe-scheduled',t('renfeScheduled'));scheduled.prepend(scheduleIcon());direction.append(scheduled);}
+   if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
   if(typeof a.nextMinutes==='number'){
    let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
@@ -160,7 +160,6 @@ function render(data,{updateStatus=true}={}){
     if(a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
    }
    const following=el('span','next-train',nextText);
-   if(renfe&&a.nextArrival?.realtime!==true)following.prepend(scheduleIcon());
    direction.append(following);
   }
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}

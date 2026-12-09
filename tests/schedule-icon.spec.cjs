@@ -8,15 +8,22 @@ for(const live of [true,false])for(const nextLive of [true,false])test(`schedule
  await page.route('**/api/renfe/arrivals?station=*',r=>r.fulfill({json:{station,generatedAt:new Date(now).toISOString(),fetchedAt:new Date(now).toISOString(),arrivals:[train(2,live),train(8,nextLive)]}}));
  await page.setViewportSize({width:320,height:780});await page.goto(base+'/renfe/');
  await expect(page.locator('.arrival')).toHaveCount(1);
- await expect(page.locator('.renfe-scheduled .schedule-icon')).toHaveCount(live?0:1);
- await expect(page.locator('.next-train .schedule-icon')).toHaveCount(nextLive?0:1);
+ await expect(page.locator('.arrival > .schedule-icon')).toHaveCount(live?0:1);
+ await expect(page.locator('.next-train .schedule-icon')).toHaveCount(0);
  for(const icon of await page.locator('.schedule-icon').all())await expect(icon).toHaveAttribute('aria-hidden','true');
- if(!live)await expect(page.locator('.renfe-scheduled')).toContainText('По расписанию');
+ if(!live){
+  await expect(page.locator('.renfe-scheduled')).toContainText('По расписанию');
+  const card=await page.locator('.arrival').boundingBox(),icon=await page.locator('.arrival > .schedule-icon').boundingBox();
+  expect(icon.y-card.y).toBeGreaterThanOrEqual(8);expect(icon.y-card.y).toBeLessThanOrEqual(12);
+  expect(card.x+card.width-icon.x-icon.width).toBeGreaterThanOrEqual(8);
+  expect(card.x+card.width-icon.x-icon.width).toBeLessThanOrEqual(12);
+  expect((await page.locator('.direction').boundingBox()).y).toBeGreaterThan(icon.y+icon.height);
+ }
  await page.locator('#language-select').selectOption('zh');
  if(!live)await expect(page.locator('.renfe-scheduled')).toContainText('按时刻表');
- await expect(page.locator('.next-train .schedule-icon')).toHaveCount(nextLive?0:1);
+ await expect(page.locator('.next-train .schedule-icon')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.clock.runFor(135000);
  await expect(page.locator('.next-train')).toHaveCount(0);
- await expect(page.locator('.renfe-scheduled .schedule-icon')).toHaveCount(nextLive?0:1);
+ await expect(page.locator('.arrival > .schedule-icon')).toHaveCount(nextLive?0:1);
 });
