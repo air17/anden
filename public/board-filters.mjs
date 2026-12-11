@@ -1,12 +1,30 @@
 import {displayArrivals} from './utils.mjs';
 import {displayRenfeArrivals} from './renfe-utils.mjs';
 
+// Heuristic display suppression, not proof that two source rows are one train.
+function suppressFamilyDuplicates(arrivals,now){
+ const line=a=>String(a.line??'').trim().toUpperCase();
+ const family=a=>/^(C\d+)[AB]?$/.exec(line(a))?.[1];
+ const key=a=>{
+  const destination=String(a.destination??'').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase();
+  return family(a)&&destination?JSON.stringify([family(a),destination]):null;
+ };
+ const live=new Map();
+ for(const a of arrivals){
+  const time=Date.parse(a.departureAt),group=key(a);
+  if(a.realtime!==true||!group||!Number.isFinite(time)||time<now)continue;
+  if(!live.has(group))live.set(group,[]);
+  live.get(group).push({line:line(a),time});
+ }
+ return arrivals.filter(a=>a.realtime===true||!(live.get(key(a))??[]).some(b=>b.line!==line(a)&&Math.abs(b.time-Date.parse(a.departureAt))<=300_000));
+}
+
 export function filterBoard(arrivals,network,lines=null,now=Date.now()){
  const selected=lines===null?null:new Set(lines.map(line=>String(line).toUpperCase()));
  const input=arrivals.filter(a=>selected===null||selected.has(String(a.line).toUpperCase()));
  if(network==='renfe'){
   // Every direction keeps its nearest train. Only the following train is capped.
-  return displayRenfeArrivals(input,now).map(a=>a.nextArrival&&Date.parse(a.nextArrival.departureAt)-now>30*60000
+  return displayRenfeArrivals(suppressFamilyDuplicates(input,now),now).map(a=>a.nextArrival&&Date.parse(a.nextArrival.departureAt)-now>30*60000
    ?{...a,nextMinutes:null,nextArrival:null}:a);
  }
  return displayArrivals(input,now);
