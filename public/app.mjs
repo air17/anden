@@ -27,9 +27,24 @@ if(installButton){
  function enter(){
   if(unavailable())return;
   try{
-   const first=Number(localStorage.getItem(firstKey)),now=Date.now();
-   if(!Number.isFinite(first)||first<=0||first>now)localStorage.setItem(firstKey,String(now));
-   else eligible=now-first>=3600000;
+   if(localStorage.getItem(shownKey))return;
+   const saved=Number(localStorage.getItem(firstKey)),now=Date.now();
+   let first=Number.isFinite(saved)&&saved>0&&saved<=now?saved:now;
+   // Before visit tracking, the oldest saved board fetch is evidence of prior use.
+   // Read both networks before refresh can overwrite the current station's snapshot.
+   if(now-first<3600000){
+    for(let i=0;i<localStorage.length;i++){
+     const key=localStorage.key(i);
+     if(!/^anden-(?:renfe-)?snapshot-\d+$/.test(key))continue;
+     try{
+      const fetched=JSON.parse(localStorage.getItem(key))?.fetchedAt;
+      const time=typeof fetched==='string'?Date.parse(fetched):NaN;
+      if(time>0&&time<first)first=time;
+     }catch{/* Ignore a damaged snapshot without skipping the rest. */}
+    }
+   }
+   if(first!==saved)localStorage.setItem(firstKey,String(first));
+   eligible=now-first>=3600000;
   }catch{/* Blocked storage: keep only the manual button. */}
  }
  function invite(){
