@@ -14,6 +14,25 @@ import {applyLineColor} from './line-colors.mjs';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
+// A browser offer is the only signal that installation is actionable.
+const installButton=document.getElementById('install-app');
+if(installButton){
+ const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
+ let offer=null,installed=false;
+ const unavailable=()=>installed||standalone.matches||navigator.standalone===true;
+ function hideInstall(){offer=null;installButton.hidden=true;}
+ window.addEventListener('beforeinstallprompt',event=>{
+  if(unavailable()||typeof event.prompt!=='function')return;
+  event.preventDefault();offer=event;installButton.hidden=false;
+ });
+ window.addEventListener('appinstalled',()=>{installed=true;hideInstall();});
+ standalone.addEventListener?.('change',()=>{if(unavailable())hideInstall();});
+ installButton.addEventListener('click',async()=>{
+  const pending=offer;hideInstall();
+  if(!pending||unavailable())return;
+  try{await pending.prompt();}catch{/* Only a new browser offer can be retried. */}
+ });
+}
 try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru','zh'].includes(saved))languagePreference=saved;}catch{}
 let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
 const t=(key,values)=>translateNetwork(lang,key,values,network);

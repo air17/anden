@@ -3,6 +3,7 @@ export const messages = {
   zh: zhMessages,
   "es": {
     "share": "Compartir",
+    "installApp": "Instalar Andén",
     "shareLink": "Enlace",
     "shareCopied": "Enlace copiado.",
     "shareManual": "Copia este enlace para compartirlo.",
@@ -76,6 +77,7 @@ export const messages = {
   },
   "en": {
     "share": "Share",
+    "installApp": "Install Andén",
     "shareLink": "Link",
     "shareCopied": "Link copied.",
     "shareManual": "Copy this link to share it.",
@@ -149,6 +151,7 @@ export const messages = {
   },
   "fr": {
     "share": "Partager",
+    "installApp": "Installer Andén",
     "shareLink": "Lien",
     "shareCopied": "Lien copié.",
     "shareManual": "Copiez ce lien pour le partager.",
@@ -222,6 +225,7 @@ export const messages = {
   },
   "uk": {
     "share": "Поділитися",
+    "installApp": "Встановити Andén",
     "shareLink": "Посилання",
     "shareCopied": "Посилання скопійовано.",
     "shareManual": "Скопіюй це посилання, щоб поділитися.",
@@ -295,6 +299,7 @@ export const messages = {
   },
   "ru": {
     "share": "Поделиться",
+    "installApp": "Установить Andén",
     "shareLink": "Ссылка",
     "shareCopied": "Ссылка скопирована.",
     "shareManual": "Скопируй эту ссылку, чтобы поделиться.",
