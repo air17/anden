@@ -20,18 +20,49 @@ if(installButton){
  const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
  let offer=null,installed=false;
  const unavailable=()=>installed||standalone.matches||navigator.standalone===true;
- function hideInstall(){offer=null;installButton.hidden=true;}
+ const invitation=document.getElementById('install-return');
+ const firstKey='anden-first-visit',shownKey='anden-install-invited';
+ // Freeze eligibility on entry: a long-running first visit is not a return.
+ let eligible=false;
+ function enter(){
+  if(unavailable())return;
+  try{
+   const first=Number(localStorage.getItem(firstKey)),now=Date.now();
+   if(!Number.isFinite(first)||first<=0||first>now)localStorage.setItem(firstKey,String(now));
+   else eligible=now-first>=3600000;
+  }catch{/* Blocked storage: keep only the manual button. */}
+ }
+ function invite(){
+  if(!eligible||!invitation||!offer||unavailable()||document.hidden)return;
+  try{
+   if(localStorage.getItem(shownKey))return;
+   localStorage.setItem(shownKey,'1');
+   invitation.hidden=false;
+  }catch{/* Do not repeat an invitation we cannot remember. */}
+ }
+ function hideInstall(){offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
+ enter();
+ let awaySince=null;
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){awaySince=Date.now();return;}
+  if(awaySince!==null&&Date.now()-awaySince>=300000)enter();
+  awaySince=null;invite();
+ });
+ document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;});
  window.addEventListener('beforeinstallprompt',event=>{
   if(unavailable()||typeof event.prompt!=='function')return;
-  event.preventDefault();offer=event;installButton.hidden=false;
+  event.preventDefault();offer=event;installButton.hidden=false;invite();
  });
  window.addEventListener('appinstalled',()=>{installed=true;hideInstall();});
  standalone.addEventListener?.('change',()=>{if(unavailable())hideInstall();});
- installButton.addEventListener('click',async()=>{
+ async function requestInstall(){
   const pending=offer;hideInstall();
   if(!pending||unavailable())return;
+  try{localStorage.setItem(shownKey,'1');}catch{}
   try{await pending.prompt();}catch{/* Only a new browser offer can be retried. */}
- });
+ }
+ installButton.addEventListener('click',requestInstall);
+ document.getElementById('install-confirm')?.addEventListener('click',requestInstall);
 }
 try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru','zh'].includes(saved))languagePreference=saved;}catch{}
 let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
