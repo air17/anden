@@ -12,6 +12,8 @@ for(const renfe of [true,false])test(`track parity arrows: ${renfe?'Cercanías':
  const arrows=page.locator('.track-arrow');
  await expect(arrows).toHaveCount(renfe?4:0);
  if(!renfe)return;
+ expect(await page.locator('.subline .track-chip').first().evaluate(e=>e.offsetHeight)).toBe(18);
+ expect(await page.locator('.next-train .track-chip').first().evaluate(e=>e.offsetHeight)).toBe(16);
  await expect(page.locator('.next-train .track-arrow.even')).toHaveCount(1);
  await expect(page.locator('.subline .track-arrow.odd')).toHaveCount(2);
  await expect(page.locator('.subline .track-arrow.even')).toHaveCount(1);
