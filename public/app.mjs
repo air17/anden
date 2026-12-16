@@ -113,6 +113,18 @@ if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.nam
 let stationsReady;
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
+// Visual track identifiers only, not walking directions.
+const trackColors=['#1766bc','#bd490d','#7244af','#007967','#b12864','#476c12','#045d82','#a42f26','#554bb7','#916000'];
+function trackLabel(platform){
+ const label=el('span','track-label',t('platform',{platform}));
+ const number=Number(platform);
+ if(!renfe||!/^\d+$/.test(String(platform).trim())||!Number.isSafeInteger(number)||number<1)return label;
+ const arrow=el('span',`track-arrow ${number%2?'odd':'even'}`);
+ arrow.setAttribute('aria-hidden','true');
+ arrow.style.color=trackColors[number-1]??`hsl(${number*137.508%360} 70% 34%)`;
+ label.append(arrow);
+ return label;
+}
 function scheduleIcon(){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  for(const [key,value] of Object.entries({class:'schedule-icon',width:'16',height:'16',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -224,19 +236,20 @@ function render(data,{updateStatus=true}={}){
  for(const [index,a] of board.visible.entries()){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||t('unknownDirection')));
-  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(document.createTextNode(a.platform?t('platform',{platform:a.platform}):t('firstTrain')));direction.append(sub);
+  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(a.platform?trackLabel(a.platform):t('firstTrain'));direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
    if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
   if(typeof a.nextMinutes==='number'){
-   let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
-   if(renfe){
-    if(a.nextArrival?.platform!==a.platform)nextText+=` · ${a.nextArrival?.platform?t('platform',{platform:a.nextArrival.platform}):t('unknownPlatform')}`;
-    if(a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
-   }
+   const nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
    const following=el('span','next-train',nextText);
+   if(renfe){
+    const track=a.nextArrival?.platform;
+    if(track!==a.platform)following.append(' · ',track?trackLabel(track):t('unknownPlatform'));
+    if(a.nextArrival?.realtime!==true)following.append(` · ${t('renfeScheduled')}`);
+   }
    direction.append(following);
   }
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
