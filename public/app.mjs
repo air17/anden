@@ -275,10 +275,7 @@ function render(data,{updateStatus=true}={}){
   }
   card.addEventListener('click',()=>{
    const wasOpen=openForecastCard===card;closeForecastHint();
-   if(!wasOpen){
-    expand();
-    if(card.getBoundingClientRect().bottom>innerHeight)card.scrollIntoView({block:'start'});
-   }
+   if(!wasOpen)expand();
   });
   card.addEventListener('keydown',event=>{
    if(openForecastCard!==card)return;

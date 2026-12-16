@@ -9,13 +9,20 @@ for(const renfe of [true,false])test(`open full route ${renfe?'Cercanías':'Metr
  await page.route('**/stations',r=>r.fulfill({json:{stations:[station]}}));
  await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[train],routes:[{stops,current:1}],fetchedAt:new Date(now).toISOString()}}));
  await page.goto(base+(renfe?'/renfe/':'/'));
- const card=page.locator('.arrival');await card.press('Enter');
+ const card=page.locator('.arrival');await card.waitFor();
+ await page.evaluate(()=>document.fonts.ready);
+ const position=()=>card.evaluate(c=>[scrollY,c.getBoundingClientRect().top]);
+ await card.evaluate(c=>window.scrollBy(0,c.getBoundingClientRect().top-510));
+ const before=await position();await card.click({position:{x:30,y:30}});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+ expect(await position()).toEqual(before);
  const names=card.locator('.route-name');await expect(names).toHaveCount(renfe?3:19);
  await expect(names.first()).toHaveText(renfe?stops[0]:'El Casar');await expect(names.last()).toHaveText(train.destination);
  await expect(card.locator('[aria-current="step"] .route-name')).toHaveText(station.name);
  await expect(card.locator('.forecast-hint')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  if(!renfe){
+  await card.evaluate(c=>c.scrollIntoView({block:'start'}));
   await page.keyboard.press('End');await expect(names.last()).toBeInViewport();
   await page.keyboard.press('Home');await expect(names.first()).toBeInViewport();
  }
