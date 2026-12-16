@@ -17,7 +17,7 @@ test('Cercanías retains each direction regardless of horizon and promotes its n
  await page.locator('.line-filter-reset').click();await expect(page.locator('.arrival .line-badge')).toHaveText(['C5','C4']);
  await page.clock.runFor(135000);
  await expect(page.locator('.arrival .line-badge')).toHaveText(['C4','C5']);
- await expect(page.locator('.eta-number')).toHaveText(['33','68']);
+ await expect(page.locator('.eta-number')).toHaveText(['33','1 h 8 min']);
  // The 40-minute following train enters the inclusive horizon as time advances.
  await page.clock.runFor(465000);
  await expect(page.locator('.arrival').filter({has:page.locator('.line-badge',{hasText:'C4'})}).locator('.next-train')).toContainText('30');

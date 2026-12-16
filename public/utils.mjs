@@ -71,4 +71,10 @@ export function displayArrivals(arrivals,now=Date.now()){
  // Once the first estimate expires, the remaining following train becomes primary.
  return groupArrivals(adjusted);
 }
-export const timeLabel = (minutes,lang='ru') => minutes===null||minutes===undefined?translate(lang,'noForecast'):minutes===0?translate(lang,'arriving'):String(minutes);
+// Inline translations supply the final minute unit themselves.
+export function waitValue(minutes,lang){
+ if(minutes<=60)return String(minutes);
+ const hour={ru:'ч',uk:'год',zh:'小时'}[lang]??'h';
+ return `${Math.floor(minutes/60)} ${hour} ${minutes%60}`;
+}
+export const timeLabel = (minutes,lang='ru') => minutes===null||minutes===undefined?translate(lang,'noForecast'):minutes===0?translate(lang,'arriving'):minutes>60?`${waitValue(minutes,lang)} ${translate(lang,'minutes')}`:String(minutes);

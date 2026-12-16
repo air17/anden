@@ -12,7 +12,7 @@ test('Cercanías never suppresses timetable-only directions on a crowded board o
  await expect(page.locator('.arrival')).toHaveCount(4);
  await expect(page.locator('.arrival .line-badge')).toHaveText(['C2','C3','C1','C4']);
  for(const line of ['C2','C3','C4'])await expect(page.locator('.arrival').filter({has:page.locator('.line-badge',{hasText:line})}).locator('.renfe-scheduled')).toHaveText('Timetable only');
- await expect(page.locator('.eta-number')).toHaveText(['5','5','10','90']);
+ await expect(page.locator('.eta-number')).toHaveText(['5','5','10','1 h 30 min']);
  await page.clock.runFor(15000);await expect(page.locator('.arrival')).toHaveCount(4);
  await page.locator('#lines [data-line="C2"]').click();
  await page.locator('#lines [data-line="C3"]').click();

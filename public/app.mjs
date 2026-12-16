@@ -1,4 +1,4 @@
-import {filterStations,isStale,isLikelyMetroClosed,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
+import {filterStations,isStale,isLikelyMetroClosed,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
 import {assessPosition} from './location-utils.mjs';
 import {chooseLanguage} from './i18n.mjs';
 import {translateNetwork} from './renfe-i18n.mjs';
@@ -189,17 +189,20 @@ function status(updateAges=true){
  else if(kind==='auto')notice('');
 }
 let openForecastCard=null;
-function updateEstimate(card,a){
- const eta=card.querySelector('.eta');
+function renderEta(eta,a){
  const numeric=typeof a.minutes==='number'&&a.minutes>0;
  const label=timeLabel(a.minutes),cls=numeric?'eta-number':'eta-word';
  if(eta.firstElementChild?.className!==cls||eta.firstElementChild?.textContent!==label){
   eta.replaceChildren(el('span',cls,label));
-  if(numeric)eta.append(el('span','eta-unit',t('minutes')));
+  if(numeric&&a.minutes<=60)eta.append(el('span','eta-unit',t('minutes')));
+  eta.classList.toggle('long-wait',a.minutes>60);
  }
+}
+function updateEstimate(card,a){
+ renderEta(card.querySelector('.eta'),a);
  const next=card.querySelector('.next-train');
  if(typeof a.nextMinutes!=='number'){next?.remove();return;}
- const text=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
+ const text=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
  if(next){if(next.textContent!==text)next.textContent=text;}
  else card.querySelector('.subline').after(el('span','next-train',text));
 }
@@ -213,13 +216,13 @@ function render(data,{updateStatus=true}={}){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||t('unknownDirection')));
   const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(document.createTextNode(a.platform?t('platform',{platform:a.platform}):t('firstTrain')));direction.append(sub);
-  const eta=el('span','eta');const numeric=typeof a.minutes==='number'&&a.minutes>0;eta.append(el('span',numeric?'eta-number':'eta-word',timeLabel(a.minutes)));if(numeric)eta.append(el('span','eta-unit',t('minutes')));
+  const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
    if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
   if(typeof a.nextMinutes==='number'){
-   let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:a.nextMinutes});
+   let nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
    if(renfe){
     if(a.nextArrival?.platform!==a.platform)nextText+=` · ${a.nextArrival?.platform?t('platform',{platform:a.nextArrival.platform}):t('unknownPlatform')}`;
     if(a.nextArrival?.realtime!==true)nextText+=` · ${t('renfeScheduled')}`;
@@ -241,7 +244,7 @@ function render(data,{updateStatus=true}={}){
   toggle.setAttribute('aria-controls','arrivals');
   toggle.addEventListener('click',()=>{directionsExpanded=!directionsExpanded;render(current);$('directions-toggle')?.focus({preventScroll:true});});
   controls.append(toggle);
-  if(!directionsExpanded)controls.append(el('p','directions-summary',t('hiddenNearest',{minutes:board.nextHidden.minutes})));
+  if(!directionsExpanded)controls.append(el('p','directions-summary',t('hiddenNearest',{minutes:waitValue(board.nextHidden.minutes,lang)})));
   fragment.append(controls);
  }
  $('arrivals').replaceChildren(fragment);if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}

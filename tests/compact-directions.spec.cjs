@@ -34,7 +34,7 @@ test('following train uses inclusive 30 actual minutes, not gap or rounded minut
  await expect(page.locator('.arrival')).toHaveCount(4);
  await expect(card(page,'Boundary').locator('.next-train')).toContainText('30');
  await expect(card(page,'Outside').locator('.next-train')).toHaveCount(0);
- await expect(card(page,'Far').locator('.eta-number')).toHaveText('120');
+ await expect(card(page,'Far').locator('.eta-number')).toHaveText('2 h 0 min');
  await expect(card(page,'Far').locator('.renfe-scheduled')).toHaveText('Timetable only');
  await expect(card(page,'Far').locator('.next-train')).toHaveCount(0);
  await expect(card(page,'Farther primary').locator('.eta-number')).toHaveText('31');
@@ -57,7 +57,7 @@ test('six nearest directions initially; expand/collapse retains timetable and di
  await expect(direction(page)).toHaveText([1,2,3,4,5,6,7,45,90].map(n=>`Direction ${n}`));
  await expect(toggle).toHaveText('Show fewer directions');
  for(const n of [7,45])await expect(card(page,`Direction ${n}`).locator('.renfe-scheduled')).toHaveText('Timetable only');
- await expect(card(page,'Direction 90').locator('.eta-number')).toHaveText('90');
+ await expect(card(page,'Direction 90').locator('.eta-number')).toHaveText('1 h 30 min');
  await toggle.click();await expect(page.locator('.arrival')).toHaveCount(6);
  await expect(toggle).toHaveText('Show 3 more directions');
  await expect(page.locator('.directions-summary')).toContainText('Nearest hidden departure: 7 min');
