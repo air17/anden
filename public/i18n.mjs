@@ -1,4 +1,4 @@
-import {zhMessages} from './zh-i18n.mjs?v=38';
+import {zhMessages} from './zh-i18n.mjs?v=40';
 export const messages = {
   zh: zhMessages,
   "es": {

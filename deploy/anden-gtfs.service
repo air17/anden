@@ -1,0 +1,19 @@
+[Unit]
+Description=Refresh Madrid Cercanías route index
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=anden-gtfs
+CacheDirectory=anden-gtfs
+CacheDirectoryMode=0755
+WorkingDirectory=/opt/anden
+ExecStart=/opt/anden/venv/bin/python -B /opt/anden/renfe_directions.py
+TimeoutStartSec=180
+Nice=10
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+MemoryMax=256M

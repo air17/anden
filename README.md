@@ -159,6 +159,12 @@ Adapt the domain, install paths, virtual environment, and port to your host. Ser
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 
+### Optional Cercanías direction index
+
+`renfe_directions.py` streams Renfe’s static GTFS independently of the live board. Match trip, route, line, station and scheduled Madrid service time. Blue/left and orange/right distinguish opposite runs, not walking directions. At Atocha, Recoletos, Sol and Embajadores are blue; Entrevías, Villaverde Bajo and Méndez Álvaro are orange. A missing match leaves a neutral track badge. `nextStop` is scheduled, not a live prediction. The board remains usable without the index.
+
+For local testing set `ANDEN_GTFS_INDEX` to an absolute writable database path, run `python renfe_directions.py`, then start the server with the same environment. For production install the module under `/opt/anden`, run `systemd-sysusers "$PWD/deploy/anden-gtfs.conf"`, install `deploy/anden-gtfs.{service,timer}` under `/etc/systemd/system`, reload systemd, start `anden-gtfs.service` and enable `anden-gtfs.timer` with `--now`. The timer rebuilds `/var/cache/anden-gtfs/legs.db` twice daily by atomic replacement. Keep this generated file outside Git and the web root.
+
 ### Private usage sessions
 
 The backend stores private usage records in SQLite, enabled with `ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3`. The systemd unit creates this directory with mode `0700`; the database is `0600`, outside the public web root. Local development does not store usage unless this environment variable is set.

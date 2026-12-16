@@ -1,16 +1,16 @@
-import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=38';
-import {assessPosition} from './location-utils.mjs?v=38';
-import {chooseLanguage} from './i18n.mjs?v=38';
-import {translateNetwork} from './renfe-i18n.mjs?v=38';
-import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=38';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=38';
+import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=40';
+import {assessPosition} from './location-utils.mjs?v=40';
+import {chooseLanguage} from './i18n.mjs?v=40';
+import {translateNetwork} from './renfe-i18n.mjs?v=40';
+import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=40';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=40';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const renfe=network==='renfe';
 const storagePrefix=renfe?'anden-renfe':'anden';
 const apiPrefix=renfe?'/api/renfe':'/api';
 const defaultStation=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5']}:{id:'410',name:'Almendrales',lines:['3']};
 const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
-import {applyLineColor} from './line-colors.mjs?v=38';
+import {applyLineColor} from './line-colors.mjs?v=40';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
@@ -113,19 +113,19 @@ if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.nam
 let stationsReady;
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
-// Visual track identifiers only, not walking directions.
-const trackColors=['#174f9d','#a33516','#5d3b98','#9e2548','#006658','#95371e','#005c85','#83311a','#39489c','#904305'];
-function trackLabel(platform){
+// Direction describes the scheduled run, never the side of the platform.
+function trackLabel(platform,side){
  const label=el('span','track-label',t('platform',{platform}));
- const number=Number(platform);
- if(!renfe||!/^\d+$/.test(String(platform).trim())||!Number.isSafeInteger(number)||number<1)return label;
- const arrow=el('span',`track-arrow ${number%2?'odd':'even'}`);
- arrow.setAttribute('aria-hidden','true');
- const hue=(number%2?175:0)+(number*17%(number%2?90:41));
- label.style.color=trackColors[number-1]??`hsl(${hue} 75% 26%)`;
+ if(!renfe||!/^\d+$/.test(String(platform).trim())||Number(platform)<1)return label;
  label.classList.add('track-chip');
  const [before,after]=label.textContent.split(String(platform));
- label.replaceChildren(before,el('strong','track-number',platform),after,arrow);
+ label.replaceChildren(before,el('strong','track-number',platform),after);
+ if(side==='left'||side==='right'){
+  label.classList.add(`toward-${side}`);
+  const arrow=el('span',`track-arrow ${side}`);
+  arrow.setAttribute('aria-hidden','true');
+  label.append(arrow);
+ }
  return label;
 }
 function scheduleIcon(){
@@ -239,9 +239,10 @@ function render(data,{updateStatus=true}={}){
  for(const [index,a] of board.visible.entries()){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||t('unknownDirection')));
-  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(a.platform?trackLabel(a.platform):t('firstTrain'));direction.append(sub);
+  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(a.platform?trackLabel(a.platform,a.direction):t('firstTrain'));direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
+   if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
    if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
@@ -250,7 +251,7 @@ function render(data,{updateStatus=true}={}){
    const following=el('span','next-train',nextText);
    if(renfe){
     const track=a.nextArrival?.platform;
-    if(track!==a.platform)following.append(' · ',track?trackLabel(track):t('unknownPlatform'));
+    if(track!==a.platform||(track&&a.nextArrival?.direction!==a.direction))following.append(' · ',track?trackLabel(track,a.nextArrival?.direction):t('unknownPlatform'));
     if(a.nextArrival?.realtime!==true)following.append(` · ${t('renfeScheduled')}`);
    }
    direction.append(following);

@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import renfe_directions
+
 ORIGIN = 'https://tiempo-real.renfe.com'
 CATALOGUE_URL = ORIGIN + '/data/estaciones.geojson'
 BOARD_PATH = '/renfe-json-cutter/write/salidas/estacion/'
@@ -117,7 +119,11 @@ def fetch_arrivals(station):
     sid = station_id(station['id'])
     source = ORIGIN + BOARD_PATH + sid + '.json'
     data = official_json(source + '?v=' + str(time.time_ns() // 1_000_000))
-    return parse_arrivals(data, station, source)
+    result = parse_arrivals(data, station, source)
+    routes = {identifier(r.get('tripId')):text(r.get('routeId'))
+              for r in data['estacion']['salidas'] if isinstance(r, dict)}
+    renfe_directions.enrich(result['arrivals'], sid, routes)
+    return result
 
 
 def parse_catalogue(data):

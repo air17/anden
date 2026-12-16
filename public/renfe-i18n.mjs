@@ -1,5 +1,5 @@
-import {translate} from './i18n.mjs?v=38';
-import {zhRenfeMessages} from './zh-i18n.mjs?v=38';
+import {translate} from './i18n.mjs?v=40';
+import {zhRenfeMessages} from './zh-i18n.mjs?v=40';
 
 // Network-specific copy; all shared controls keep the existing locale rules.
 export const renfeMessages={
@@ -14,7 +14,7 @@ export const renfeMessages={
   noSelectedLines:'Selecciona al menos una línea.',
   sourceFailed:'Los datos de Cercanías no están disponibles en este momento.',
   sourceFailedSaved:'Los datos de Cercanías no están disponibles. Se muestra la última información guardada, que puede estar desactualizada.',
-  renfeScheduled:'Según horario',renfeDepartureAt:'Salida: {time}',
+  nextStop:'Próxima parada: {stop}',renfeScheduled:'Según horario',renfeDepartureAt:'Salida: {time}',
   renfeStale:'Renfe no ha actualizado el tablón recientemente. Las horas pueden haber cambiado.',
  },
  en:{
@@ -27,7 +27,7 @@ export const renfeMessages={
   noSelectedLines:'Select at least one line.',
   sourceFailed:'Cercanías departure information is temporarily unavailable.',
   sourceFailedSaved:'Cercanías departure information is unavailable. Showing the last saved board, which may be out of date.',
-  renfeScheduled:'Timetable only',renfeDepartureAt:'Departure: {time}',
+  nextStop:'Next stop: {stop}',renfeScheduled:'Timetable only',renfeDepartureAt:'Departure: {time}',
   renfeStale:'Renfe hasn’t updated this board recently. Departure times may have changed.',
  },
  fr:{
@@ -40,7 +40,7 @@ export const renfeMessages={
   noSelectedLines:'Sélectionnez au moins une ligne.',
   sourceFailed:'Les départs de Cercanías sont temporairement indisponibles.',
   sourceFailedSaved:'Les départs de Cercanías sont indisponibles. Le dernier tableau enregistré s’affiche, mais il n’est peut-être plus à jour.',
-  renfeScheduled:'Horaire prévu',renfeDepartureAt:'Départ : {time}',
+  nextStop:'Prochain arrêt : {stop}',renfeScheduled:'Horaire prévu',renfeDepartureAt:'Départ : {time}',
   renfeStale:'Renfe n’a pas actualisé ce tableau récemment. Les heures de départ peuvent avoir changé.',
  },
  uk:{
@@ -53,7 +53,7 @@ export const renfeMessages={
   noSelectedLines:'Обери хоча б одну лінію.',
   sourceFailed:'Дані про відправлення Cercanías тимчасово недоступні.',
   sourceFailedSaved:'Дані про відправлення Cercanías недоступні. Показуємо збережене табло. Воно могло застаріти.',
-  renfeScheduled:'За розкладом',renfeDepartureAt:'Відправлення: {time}',
+  nextStop:'Наступна зупинка: {stop}',renfeScheduled:'За розкладом',renfeDepartureAt:'Відправлення: {time}',
   renfeStale:'Renfe давно не оновлювала це табло. Час відправлення міг змінитися.',
  },
  ru:{
@@ -66,7 +66,7 @@ export const renfeMessages={
   noSelectedLines:'Выбери хотя бы одну линию.',
   sourceFailed:'Данные об отправлениях Cercanías временно недоступны.',
   sourceFailedSaved:'Данные об отправлениях Cercanías недоступны. Показываем сохранённое табло. Оно могло устареть.',
-  renfeScheduled:'По расписанию',renfeDepartureAt:'Отправление: {time}',
+  nextStop:'Следующая остановка: {stop}',renfeScheduled:'По расписанию',renfeDepartureAt:'Отправление: {time}',
   renfeStale:'Renfe давно не обновляла это табло. Время отправления могло измениться.',
  },
 };
