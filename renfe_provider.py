@@ -122,7 +122,9 @@ def fetch_arrivals(station):
     result = parse_arrivals(data, station, source)
     routes = {identifier(r.get('tripId')):text(r.get('routeId'))
               for r in data['estacion']['salidas'] if isinstance(r, dict)}
-    renfe_directions.enrich(result['arrivals'], sid, routes)
+    destinations = {identifier(r.get('tripId')):identifier(r.get('destino'))
+                    for r in data['estacion']['salidas'] if isinstance(r, dict)}
+    result['routes'] = renfe_directions.enrich(result['arrivals'], sid, routes, destinations)
     return result
 
 

@@ -1,5 +1,6 @@
 """Madrid GTFS: build separately, query read-only, never block the board on a download."""
 import csv
+import json
 import io
 import os
 import sqlite3
@@ -53,7 +54,34 @@ def orientation(line, stops):
     return None
 
 
+def through_run(sequence, block):
+    # Renfe splits e.g. C2/C8 at Chamartín. A vehicle block alone does not
+    # guarantee through service: require the very same timed, numbered stop.
+    result = sequence
+    for _ in range(len(block)):
+        previous = [s for s in block if len(s)>1 and s[-1]==result[0] and s[0][0]<result[0][0]]
+        following = [s for s in block if len(s)>1 and s[0]==result[-1] and s[-1][0]>result[-1][0]]
+        if len(previous)==1:
+            result = previous[0][:-1] + result
+        elif len(following)==1:
+            result = result + following[0][1:]
+        else:
+            break
+    return result
+
+
+def itinerary(stops, station, destination):
+    ids = [s[0] for s in stops]
+    if ids.count(station)!=1 or ids.count(destination)!=1:
+        return None
+    current, end = ids.index(station), ids.index(destination)
+    if current >= end or not all(name for _, name in stops[:end+1]):
+        return None
+    return {'stops':[name for _, name in stops[:end+1]], 'current':current}
+
+
 def create_index(db):
+    db.execute('CREATE TABLE runs(trip TEXT PRIMARY KEY, stops TEXT NOT NULL)')
     db.execute('CREATE TABLE legs(trip,route,line,station,scheduled,side,following,'
                'PRIMARY KEY(trip,station,scheduled)) WITHOUT ROWID')
 
@@ -67,16 +95,32 @@ def lookup(db, trip, route, line, station, planned):
     return dict(direction=result[0], nextStop=result[1]) if result else {}
 
 
-def enrich(arrivals, station, routes):
+def enrich(arrivals, station, routes, destinations):
+    paths, indices = [], {}
     try:
         with closing(sqlite3.connect(INDEX.as_uri()+'?mode=ro', uri=True, timeout=0.1)) as db:
+            has_runs = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone()
             for row in arrivals:
                 if row['scheduleAt']:
                     trip = row['tripId']
-                    row.update(lookup(db, trip, routes.get(trip), row['line'], station,
-                                      datetime.fromisoformat(row['scheduleAt'])))
-    except sqlite3.Error:
+                    match = lookup(db, trip, routes.get(trip), row['line'], station,
+                                   datetime.fromisoformat(row['scheduleAt']))
+                    if not match:
+                        continue
+                    row.update(match)
+                    if not has_runs:
+                        continue
+                    run = db.execute('SELECT stops FROM runs WHERE trip=?', (trip,)).fetchone()
+                    path = itinerary(json.loads(run[0]), station, destinations.get(trip)) if run else None
+                    if path:
+                        key = (tuple(path['stops']),path['current'])
+                        if key not in indices:
+                            indices[key] = len(paths)
+                            paths.append(path)
+                        row['routeIndex'] = indices[key]
+    except (sqlite3.Error, ValueError):
         pass  # An absent or damaged index must not hide a departure.
+    return paths
 
 
 def rows(archive, name):
@@ -99,21 +143,29 @@ def build(archive, db, today):
                 services[row['service_id']].append(day)
     routes = {r['route_id']:r['route_short_name'] for r in rows(archive,'routes')
               if r['route_id'].startswith('10T')}
-    trips = {t['trip_id']:(t['route_id'], t['service_id']) for t in rows(archive,'trips')
+    trips = {t['trip_id']:(t['route_id'], t['service_id'], t.get('block_id') or t['trip_id']) for t in rows(archive,'trips')
              if t['route_id'] in routes and t['service_id'] in services}
     names = {r['stop_id']:r['stop_name'] for r in rows(archive,'stops')}
     sequences = defaultdict(list)
     for r in rows(archive,'stop_times'):
         if r['trip_id'] in trips:
             sequences[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],r['departure_time']))
+    blocks = defaultdict(list)
     for trip, sequence in sequences.items():
-        route, service = trips[trip]
-        line = routes[route]
         sequence.sort()
+        blocks[trips[trip][1:]].append(sequence)
+    for trip, sequence in sequences.items():
+        route, service, block = trips[trip]
+        line = routes[route]
         side = orientation(line, [s[1] for s in sequence])
-        if not side or len(set(s[0] for s in sequence)) != len(sequence):
+        if len(set(s[0] for s in sequence)) != len(sequence):
             continue
-        for (_, station, clock), (_, following, _) in zip(sequence, sequence[1:]):
+        full = through_run(sequence, blocks[service,block])
+        db.execute('INSERT INTO runs VALUES (?,?)', (trip,json.dumps([(s,names.get(s)) for _,s,_ in full],ensure_ascii=False)))
+        # The handover stop is also a departure under the first line's trip ID.
+        side = orientation(line, [s[1] for s in full]) or side
+        start = full.index(sequence[0])
+        for (_, station, clock), (_, following, _) in zip(sequence, full[start+1:]):
             if not clock or not names.get(following):
                 continue
             hours, minutes, seconds = map(int, clock.split(':'))

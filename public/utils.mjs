@@ -1,4 +1,4 @@
-import {translate} from './i18n.mjs?v=40';
+import {translate} from './i18n.mjs?v=41';
 export const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 export const filterStations = (stations, query) => {const q=normalize(query);return stations.filter(s=>normalize(s.name).includes(q)||(s.lines||[]).some(l=>normalize(l)===q));};
 export const isStale = (date,now=Date.now()) => !Number.isFinite(Date.parse(date)) || now-Date.parse(date)>90000;

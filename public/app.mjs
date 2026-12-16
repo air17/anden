@@ -1,16 +1,17 @@
-import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=40';
-import {assessPosition} from './location-utils.mjs?v=40';
-import {chooseLanguage} from './i18n.mjs?v=40';
-import {translateNetwork} from './renfe-i18n.mjs?v=40';
-import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=40';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=40';
+import {routeView} from './routes.mjs?v=41';
+import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=41';
+import {assessPosition} from './location-utils.mjs?v=41';
+import {chooseLanguage} from './i18n.mjs?v=41';
+import {translateNetwork} from './renfe-i18n.mjs?v=41';
+import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=41';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=41';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const renfe=network==='renfe';
 const storagePrefix=renfe?'anden-renfe':'anden';
 const apiPrefix=renfe?'/api/renfe':'/api';
 const defaultStation=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5']}:{id:'410',name:'Almendrales',lines:['3']};
 const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
-import {applyLineColor} from './line-colors.mjs?v=40';
+import {applyLineColor} from './line-colors.mjs?v=41';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
@@ -230,8 +231,10 @@ function updateEstimate(card,a){
  if(next){if(next.textContent!==text)next.textContent=text;}
  else card.querySelector('.subline').after(el('span','next-train',text));
 }
-function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');openForecastCard.querySelector('.forecast-hint').hidden=true;openForecastCard=null;}
+function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');openForecastCard.querySelector('.forecast-hint').hidden=true;openForecastCard.querySelector('.route-panel')?.remove();openForecastCard=null;}
 function render(data,{updateStatus=true}={}){
+ const previousList=openForecastCard?.querySelector('.route-list');
+ const previousScroll=previousList?.scrollTop,previousTrip=openForecastCard?.dataset.trip;
  const expanded=openForecastCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
  closeForecastHint();current=data;const fragment=document.createDocumentFragment();
  const rows=visibleArrivals(data.arrivals||[]);
@@ -258,9 +261,33 @@ function render(data,{updateStatus=true}={}){
   }
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
   const hint=el('span','forecast-hint',forecastHint(a));hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');card.setAttribute('aria-describedby',hint.id);
-  card.addEventListener('click',()=>{const wasOpen=openForecastCard===card;closeForecastHint();if(!wasOpen){hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;}});
-  if(expanded===card.dataset.rowKey){hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;}
   card.append(direction,eta,hint);fragment.append(card);
+  card.dataset.trip=String(a.tripId??'');
+  function expand(scroll){
+   hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;
+   const panel=routeView(a,data,renfe,lang,el);card.append(panel);
+   const list=panel.querySelector('.route-list');
+   if(list)requestAnimationFrame(()=>{
+    if(!list.isConnected)return;
+    const selectedStop=list.querySelector('[aria-current]');
+    list.scrollTop=scroll??Math.max(0,selectedStop.offsetTop-list.clientHeight*.28);
+   });
+  }
+  card.addEventListener('click',()=>{
+   const wasOpen=openForecastCard===card;closeForecastHint();
+   if(!wasOpen){
+    expand();
+    if(card.getBoundingClientRect().bottom>innerHeight)card.scrollIntoView({block:'start'});
+   }
+  });
+  card.addEventListener('keydown',event=>{
+   if(openForecastCard!==card)return;
+   const list=card.querySelector('.route-list');
+   if(!list)return;
+   const offsets={ArrowDown:40,ArrowUp:-40,Home:-list.scrollHeight,End:list.scrollHeight};
+   if(Object.hasOwn(offsets,event.key)){event.preventDefault();list.scrollTop+=offsets[event.key];}
+  });
+  if(expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
  }
  if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));
  if(renfe&&board.hiddenCount){

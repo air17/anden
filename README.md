@@ -11,6 +11,8 @@
 
 ## What it does
 
+- **Tap a train card** for the full scrollable stop list. Metro uses published line order (Metro de Madrid line pages in `data/stations.json`, `public/metro-lines.mjs`), not a live train itinerary. Circular lines show one circuit. Cercanías uses the first departure’s matched scheduled GTFS run, including through services with the same block and identical handover stop, sequence and time. Only show stops up to the operator’s announced destination. Unmatched trips show no invented stops. The highlighted station is the selected station, not the train’s live position.
+
 - **Two networks, one interface.** Separate Metro and Cercanías pages, each with its own station and saved board.
 - **Find your station.** Accent-insensitive name and line search across bundled catalogues of 276 Metro and 95 Cercanías stations. Use the location button to select the nearest station; coordinates are processed in the browser, not sent to the backend.
 - **Choose the lines you need.** When all lines are selected, tapping a line isolates it. Add or remove other lines with further taps; **×** restores all lines. Preferences are saved per station and network.

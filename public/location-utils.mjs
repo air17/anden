@@ -1,4 +1,4 @@
-import {nearestStation} from './utils.mjs?v=40';
+import {nearestStation} from './utils.mjs?v=41';
 
 // A sufficient (conservative) test: within the reported accuracy radius,
 // the closest station cannot swap with the runner-up if the gap exceeds 2r.

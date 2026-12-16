@@ -1,5 +1,5 @@
-import {translate} from './i18n.mjs?v=40';
-import {zhRenfeMessages} from './zh-i18n.mjs?v=40';
+import {translate} from './i18n.mjs?v=41';
+import {zhRenfeMessages} from './zh-i18n.mjs?v=41';
 
 // Network-specific copy; all shared controls keep the existing locale rules.
 export const renfeMessages={

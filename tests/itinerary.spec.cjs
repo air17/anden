@@ -1,0 +1,24 @@
+const {test,expect}=require('@playwright/test');
+const base=process.env.APP_URL||'http://127.0.0.1:8793';
+test.use({locale:'ru-RU',serviceWorkers:'block',viewport:{width:320,height:780}});
+for(const renfe of [true,false])test(`open full route ${renfe?'Cercanías':'Metro'}`,async({page})=>{
+ const now=Date.now(),line=renfe?'C5':'3',station={id:renfe?'35702':'410',name:renfe?'Doce de Octubre':'Almendrales',lines:[line]};
+ const train={line,destination:renfe?'Orcasitas':'Moncloa',minutes:4,departureAt:new Date(now+240000).toISOString(),realtime:true};
+ const stops=['Méndez Álvaro','Doce de Octubre','Orcasitas'];
+ if(renfe)Object.assign(train,{routeIndex:0});
+ await page.route('**/stations',r=>r.fulfill({json:{stations:[station]}}));
+ await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[train],routes:[{stops,current:1}],fetchedAt:new Date(now).toISOString()}}));
+ await page.goto(base+(renfe?'/renfe/':'/'));
+ const card=page.locator('.arrival');await card.press('Enter');
+ const names=card.locator('.route-name');await expect(names).toHaveCount(renfe?3:19);
+ await expect(names.first()).toHaveText(renfe?stops[0]:'El Casar');await expect(names.last()).toHaveText(train.destination);
+ await expect(card.locator('[aria-current="step"] .route-name')).toHaveText(station.name);
+ await expect(card.locator('.forecast-hint')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ if(!renfe){
+  await page.keyboard.press('End');await expect(names.last()).toBeInViewport();
+  await page.keyboard.press('Home');await expect(names.first()).toBeInViewport();
+ }
+ await page.keyboard.press('Escape');await expect(names.first()).toBeHidden();
+ await card.click();await expect(names.first()).toBeVisible();await card.click();await expect(names.first()).toBeHidden();
+});
