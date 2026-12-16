@@ -12,12 +12,19 @@ for(const renfe of [true,false])test(`long waits without duplicate units ${renfe
  await expect(page.locator('.eta:not(.long-wait) .eta-unit')).toHaveText('мин');
  const long=page.locator('.eta').nth(1);
  await expect(long.locator('.eta-unit')).toHaveText(['ч','мин']);
- const size=await page.locator('.eta-number').first().evaluate(e=>getComputedStyle(e).fontSize);
- await expect(long.locator('.eta-number')).toHaveCSS('font-size',size);
+ await expect(long.locator('.eta-number')).toHaveCSS('font-size','34px');
+ await page.setViewportSize({width:414,height:800});
+ await expect(long.locator('.eta-number')).toHaveCSS('font-size','43px');
+ await page.setViewportSize({width:320,height:740});
  if(renfe)await expect(page.locator('.directions-summary')).toContainText('через 2 ч 15 мин');
  else await expect(page.locator('.next-train').first()).toHaveText('Следующий: через 2 ч 35 мин');
  for(const lang of ['ru','es','uk','fr','en','zh']){
   await page.selectOption('#language-select',lang);
+  expect(await page.locator('.eta-part').evaluateAll(parts=>parts.every(part=>{
+   const range=document.createRange();range.selectNodeContents(part.firstChild);
+   const digit=range.getBoundingClientRect(),unit=part.lastElementChild.getBoundingClientRect();
+   return unit.left>=digit.right&&unit.top<digit.bottom;
+  }))).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.eta')].every(e=>e.getBoundingClientRect().right<=innerWidth))).toBe(true);
  }
 });
