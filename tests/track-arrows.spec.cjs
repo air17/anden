@@ -15,6 +15,15 @@ for(const renfe of [true,false])test(`track parity arrows: ${renfe?'Cercanías':
  await expect(page.locator('.next-train .track-arrow.even')).toHaveCount(1);
  await expect(page.locator('.subline .track-arrow.odd')).toHaveCount(2);
  await expect(page.locator('.subline .track-arrow.even')).toHaveCount(1);
+ for(const lang of ['es','ru','uk','fr','en','zh']){
+  await page.selectOption('#language-select',lang);
+  expect(await arrows.evaluateAll(nodes=>nodes.every(arrow=>{
+   const label=arrow.parentElement,number=label.querySelector('strong');
+   if(!number||getComputedStyle(label).backgroundColor==='rgba(0, 0, 0, 0)')return false;
+   const a=arrow.getBoundingClientRect(),n=number.getBoundingClientRect();
+   return arrow.classList.contains('odd')?a.right<=n.left:a.left>=n.right;
+  }))).toBe(true);
+ }
  const styles=await arrows.evaluateAll(ns=>ns.map(n=>[getComputedStyle(n).color,getComputedStyle(n).transform]));
  expect(new Set(styles.map(row=>row[0])).size).toBe(4);
  expect(styles[0][1]).not.toBe(styles[1][1]);

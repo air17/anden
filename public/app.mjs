@@ -114,15 +114,18 @@ let stationsReady;
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
 // Visual track identifiers only, not walking directions.
-const trackColors=['#1766bc','#bd490d','#7244af','#007967','#b12864','#476c12','#045d82','#a42f26','#554bb7','#916000'];
+const trackColors=['#174f9d','#a33516','#5d3b98','#9e2548','#006658','#95371e','#005c85','#83311a','#39489c','#904305'];
 function trackLabel(platform){
  const label=el('span','track-label',t('platform',{platform}));
  const number=Number(platform);
  if(!renfe||!/^\d+$/.test(String(platform).trim())||!Number.isSafeInteger(number)||number<1)return label;
  const arrow=el('span',`track-arrow ${number%2?'odd':'even'}`);
  arrow.setAttribute('aria-hidden','true');
- arrow.style.color=trackColors[number-1]??`hsl(${number*137.508%360} 70% 34%)`;
- label.append(arrow);
+ const hue=(number%2?175:0)+(number*17%(number%2?90:41));
+ label.style.color=trackColors[number-1]??`hsl(${hue} 75% 26%)`;
+ label.classList.add('track-chip');
+ const [before,after]=label.textContent.split(String(platform));
+ label.replaceChildren(before,el('strong','track-number',platform),after,arrow);
  return label;
 }
 function scheduleIcon(){
