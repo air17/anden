@@ -9,7 +9,11 @@ for(const renfe of [true,false])test(`long waits without duplicate units ${renfe
  await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals,fetchedAt:new Date(now).toISOString()}}));
  await page.goto(base+(renfe?'/renfe/':'/'));
  await expect(page.locator('.eta').nth(1)).toHaveText('1 ч 1 мин');
- await expect(page.locator('.eta-unit')).toHaveText('мин');
+ await expect(page.locator('.eta:not(.long-wait) .eta-unit')).toHaveText('мин');
+ const long=page.locator('.eta').nth(1);
+ await expect(long.locator('.eta-unit')).toHaveText(['ч','мин']);
+ const size=await page.locator('.eta-number').first().evaluate(e=>getComputedStyle(e).fontSize);
+ await expect(long.locator('.eta-number')).toHaveCSS('font-size',size);
  if(renfe)await expect(page.locator('.directions-summary')).toContainText('через 2 ч 15 мин');
  else await expect(page.locator('.next-train').first()).toHaveText('Следующий: через 2 ч 35 мин');
  for(const lang of ['ru','es','uk','fr','en','zh']){

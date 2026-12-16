@@ -1,4 +1,4 @@
-import {filterStations,isStale,isLikelyMetroClosed,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
+import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs';
 import {assessPosition} from './location-utils.mjs';
 import {chooseLanguage} from './i18n.mjs';
 import {translateNetwork} from './renfe-i18n.mjs';
@@ -193,7 +193,16 @@ function renderEta(eta,a){
  const numeric=typeof a.minutes==='number'&&a.minutes>0;
  const label=timeLabel(a.minutes),cls=numeric?'eta-number':'eta-word';
  if(eta.firstElementChild?.className!==cls||eta.firstElementChild?.textContent!==label){
-  eta.replaceChildren(el('span',cls,label));
+  const value=el('span',cls);
+  if(a.minutes>60){
+   const [hours,minutes]=waitParts(a.minutes,lang).map(([number,unit])=>{
+    const part=el('span','eta-part',number);
+    part.append(' ',el('span','eta-unit',unit));
+    return part;
+   });
+   value.append(hours,' ',minutes);
+  }else value.textContent=label;
+  eta.replaceChildren(value);
   if(numeric&&a.minutes<=60)eta.append(el('span','eta-unit',t('minutes')));
   eta.classList.toggle('long-wait',a.minutes>60);
  }
