@@ -7,16 +7,19 @@ export function metroRoute(a,station){
  if(!Object.hasOwn(lines,line))return null;
  const ids=lines[line],i=ids.indexOf(String(station));
  if(i<0)return null;
- const stops=ids.map(id=>names[id]);
- const end=stops.findIndex(name=>key(name)===key(a.destination));
+ const diagram=(order,current)=>({
+  current,stops:order.map(id=>names[id]),
+  transfers:order.map(id=>Object.keys(lines).filter(other=>other!==line&&lines[other].includes(id)))
+ });
+ const end=ids.findIndex(id=>key(names[id])===key(a.destination));
  if(line==='6'||line==='12'){
   const platform=String(a.platform),boundary=line==='6'?27:8;
   const step=platform==='1'?1:platform==='2'?-1:end===boundary?1:end===(boundary+1)%ids.length?-1:0;
   if(!step)return null;
-  return {current:0,stops:Array.from({length:ids.length+1},(_,j)=>stops[(i+step*j+ids.length)%ids.length])};
+  return diagram(Array.from({length:ids.length+1},(_,j)=>ids[(i+step*j+ids.length)%ids.length]),0);
  }
  if(end<0||end===i)return null;
- return end>i?{current:i,stops:stops.slice(0,end+1)}:{current:ids.length-1-i,stops:stops.slice(end).reverse()};
+ return end>i?diagram(ids.slice(0,end+1),i):diagram(ids.slice(end).reverse(),ids.length-1-i);
 }
 const copy={
  ru:['Схема линии','Маршрут по расписанию','Выбранная станция','Маршрут недоступен'],
@@ -26,7 +29,7 @@ const copy={
  uk:['Схема лінії','Маршрут за розкладом','Вибрана станція','Маршрут недоступний'],
  zh:['线路图','计划路线','所选车站','暂无路线信息']
 };
-export function routeView(a,data,renfe,lang,el){
+export function routeView(a,data,renfe,lang,el,badge){
  const labels=copy[lang]||copy.en;
  const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
  const panel=el('span','route-panel');
@@ -38,6 +41,12 @@ export function routeView(a,data,renfe,lang,el){
  path.stops.forEach((name,index)=>{
   const stop=el('span','route-stop'+(index<path.current?' prior':''));
   stop.append(el('span','route-name',name));
+  if(!renfe&&path.transfers[index].length){
+   const group=el('span','route-transfers');
+   group.setAttribute('role','group');
+   group.setAttribute('aria-label',({ru:'Пересадки',es:'Correspondencias',en:'Transfers',fr:'Correspondances',uk:'Пересадки',zh:'换乘'})[lang]);
+   group.append(...path.transfers[index].map(badge));stop.append(group);
+  }
   if(index===path.current){stop.setAttribute('aria-current','step');stop.append(el('span','route-selected',labels[2]));}
   list.append(stop);
  });

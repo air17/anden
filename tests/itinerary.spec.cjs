@@ -23,6 +23,11 @@ for(const renfe of [true,false])test(`open full route ${renfe?'Cercanías':'Metr
  await expect(card.locator('.forecast-hint')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  if(!renfe){
+  const transfers=name=>card.locator('.route-stop').filter({has:page.getByText(name,{exact:true})}).locator('.line-badge');
+  await expect(transfers('Legazpi')).toHaveText(['6']);
+  await expect(transfers('Sol')).toHaveText(['1','2']);
+  await expect(transfers('Hospital 12 de Octubre')).toHaveCount(0);
+  await expect(transfers('El Casar')).toHaveText(['12']);
   await card.evaluate(c=>c.scrollIntoView({block:'start'}));
   await page.keyboard.press('End');await expect(names.last()).toBeInViewport();
   await page.keyboard.press('Home');await expect(names.first()).toBeInViewport();
