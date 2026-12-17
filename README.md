@@ -24,7 +24,7 @@ On the enrolled device, use the footer → **Управление** → DeepSeek
 There are two ways to update the same incident schedule:
 
 - **Manual:** the signed `analyze` action uses DeepSeek Flash (`deepseek-flash`, JSON mode). Only this button can spend the stored DeepSeek key. `all`, ordinary refreshes and public requests never invoke a model.
-- **Scheduled:** Hermes runs `deploy/anden_sol.py` daily at **05:00 and 12:00 Europe/Madrid**, including DST. The script explicitly requests `gpt-6.2-sol` with **medium** reasoning through the `openai-codex` subscription, not the DeepSeek key. It checks the provider and model before returning results. There is no model fallback on failure.
+- **Scheduled:** Hermes runs `deploy/anden_sol.py` daily at **05:00, 11:00 and 16:30 Europe/Madrid**, including DST. The script explicitly requests `gpt-6.2-sol` with **medium** reasoning through the `openai-codex` subscription, not the DeepSeek key. It checks the provider and model before returning results. There is no model fallback on failure.
 
 Both paths refresh Metro and Renfe, check freshness, collect supplemental notices and use the same validation, date checks, station mapping, six-language summaries and atomic snapshot. Only public notices and station catalogues go to the model (up to 10 records per batch and 60 per run), never device keys, locations or usage data. Concurrent analyses cannot overwrite each other. A provider failure or stale primary feed preserves the last good analysis. Optional source failures are flagged separately.
 
@@ -196,7 +196,7 @@ The production instance uses a separate runtime directory. A Git push does **not
 
 Deploy `scheduled_analysis.py` beside `server.py`. Install `deploy/anden-scheduler.conf` as an `anden.service` drop-in, setting `ANDEN_SCHEDULER_UID` to the **trusted Hermes account UID** on this host. Reload systemd and restart Andén. Without that setting the scheduler listener is disabled. Communication uses an abstract Unix socket, checking the UID on the server and systemd service PID on the client. No network endpoint, browser invitation or Codex token is required by Andén.
 
-Copy `deploy/anden_sol.py` into the Hermes profile’s `scripts/` directory, ensure the Hermes Python runtime can import `agent.auxiliary_client`, and configure Codex OAuth in that profile. Register a script-only Hermes cron job (`no_agent=true`, `0 5,12 * * *`, timezone `Europe/Madrid`); the script itself calls the model. Running the script with `--check` performs a **real** update and prints the result. Verify the saved `model`, `updatedAt` and journal before enabling routine operation.
+Copy `deploy/anden_sol.py` into the Hermes profile’s `scripts/` directory, ensure the Hermes Python runtime can import `agent.auxiliary_client`, and configure Codex OAuth in that profile. Register two script-only Hermes cron jobs (`no_agent=true`, `0 5,11 * * *` and `30 16 * * *`, timezone `Europe/Madrid`); the script itself calls the model. Running the script with `--check` performs a **real** update and prints the result. Verify the saved `model`, `updatedAt` and journal before enabling routine operation.
 
 ### Optional Cercanías direction index
 

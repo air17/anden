@@ -20,7 +20,7 @@ function mount(){
    <section id="analysis">
     <div class="eyebrow">Metro · Cercanías</div>
     <h2>Анализ происшествий</h2>
-    <p>По расписанию: 05:00 и 12:00 по Мадриду · GPT-6.2 Sol (medium). Вручную — DeepSeek Flash, возможна плата за запросы.</p>
+    <p>По расписанию: 05:00, 11:00 и 16:30 по Мадриду · GPT-6.2 Sol (medium). Вручную — DeepSeek Flash, возможна плата за запросы.</p>
     <div class="result" role="status">
      <div class="line"><strong id="state"></strong><small id="time"></small></div>
      <p id="message"></p><strong id="count"></strong><div id="sources"></div>
