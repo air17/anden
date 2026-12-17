@@ -111,6 +111,16 @@ class AnalysisTest(unittest.TestCase):
     def test_affected_station_not_closure(self):
         with self.assertRaises(Failure):
             materialize(dict(self.row,text='Estación Uno: escaleras cerradas por obras.'),dict(RESULT,kind='closure',stations=['1']),CAT,self.now)
+    def test_real_stages(self):
+        self.ai.configure('saveKey',KEY)
+        seen=[]
+        def mark():seen.append(self.ai.status()['stage'])
+        feed=Mock();feed.refresh.side_effect=mark;feed.catalogue.side_effect=CAT.get
+        feed.get.side_effect=lambda n:dict(updatedAt=self.now,alerts=[ROW] if n=='metro' else [],stale=False)
+        with patch('incident_analysis.extra',return_value=([],[])),patch('incident_analysis.analyze',side_effect=lambda *a:mark() or [RESULT]),patch('incident_analysis.materialize',side_effect=lambda *a:mark() or materialize(*a)),patch('incident_analysis.atomic',side_effect=lambda *a:mark()):
+            self.ai.start(feed);self.ai.worker.join(3)
+            self.assertEqual(seen,['collect','model','verify','save'])
+            self.assertEqual(self.ai.status()['stage'],'done')
     def test_no_duplicate_running_job(self):
         from threading import Event
         gate=Event();feed=Mock();feed.refresh.side_effect=lambda:gate.wait(2)

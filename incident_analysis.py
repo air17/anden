@@ -247,16 +247,18 @@ class Analysis:
         self.sources=self.saved.get('sources',[])
         self.state='idle'
         self.message=''
+        self.stage=None
 
     def status(self):
         with self.lock:
-            return dict(configured=self.secret.is_file(),state=self.state,message=self.message,
+            return dict(configured=self.secret.is_file(),state=self.state,message=self.message,stage=self.stage,
                         sources=self.sources,updatedAt=self.saved.get('updatedAt'),count=len(self.saved.get('rows',[])))
 
     def configure(self,action,value):
         with self.lock:
             if self.state=='running':
                 return
+            self.stage=None
             try:
                 if action=='deleteKey':
                     self.secret.unlink(missing_ok=True)
@@ -283,6 +285,8 @@ class Analysis:
         with self.lock:
             if self.state=='running':
                 return
+            self.stage='collect'
+            self.sources=[]
             if not self.secret.is_file():
                 self.state,self.message='error','Сначала сохрани API-ключ DeepSeek.'
                 return
@@ -305,25 +309,36 @@ class Analysis:
                 self.sources=sources
             if not all(s['ok'] for s in sources):
                 raise Failure('Нет свежих данных Metro или Renfe. Предыдущий разбор сохранён.')
+            with self.lock:
+                self.message='Проверяем дополнительные источники…'
             supplements,statuses=extra(cats)
             with self.lock:
                 self.sources=sources+statuses
-                self.message='DeepSeek разбирает объявления…'
             records.extend(supplements)
             if len(records)>60 or sum(len(r['text']) for r in records)>100000:
                 raise Failure('Слишком много сообщений. Предыдущий разбор сохранён.')
             rows=[]
             skipped=0
+            answers=[]
             for pos in range(0,len(records),10):
                 batch=records[pos:pos+10]
-                for raw,item in zip(batch,analyze(key,batch,cats),strict=True):
-                    if item.get('skip') is True:
-                        skipped+=1
-                        continue
-                    try:
-                        rows.append(materialize(raw,item,cats,timestamp(time.time()).isoformat()))
-                    except Failure:
-                        skipped+=1
+                with self.lock:
+                    self.stage='model'
+                    self.message=('Обрабатываем одно объявление' if len(records)==1 else
+                                  f'Объявление {pos+1} из {len(records)}' if len(batch)==1 else
+                                  f'Объявления {pos+1}–{pos+len(batch)} из {len(records)}')
+                answers.extend(analyze(key,batch,cats))
+            with self.lock:
+                self.stage='verify'
+                self.message='Сверяем станции, участки и даты…'
+            for raw,item in zip(records,answers,strict=True):
+                if item.get('skip') is True:
+                    skipped+=1
+                    continue
+                try:
+                    rows.append(materialize(raw,item,cats,timestamp(time.time()).isoformat()))
+                except Failure:
+                    skipped+=1
             if records and not rows:
                 raise Failure('Нет подтверждённых результатов. Предыдущий разбор сохранён.')
             partial=any(not s['ok'] for s in statuses)
@@ -338,9 +353,13 @@ class Analysis:
                         rows.append(old)
             anchor_extras(rows,records)
             saved=dict(rows=rows,updatedAt=timestamp(time.time()).isoformat(),sources=self.sources)
+            with self.lock:
+                self.stage='save'
+                self.message='Сохраняем результат…'
             atomic(self.path,json.dumps(saved,ensure_ascii=False))
             with self.lock:
                 self.saved=saved
+                self.stage='done'
                 self.state='success'
                 self.message=(f'Обработано: {len(records)-skipped}. Пропущено: {skipped}.' if records else 'Объявлений нет. Запрос к DeepSeek не потребовался.')
                 if partial:

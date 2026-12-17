@@ -58,6 +58,12 @@ async function analysisFixture(page){
  expect(actions).not.toContain('analyze');
  await start.click();await expect(start).toContainText('Анализируем');await expect(start).toBeDisabled();await page.reload();
  await expect(start).toContainText('Анализируем');await expect(start).toBeDisabled();
+ const progress=page.locator('#run-progress');
+ await expect(progress).toContainText('Разбор DeepSeek');
+ await expect(progress).toBeInViewport();
+ await expect(progress.locator('[aria-current=step]')).toHaveCount(1);
+ await page.screenshot({path:'artifacts/progress55.png'});
+ await expect(progress).toContainText('Анализ завершён',{timeout:6500});
  await expect(page.locator('#count')).toContainText('Событий: 1',{timeout:6500});
  expect(actions.filter(a=>a==='analyze')).toHaveLength(1);
  await expect(page.locator('#analysis')).toContainText('Metro de Madrid');
@@ -67,6 +73,7 @@ async function analysisFixture(page){
  }
  await page.screenshot({path:'artifacts/admin54.png',fullPage:true});
  await start.click();await expect(page.locator('#analysis')).toContainText('Не удалось выполнить анализ',{timeout:6500});
+ await expect(progress).toContainText('Не удалось выполнить анализ');
  await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
  await expect(page.locator('#state')).toHaveText('Ошибка');
  expect(actions.filter(a=>a==='analyze')).toHaveLength(2);

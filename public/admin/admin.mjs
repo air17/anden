@@ -38,7 +38,11 @@ function mount(){
     <div class="eyebrow">Andén</div><h2>Обновление данных</h2>
     <div id="jobs"></div><button id="all">Обновить всё</button>
    </section>
-  </div>`;
+  </div>
+  <aside id="run-progress" hidden>
+   <div role="status" aria-atomic="true"><div class="line"><strong></strong><span></span></div><p></p></div>
+   <ol aria-label="Этапы анализа"><li>Сбор</li><li>DeepSeek</li><li>Проверка</li><li>Сохранение</li></ol>
+  </aside>`;
  $('main').append(panel);
  for(const [key,[title,hint]] of Object.entries(labels)){
   const row=document.createElement('div');row.className='job line';
@@ -65,6 +69,28 @@ function mount(){
  };
 }
 
+const stages=['collect','model','verify','save','done'];
+const stageNames=['Сбор данных','Разбор DeepSeek','Проверка данных','Сохранение','Анализ завершён'];
+let hideProgress;
+function progress(ai){
+ const dock=$('#run-progress'),step=stages.indexOf(ai?.stage);
+ clearTimeout(hideProgress);
+ if(step<0){dock.hidden=true;return;}
+ const failed=ai.state==='error',running=ai.state==='running';
+ if(!running&&dock.hidden)return;
+ dock.hidden=false;dock.dataset.state=ai.state;
+ const heading=failed?'Ошибка · '+stageNames[step]:stageNames[step];
+ const label=running?`${step+1} из 4`:failed?'':'✓';
+ for(const [selector,value] of [['strong',heading],['.line span',label],['p',ai.message]]){
+  const node=dock.querySelector(selector);if(node.textContent!==value)node.textContent=value;
+ }
+ dock.querySelectorAll('li').forEach((node,i)=>{
+  node.classList.toggle('complete',i<step);
+  if(i===step)node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');
+ });
+ if(!running)hideProgress=setTimeout(()=>dock.hidden=true,failed?12000:5500);
+}
+
 function controls(){
  if(!latest)return;
  const {ai,jobs}=latest;
@@ -79,6 +105,7 @@ function controls(){
 
 function render({networks,jobs,updated,ai}){
  if(!$('#anden-admin'))mount();
+ progress(ai);
  $('#networks').replaceChildren();
  for(const [key,title] of [['metro','Metro'],['renfe','Cercanías']]){
   const n=networks[key],card=document.createElement('div');
@@ -116,6 +143,7 @@ function render({networks,jobs,updated,ai}){
 async function request(action,token=''){
  if(busy)return;
  busy=true;clearTimeout(timer);controls();
+ if(action==='analyze')progress({state:'running',stage:'collect',message:'Отправляем запрос…'});
  if($('#enroll'))$('#enroll').disabled=true;
  let retry=false;
  try{
@@ -137,11 +165,12 @@ async function request(action,token=''){
   }else{
    notice.textContent=error.message==='400'?'Проверь данные и попробуй ещё раз.':'Не удалось выполнить запрос. Проверь соединение и доступ к хранилищу браузера.';
    retry=!!latest&&action==='analyze';
+   if(retry||latest?.ai?.state==='running')progress({stage:latest?.ai?.stage||'collect',state:'error',message:'Проверяем соединение с сервером…'});
    if($('#enroll'))$('#enroll').disabled=false;
   }
  }finally{
   busy=false;controls();
-  if(retry||latest?.ai?.state==='running'||Object.values(latest?.jobs||{}).includes('running'))timer=setTimeout(()=>request('status'),2500);
+  if(retry||latest?.ai?.state==='running'||Object.values(latest?.jobs||{}).includes('running'))timer=setTimeout(()=>request('status'),latest?.ai?.state==='running'?900:2500);
  }
 }
 
