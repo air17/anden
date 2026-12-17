@@ -116,7 +116,7 @@ function controls(){
  for(const button of document.querySelectorAll('[data-job]'))button.disabled=busy||jobs[button.dataset.job]==='running';
 }
 
-const fields={kind:'Тип',lines:'Линии',stations:'Закрытые станции',affected:'Затронутые станции',segment:'Участок',bus:'Замещающий автобус',planned:'Запланировано',start:'Начало',end:'Окончание',text:'Исходный текст',url:'Источник'};
+const fields={networkWide:'Вся сеть',closing:'Закрытие',opening:'Открытие',kind:'Тип',lines:'Линии',stations:'Закрытые станции',affected:'Затронутые станции',segment:'Участок',bus:'Замещающий автобус',planned:'Запланировано',start:'Начало',end:'Окончание',text:'Исходный текст',url:'Источник'};
 const kinds={delay:'Задержки',closure:'Закрытие',suspension:'Нет движения',accessibility:'Доступность',change:'Изменение движения',notice:'Объявление'};
 function value(k,v){
  if(typeof v==='boolean')return v?'Да':'Нет';
@@ -151,10 +151,10 @@ function showChanges(ai,current=false){
   if(key==='removed'&&r.removed.length)add(group,'small','Отсутствие объявления не подтверждает восстановление движения.');
   for(const a of r[key]){
    const card=add(group,'article','');
-   add(card,'strong',`${a.network==='metro'?'Metro':'Cercanías'} · ${value('lines',a.lines)} · ${value('kind',a.kind)}`);
+   add(card,'strong',`${a.network==='metro'?'Metro':'Cercanías'} · ${a.networkWide?'Вся сеть':value('lines',a.lines)} · ${value('kind',a.kind)}`);
    if(a.stale)add(card,'small','Данные источника устарели');
    add(card,'p',a.summary?.ru||a.text);
-   for(const k of ['segment','stations','affected','bus','planned','start','end']){
+   for(const k of ['opening','closing','segment','stations','affected','bus','planned','start','end']){
     if(a[k]&&value(k,a[k])!=='—'&&!a.diff?.[k])add(card,'small',fields[k]+': '+value(k,a[k]));
    }
    for(const [k,[before,after]] of Object.entries(a.diff||{})){

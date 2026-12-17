@@ -192,6 +192,10 @@ Adapt the domain, install paths, virtual environment, and port to your host. Ser
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 
+### Special service hours
+
+Dated special opening/closing times from official notices, including Metro press releases linked from its home page, can be shown as a separate chip above the board on the affected service day. Tap for the original notice. Times are not guessed from a missing train. The board rereads the saved result at the next known start time or within ten minutes.
+
 ### Optional Hermes scheduler (Linux)
 
 Deploy `scheduled_analysis.py` beside `server.py`. Install `deploy/anden-scheduler.conf` as an `anden.service` drop-in, setting `ANDEN_SCHEDULER_UID` to the **trusted Hermes account UID** on this host. Reload systemd and restart Andén. Without that setting the scheduler listener is disabled. Communication uses an abstract Unix socket, checking the UID on the server and systemd service PID on the client. No network endpoint, browser invitation or Codex token is required by Andén.

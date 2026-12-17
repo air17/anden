@@ -35,7 +35,7 @@ if __name__=='__main__':
     try:
         status=update()
     except Exception as error:
-        print('Andén: сбой обновления через GPT-6.3 Astra:',type(error).__name__,file=sys.stderr)
+        print('Andén: сбой обновления через GPT-6.2 Sol:',type(error).__name__,file=sys.stderr)
         sys.exit(1)
     if '--check' in sys.argv:
         print(json.dumps(status,ensure_ascii=False))

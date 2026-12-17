@@ -114,17 +114,19 @@ def _crtm(source, title, now):
 CRTM = 'https://www.crtm.es/comunicacion/actualidad-del-servicio/avisos/avisos-'
 RENFE = 'https://www.renfe.com/es/es/cercanias/cercanias-madrid'
 WORKS = 'https://www.metromadrid.es/es/obrasmetro'
+PRESS='https://www.metromadrid.es/es'
 SOURCES = (
+    ('Metro · horarios', 'metro', PRESS),
     ('CRTM Metro', 'metro', CRTM + 'metro/'),
     ('CRTM Cercanías', 'renfe', CRTM + 'cercanias/'),
     ('CRTM Metro Ligero', 'metro', CRTM + 'metro-ligero/'),
     ('Renfe Cercanías Madrid', 'renfe', RENFE),
     ('Metro de Madrid Obras', 'metro', WORKS),
 )
-POOL = ThreadPoolExecutor(max_workers=5, thread_name_prefix='avisos')
+POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix='avisos')
 IMPACT = re.compile(r'interrump|suspensi|suspend|cort[ae]|cerrad|cierre|retraso|demora|'
                     r'no (?:prestar|efectuar|parar|circul)|alteraci|desvío|sustitutivo|'
-                    r'transporte alternativo|modificaci[oó]n de (?:servicio|horario)', re.I)
+                    r'transporte alternativo|horarios?|finalizará el servicio|modificaci[oó]n de (?:servicio|horario)', re.I)
 
 
 def _now():
@@ -191,6 +193,25 @@ def _works(source, now, starts):
     return rows
 
 
+def press_hours(source,now):
+    links=dict.fromkeys(re.findall(r'href="(/es/nota-de-prensa/\d{4}-\d\d-\d\d/[a-z0-9-]+)"',source))
+    if not links:
+        raise ValueError('missing Metro announcements')
+    rows=[]
+    for link in list(links)[:12]:
+        if not re.search('horario|nochebuena|navidad|ano-nuevo|cierre-anticipado',link):
+            continue
+        day=date.fromisoformat(link.split('/')[3])
+        if not 0<=(now.date()-day).days<=30:
+            continue
+        url='https://www.metromadrid.es'+link
+        article=_Blocks(_clean(_fetch(url)),'article','node--view-mode-full').blocks[0][1]
+        if re.search(r'\b\d{1,2}[:.]\d{2}\b',article):
+            rows.append(dict(id='extra:press:'+link.split('/')[-1],network='metro',lines=[],text=article[:2200],url=url,
+                             publishedAt=datetime.combine(day,datetime.min.time(),MADRID).isoformat()))
+    return rows
+
+
 def collect(catalogues):
     """Return bounded Spanish evidence and per-source health, in stable order."""
     jobs = [POOL.submit(_fetch, url) for _, _, url in SOURCES]
@@ -206,6 +227,11 @@ def collect(catalogues):
             continue
         try:
             source = job.result()
+            if url == PRESS:
+                articles=press_hours(source,now)
+                records.update({a['id']:a for a in articles})
+                status.update(ok=True,count=len(articles))
+                continue
             if url == RENFE:
                 rows = _renfe(source, now)
             elif url == WORKS:
@@ -235,6 +261,6 @@ def collect(catalogues):
                 records.update(batch)
                 status['count'] = len(batch)
             status['ok'] = True
-        except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError, requests.RequestException, TimeoutError):
             continue
     return list(records.values()), statuses

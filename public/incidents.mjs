@@ -56,6 +56,8 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
   if(!group.length)return false;
   show(group,id);return true;
  }
+ const hours=el('div','service-hours');hours.id='service-hours';
+ const hourLabels={ru:['Сегодня до','Открытие в'],en:['Today until','Opens at'],es:['Hoy hasta las','Apertura a las'],fr:['Aujourd’hui jusqu’à','Ouverture à'],uk:['Сьогодні до','Відкриття о'],zh:['今日运营至','开始运营']};
  const banner=el('button','incidents-banner');
  const dialog=el('dialog','incidents-dialog'),head=el('div','dialog-header'),title=el('h2',''),close=el('button','incidents-close','×');
  const status=el('div','incidents-status'),body=el('div','incidents-body');
@@ -86,7 +88,7 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
  });
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  close.onclick=()=>dialog.close();head.append(title,close);dialog.append(head,status,body);document.body.append(dialog);
- document.querySelector('.station-panel').after(banner);
+ document.querySelector('.station-panel').after(hours,banner);
  let period=600000;
  let timer;
  let feed=null,pending=false,failed=false,last=0,alerts=[],stale=false,copy,names,signature;
@@ -115,8 +117,9 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
   const affected=a.affected.map(id=>names.get(id)).filter(name=>name&&!text.includes(name));
   const segment=ends.length===2&&ends.every(Boolean)?ends.join(' – '):'';
   const type=segment&&a.kind==='suspension'?copy.noTrains:copy[a.kind];
-  const heading=el('strong','',join([a.lines.join(', '),type])+(segment?' '+segment:''));
+  const heading=el('strong','',join([a.networkWide?(network==='metro'?'Metro':'Cercanías'):a.lines.join(', '),type])+(segment?' '+segment:''));
   heading.prepend(symbol(a.kind));row.append(heading);
+  if(a.closing||a.opening)row.append(el('p','incident-summary',(hourLabels[lang()]||hourLabels.en)[a.closing?0:1]+' '+(a.closing||a.opening)));
   if(text)row.append(el('p','incident-summary',text));
   if(affected.length)row.append(el('div','incident-section',affected.join(', ')));
   if(closed.length)row.append(el('div','incident-section',`${copy.closedStops}: ${closed.join(', ')}`));
@@ -151,16 +154,26 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
   }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned||priority.indexOf(a.kind)-priority.indexOf(b.kind));
   const state=stale?copy.stale:'';
   const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
+  const times=alerts.filter(a=>(a.closing||a.opening)&&(a.networkWide||selected?.lines?.some(l=>matches(a.lines,l))));
+  alerts=alerts.filter(a=>!a.closing&&!a.opening);
+  hours.replaceChildren();
+  for(const a of times){
+   const chip=el('button','incidents-banner');chip.type='button';
+   const label=(hourLabels[lang()]||hourLabels.en)[a.closing?0:1];
+   const scope=a.networkWide?(network==='metro'?'Metro':'Cercanías'):a.lines.join(', ');
+   chip.append(symbol('delay'),`${scope} · ${label} ${a.closing||a.opening}`);
+   bind(chip,[a]);hours.append(chip);
+  }
   if(relevant.length)bind(banner,relevant);
   banner.hidden=!relevant.length;
   if(relevant.length)banner.replaceChildren(symbol('closure'),copy.closed);
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   const stamp=time(feed?.updatedAt);status.textContent=join([state,stamp&&`${copy.updated}: ${stamp}`]);status.classList.toggle('is-stale',stale);
-  const key=JSON.stringify([lang(),state,alerts,alerts.map(summary),relevant,selected?.id]);
+  const key=JSON.stringify([lang(),state,times,alerts,alerts.map(summary),relevant,selected?.id]);
   if(key===signature)return;
   signature=key;
   if(dialog.open){
-   const live=alerts.filter(a=>opened.includes(a.id));
+   const live=[...times,...alerts].filter(a=>opened.includes(a.id));
    if(live.length)fill(live);else dialog.close();
   }
  }

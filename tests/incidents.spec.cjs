@@ -39,6 +39,12 @@ test('a later restriction today must stay off the board',async({page})=>{
  await expect(page.locator('.incident-warning,.incident-edge,.incident-icon')).toHaveCount(0);
 });
 
+test('special hours visible without opening a train',async({page})=>{
+ await board(page,[{...alert,kind:'change',lines:['3'],stations:[],segment:[],networkWide:true,closing:'23:00',text:'Metro hasta las 23:00',bus:false}],'metro');
+ const chip=page.locator('#service-hours button');await expect(chip).toContainText('23:00');
+ await chip.click();await expect(page.locator('#incidents-dialog')).toContainText('Metro hasta las 23:00');
+});
+
 test.describe('incident backdrop',()=>{
  test.use({hasTouch:true});
  for(const network of ['renfe','metro'])test(network+' closes only on outside tap and keeps route open',async({page})=>{
