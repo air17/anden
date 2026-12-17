@@ -76,16 +76,6 @@ class Control:
                     service.cache.clear()
             self.loaded = now
             job['state']='success'
-        elif name=='incidents':
-            def refresh():
-                try:
-                    self.http.incidents.refresh()
-                    ok=all(not self.http.incidents.get(n)['stale'] for n in ('metro','renfe'))
-                except Exception:
-                    ok=False
-                with self.lock:
-                    job['state']='success' if ok else 'error'
-            threading.Thread(target=refresh,daemon=True).start()
         elif name in ('catalogues','gtfs'):
             try:
                 (self.directory/('refresh-'+name)).write_text(str(now))
@@ -106,16 +96,16 @@ class Control:
                         job['state']='success'
                     elif time.time()-job['started']>330:
                         job['state']='error'
-            for name in ('catalogues','gtfs','incidents','board'):
+            for name in ('catalogues','gtfs','board'):
                 if action in ('all',name):
                     self.request(name)
             times['board'] = self.loaded
-            alerts = {n:self.http.incidents.get(n) for n in ('metro','renfe')}
-            view=presenter({n:self.stations(n)['stations'] for n in alerts})
+            view=presenter({n:self.stations(n)['stations'] for n in ('metro','renfe')})
             with self.analysis.lock:
+                alerts={n:self.analysis.snapshot(n) for n in ('metro','renfe')}
                 ai=self.analysis.status()
                 ai['current']=[dict(view(dict(network=n,alert=a)),stale=feed['stale'])
-                               for n,feed in alerts.items() for a in self.analysis.apply(n,feed)['alerts']]
+                               for n,feed in alerts.items() for a in feed['alerts']]
             return {'ai':ai,'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

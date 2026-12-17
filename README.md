@@ -34,7 +34,7 @@ The signed admin dialog compares successful runs: new, edited (before/after), re
 
 **Public visibility:** a confirmed interval is `[start, end)` in Madrid time. Future announcements, even later today, are withheld from the public API until their start. Expired entries are excluded on read. New successful analyses replace the schedule, removing withdrawn entries. Matching the operator revision by content fingerprint prevents an old summary from overriding a changed or withdrawn primary notice. Supplemental notices have a 24-hour freshness limit measured from the later of analysis and effective start, bounded by the stated end. A failed optional source is not treated as a withdrawal. Unverified timing is not a forecast; consult the original operator text.
 
-Public requests share a 600-second upstream cooldown per network. The app can recheck at an earlier activation boundary via `refreshInMs` without fetching the operator again. Admin status reads do not trigger inference. Test with `python3 -m unittest test_analysis test_analysis_http test_control` and `python3 test_device_browser.py` using isolated fixtures.
+Public requests and the admin list read only the last successful LLM snapshot. No visitor request, background source poll or “Обновить всё” refreshes incident sources. The app periodically rereads the saved result and can recheck at an activation boundary via `refreshInMs`; these reads never contact operators or invoke a model. After 24 hours without a successful analysis the snapshot is marked stale. Test with `python3 -m unittest test_analysis test_analysis_http test_control` and `python3 test_device_browser.py` using isolated fixtures.
 
 ## What it does
 

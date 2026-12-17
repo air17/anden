@@ -228,7 +228,6 @@ class Incidents:
         self.paths = {n: cache_dir / f'incidents-{n}.json' for n in INTERVAL}
         self.gates = {n: threading.RLock() for n in INTERVAL}
         self.lock = threading.Lock()
-        self.due = dict.fromkeys(INTERVAL, 0)
         self.failed = set(INTERVAL)
         self.snapshots = {}
         for network, path in self.paths.items():
@@ -246,7 +245,6 @@ class Incidents:
                 self.snapshots[network] = saved
                 age = time.time()-epoch(saved['updatedAt'])
                 if 0 <= age < INTERVAL[network]:
-                    self.due[network] = time.monotonic()+INTERVAL[network]-age
                     if not saved.get('failed'):
                         self.failed.discard(network)
             except FileNotFoundError:
@@ -275,7 +273,6 @@ class Incidents:
 
     def _poll(self, network):
         with self.gates[network]:
-            self.due[network] = time.monotonic() + INTERVAL[network]
             try:
                 stations = self.catalogue(network)
                 if not stations:
@@ -317,11 +314,3 @@ class Incidents:
     def refresh(self):
         for network in INTERVAL:
             self._poll(network)
-
-    def request(self, network):
-        # No worker or timer: only visible boards request their operator.
-        # Serialize first readers; throttle unsuccessful attempts as well.
-        with self.gates[network]:
-            if time.monotonic() >= self.due[network]:
-                self._poll(network)
-        return self.get(network)

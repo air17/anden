@@ -343,16 +343,8 @@ class Handler(SimpleHTTPRequestHandler):
             networks = parse_qs(parsed.query).get('network',[])
             if networks not in (['metro'],['renfe']):
                 return self.json_response(400,{'error':'Unknown network'})
-            feed = getattr(self.server,'incidents',None)
-            network = networks[0]
-            result = {'alerts':[], 'stale':True, 'updatedAt':None}
-            if feed:
-                result = feed.get(network) if self.command=='HEAD' else feed.request(network)
-                if control:
-                    result = control.analysis.public(network,result)
-                else:
-                    from incident_analysis import active_only
-                    result = active_only(result)
+            result = (control.analysis.public(networks[0]) if control else
+                      {'alerts':[], 'stale':True, 'updatedAt':None})
             return self.json_response(200,result)
         if parsed.path == '/renfe':
             self.send_response(308)

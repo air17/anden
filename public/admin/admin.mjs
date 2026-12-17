@@ -5,7 +5,6 @@ const notice=$('#notice');
 const labels={
  catalogues:['Каталоги','Станции, пересадки и цвета · раз в неделю'],
  gtfs:['Расписание Cercanías','Рейсы и остановки · дважды в день'],
- incidents:['Происшествия','Раз в 10 минут, пока открыто табло'],
  board:['Табло','Сбросить кэш прогнозов обеих сетей']
 };
 const clock=value=>value?new Intl.DateTimeFormat('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value)):'';

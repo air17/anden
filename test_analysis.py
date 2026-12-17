@@ -52,7 +52,7 @@ class AnalysisTest(unittest.TestCase):
             self.assertTrue(restored.apply('metro',feed.get('metro'))['alerts'][0]['planned'])
             for offset,count in [(-1,0),(0,1),(3599,1),(3600,0)]:
                 with patch('time.time',return_value=start.timestamp()+offset):
-                    self.assertEqual(len(restored.public('metro',feed.get('metro'))['alerts']),count)
+                    self.assertEqual(len(restored.public('metro')['alerts']),count)
             self.ai.scheduled(feed,lambda _: [RESULT])
             data.clear()
             self.ai.scheduled(feed,lambda _: [])
@@ -70,11 +70,11 @@ class AnalysisTest(unittest.TestCase):
         self.ai.saved={'rows':[record]}
         feed={'alerts':[]}
         self.assertTrue(self.ai.apply('metro',feed)['alerts'][0]['planned'])
-        self.assertEqual(self.ai.public('metro',feed)['alerts'],[])
+        self.assertEqual(self.ai.public('metro')['alerts'],[])
         with patch('time.time',return_value=start.timestamp()):
-            self.assertEqual(len(self.ai.public('metro',feed)['alerts']),1)
+            self.assertEqual(len(self.ai.public('metro')['alerts']),1)
         self.ai.saved={}
-        self.assertEqual(self.ai.public('metro',feed)['alerts'],[])
+        self.assertEqual(self.ai.public('metro')['alerts'],[])
 
     def test_secret(self):
         self.ai.configure('saveKey',KEY)

@@ -76,18 +76,11 @@ class Parsing(TestCase):
         self.assertEqual(row['stations'], [])
 
 class Lifecycle(TestCase):
-    def test_on_demand_per_operator(self):
-        with TemporaryDirectory() as folder, patch.object(inc,'metro_alerts',return_value=[]) as metro, patch.object(inc.time,'monotonic',return_value=0) as clock:
+    def test_passive_reads(self):
+        with TemporaryDirectory() as folder, patch.object(inc,'metro_alerts') as metro:
             service=inc.Incidents(catalogue,Path(folder))
-            service.get('metro')  # admin status is passive
-            clock.return_value=9000
+            self.assertTrue(service.get('metro')['stale'])
             metro.assert_not_called()
-            service.request('metro');service.request('metro')
-            clock.return_value+=599
-            service.request('metro');self.assertEqual(metro.call_count,1)
-            clock.return_value+=1
-            service.request('metro');self.assertEqual(metro.call_count,2)
-            self.assertIsNone(service.get('renfe')['updatedAt'])
 
     def test_expiry_even_during_outage(self):
         with TemporaryDirectory() as folder, patch.object(inc.time, 'time', return_value=1797512075) as clock, \

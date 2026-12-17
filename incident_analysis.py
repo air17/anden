@@ -231,8 +231,9 @@ def merge(network, feed, saved):
     by_hash={r['fingerprint']:r['alert'] for r in rows if not r['extra']}
     out=[]
     positions={}
-    for raw in feed['alerts']:
-        version=fingerprint(dict(raw,network=network))
+    versions=(by_hash.items() if feed is None else
+              ((fingerprint(dict(raw,network=network)),raw) for raw in feed['alerts']))
+    for version,raw in versions:
         enriched=by_hash.get(version)
         if not enriched:
             positions[version]=len(out)
@@ -263,7 +264,7 @@ def merge(network, feed, saved):
                 out.append(dict(a,planned=True))
         elif a['url']!=out[pos]['url']:
             out[pos]=dict(out[pos],sources=[*out[pos].get('sources',[]),{'url':a['url'],'text':a['text']}])
-    return dict(feed,alerts=out)
+    return dict(feed or {},alerts=out)
 
 
 def extra(catalogues):
@@ -371,8 +372,17 @@ class Analysis:
         except (ValueError,TypeError,KeyError,Failure,OverflowError):
             return feed
 
-    def public(self,network,feed):
-        return active_only(self.apply(network,feed))
+    def snapshot(self,network):
+        # Never publish unvalidated records, including while a new analysis is running.
+        with self.lock:
+            saved=self.saved
+        updated=saved.get('updatedAt')
+        stale=not updated or time.time()-_date(updated).timestamp()>=86400
+        rows=merge(network,None,saved)['alerts'] if saved.get('rows') else []
+        return dict(updatedAt=updated,stale=stale,alerts=rows)
+
+    def public(self,network):
+        return active_only(self.snapshot(network))
 
     def audit(self,**event):
         entry=dict(at=timestamp(time.time()).isoformat(),model=self.model,**event)
