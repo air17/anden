@@ -53,7 +53,7 @@ const matches=(lines,line)=>lines.some(l=>code(l)===code(line)||code(l)===code(l
 const madridDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
 const join=parts=>parts.filter(Boolean).join(' · ');
 
-export function initIncidents({network,lang,station,stations,refresh,jumpButton}){
+export function initIncidents({network,fare,lang,station,stations,refresh,jumpButton}){
  function busCode(a){
   if(!a.bus)return '';
   for(const src of [a,...(a.sources||[])]){
@@ -132,10 +132,11 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
  }
  function entry(a){
   const row=el('article','incident');
-  const ends=a.segment.map(id=>names.get(id)),closed=a.stations.map(id=>names.get(id)).filter(Boolean);
+  const place=id=>names.has(id)?[names.get(id),fare(id)].filter(Boolean).join(' · '):null;
+  const ends=a.segment.map(place),closed=a.stations.map(place).filter(Boolean);
   const localized=a.summary?.[lang()];
   const text=typeof localized==='string'?localized.trim():'';
-  const affected=a.affected.map(id=>names.get(id)).filter(name=>name&&!text.includes(name));
+  const affected=a.affected.filter(id=>fare(id)||!text.includes(names.get(id))).map(place).filter(Boolean);
   const segment=ends.length===2&&ends.every(Boolean)?ends.join(' – '):'';
   const type=segment&&a.kind==='suspension'?copy.noTrains:copy[a.kind];
   const heading=el('strong','',join([a.networkWide?(network==='metro'?'Metro':'Cercanías'):a.lines.join(', '),type])+(segment?' '+segment:''));
@@ -184,7 +185,7 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
   for(const a of times){
    const chip=el('button','incidents-banner');chip.type='button';
    const label=(hourLabels[lang()]||hourLabels.en)[a.closing?0:1];
-   const scope=a.networkWide?(network==='metro'?'Metro':'Cercanías'):join([here(a)&&selected.name,visible(a).join(', ')]);
+   const scope=a.networkWide?(network==='metro'?'Metro':'Cercanías'):join([here(a)&&selected.name,here(a)&&fare(selected.id),visible(a).join(', ')]);
    chip.append(symbol('hours'),`${scope} · ${label} ${a.closing||a.opening}`);
    bind(chip,[a]);hours.append(chip);
   }
@@ -292,7 +293,7 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
    const warning=el('span','incident-warning');
    const {kind,planned}=relevant[0];
    const text=stale?copy.stale:planned?copy.later:kind==='closure'?copy.closed:copy[kind];
-   const chip=el('span',planned&&!stale?'is-planned':'',join([text,kind==='shortTurn'&&Number.isFinite(cut)&&path.stops[cut]]));
+   const chip=el('span',planned&&!stale?'is-planned':'',join([text,kind==='shortTurn'&&Number.isFinite(cut)&&join([path.stops[cut],fare(ids[cut])])]));
    chip.dataset.kind=kind;chip.prepend(symbol(kind));warning.append(chip);
    bind(warning,relevant);
    const row=el('span','incident-row');

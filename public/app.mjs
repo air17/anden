@@ -5,7 +5,10 @@ import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=43';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=41';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=41';
+import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
+const fare=fares(network);
+const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
 const renfe=network==='renfe';
 const storagePrefix=renfe?'anden-renfe':'anden';
 const apiPrefix=renfe?'/api/renfe':'/api';
@@ -163,7 +166,7 @@ function emptyBoard(key){
 }
 function stationHeading(){
  notices?.update();
- $('station-name').textContent=selected.name;
+ $('station-name').textContent=selected.name;tagged($('station-name'),selected.id);
  const lines=selected.lines||[];
  const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
  const allSelected=lines.every(line=>active.has(String(line).toUpperCase()));
@@ -238,6 +241,7 @@ function jumpButton(id,dialog,withName=true){
  const dest=stations.find(s=>String(s.id)===String(id));
  if(!dest||String(dest.id)===String(selected.id))return null;
  const button=el('button','jump-go',jumpCopy[lang][1]+(withName?' · '+dest.name:''));
+ if(withName)tagged(button,dest.id);
  button.type='button';button.onclick=()=>{
   dialog.close();closeForecastHint();selectStation(dest);
   $('station-button').focus({preventScroll:true});window.scrollTo(0,0);
@@ -249,7 +253,7 @@ function askStation(id,line){
  if(!dest||String(dest.id)===String(selected.id)||notices?.openClosed(id,line))return;
  const d=el('dialog','jump-dialog'),title=el('h2','',jumpCopy[lang][0]);
  d.id='route-jump';title.id='jump-title';d.setAttribute('aria-labelledby',title.id+' jump-name');
- const name=el('div','jump-name',dest.name);name.id='jump-name';
+ const name=tagged(el('div','jump-name',dest.name),dest.id);name.id='jump-name';
  const lines=el('div','lines');lines.append(...dest.lines.map(badge));
  const actions=el('div','jump-actions'),cancel=el('button','jump-cancel',jumpCopy[lang][2]);
  cancel.type='button';cancel.onclick=()=>d.close();actions.append(cancel,jumpButton(id,d,false));
@@ -264,6 +268,7 @@ function askStation(id,line){
 function wireStops(panel,path,line){
  panel.querySelectorAll('.route-stop').forEach((row,i)=>{
   const id=path?.stopIds?.[i];
+  tagged(row.querySelector('.route-name'),id,path?.stops?.[i]);
   row.onclick=e=>{e.stopPropagation();if(id)askStation(id,line);};
   if(!id||String(id)===String(selected.id)||!stations.some(s=>String(s.id)===String(id)))return;
   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-haspopup','dialog');
@@ -308,13 +313,14 @@ function render(data,{updateStatus=true}={}){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||path?.terminus||t('unknownDirection')));
+  tagged(direction.querySelector('.destination'),renfe?path?.stopIds?.at(-1):null,a.destination||path?.terminus);
   const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));
   if(a.platform)sub.append(trackLabel(a.platform,a.direction));
   else if(renfe)sub.append(t('firstTrain'));
   if(sub.hasChildNodes())direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
-   if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
+   if(a.nextStop)direction.append(tagged(el('span','next-stop',t('nextStop',{stop:a.nextStop})),path?.stopIds?.[path.current+1],a.nextStop));
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
    if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
@@ -424,7 +430,7 @@ async function refresh(options={}){
   else status();
  }
 }
-function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(el('span','',station.name));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
+function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(tagged(el('span','',station.name),station.id));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
 async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);
  const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
  if(current)render(current);
@@ -470,7 +476,7 @@ async function locateStation(){
   if(!confident){locationMessage(t('impreciseLocation'),true);return;}
   selectStation(nearest.station);
   const distance=nearest.distance<1000?`${Math.round(nearest.distance)} ${t('meters')}`:`${new Intl.NumberFormat(lang,{maximumFractionDigits:1,minimumFractionDigits:1}).format(nearest.distance/1000)} ${t('kilometers')}`;
-  locationMessage(t('nearest',{station:nearest.station.name,distance}));
+  locationMessage(t('nearest',{station:[nearest.station.name,fare(nearest.station.id)].filter(Boolean).join(' · '),distance}));
  }catch(error){
   if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
   locationMessage(error.code===1?t('locationDenied'):t('locationFailed'),true);
@@ -509,8 +515,8 @@ $('language-select').addEventListener('change',event=>{
 });
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=65').then(({initIncidents})=>{
- notices=initIncidents({network,jumpButton,lang:()=>lang,station:()=>({...selected,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
+import('./incidents.mjs?v=66').then(({initIncidents})=>{
+ notices=initIncidents({network,fare,jumpButton,lang:()=>lang,station:()=>({...selected,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});
 import('./device.mjs?v=54').then(({setupAdmin})=>setupAdmin()).catch(()=>{});
