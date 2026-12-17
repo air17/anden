@@ -312,7 +312,7 @@ function render(data,{updateStatus=true}={}){
  $('arrivals').replaceChildren(fragment);if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
  $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
 }
- document.addEventListener('click',event=>{if(openForecastCard&&!openForecastCard.contains(event.target))closeForecastHint();});
+ document.addEventListener('click',event=>{if(openForecastCard&&!event.composedPath().includes(openForecastCard))closeForecastHint();});
  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeForecastHint();});
 class MetroSourceError extends Error {}
 // Match only the upstream errors returned by /api/arrivals, not arbitrary text.
@@ -449,7 +449,7 @@ $('language-select').addEventListener('change',event=>{
 });
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=52').then(({initIncidents})=>{
+import('./incidents.mjs?v=53').then(({initIncidents})=>{
  notices=initIncidents({network,lang:()=>lang,station:()=>({...selected,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});

@@ -37,7 +37,15 @@ test.describe('incident backdrop',()=>{
  for(const network of ['renfe','metro'])test(network+' closes only on outside tap and keeps route open',async({page})=>{
   await board(page,[network==='renfe'?alert:{...alert,lines:['3'],stations:['539'],segment:[]}],network);
   const card=page.locator('.arrival'),dialog=page.locator('#incidents-dialog');
-  await card.tap({position:{x:18,y:18}});
+  const chip=card.locator('.incident-warning');
+  await expect(chip).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
+  const badge=await chip.locator('span').first().boundingBox(),rect=await card.boundingBox();
+  const x=rect.x+rect.width-28;
+  expect(x).toBeGreaterThan(badge.x+badge.width);
+  await page.touchscreen.tap(x,badge.y+badge.height/2);
+  await expect(dialog).toBeHidden();
+  await expect(card).toHaveAttribute('aria-expanded','true');
   await card.locator('.incident-warning').tap();
   await dialog.locator('[lang=es]').tap();
   await expect(dialog).toBeVisible();

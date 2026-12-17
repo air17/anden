@@ -133,7 +133,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   tick();
  }
  function decorate(card,train,data,path){
-  card.querySelectorAll('.incident-warning,.incident-edge,.incident-edge-in,.incident-label,.incident-icon').forEach(node=>node.remove());
+  card.querySelectorAll('.incident-row,.incident-edge,.incident-edge-in,.incident-label,.incident-icon').forEach(node=>node.remove());
   card.querySelectorAll('.incident-transfer').forEach(node=>{
    node.classList.remove('incident-transfer');node.removeAttribute('title');node.removeAttribute('aria-label');
   });
@@ -169,7 +169,9 @@ export function initIncidents({network,lang,station,stations,refresh}){
    break;
    }
    bind(warning,relevant);
-   card.querySelector('.forecast-hint').before(warning);
+   const row=el('span','incident-row');
+   row.append(warning);
+   card.querySelector('.forecast-hint').before(row);
   }
   if(stale||!rows.length||ids.length!==rows.length)return;
   // Only explicit station IDs imply closure. A line-specific closure can
