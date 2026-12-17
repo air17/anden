@@ -26,10 +26,24 @@ export function initIncidents({network,lang,station,stations,refresh}){
  const status=el('div','incidents-status'),body=el('div','incidents-body');
  title.id='incidents-title';dialog.id='incidents-dialog';dialog.setAttribute('aria-labelledby',title.id);
  banner.id='incidents-banner';
- for(const opener of [banner]){
-  opener.type='button';opener.setAttribute('aria-haspopup','dialog');opener.setAttribute('aria-controls',dialog.id);
-  opener.onclick=()=>{update();dialog.showModal();dialog.scrollTop=0;};
+ let opened=[];
+ function show(group){
+  opened=group.map(a=>a.id);
+  fill(group);
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
  }
+ function bind(target,group){
+  target.setAttribute('aria-haspopup','dialog');target.setAttribute('aria-controls',dialog.id);
+  if(target!==banner){target.tabIndex=0;target.setAttribute('role','button');}
+  target.onclick=event=>{event.stopPropagation();show(group);};
+  target.onkeydown=event=>{
+   if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();show(group);}
+  };
+ }
+ banner.type='button';
+ dialog.addEventListener('click',e=>e.stopPropagation());
+ dialog.addEventListener('keydown',e=>e.stopPropagation());
  close.onclick=()=>dialog.close();head.append(title,close);dialog.append(head,status,body);document.body.append(dialog);
  document.querySelector('.station-panel').after(banner);
  const period=600000;
@@ -45,11 +59,11 @@ export function initIncidents({network,lang,station,stations,refresh}){
   return Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat(lang(),{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(value)):'';
  }
  function entry(a){
-  const row=el('article','incident'),details=el('details',''),original=el('p','',a.text);
+  const row=el('article','incident'),details=el('div','incident-original'),original=el('p','',a.text);
   row.append(el('strong','',summary(a)));
   const start=time(a.start),end=time(a.end);
   if(start||end)row.append(el('div','incident-time',join([start&&`${copy.from} ${start}`,end&&`${copy.until} ${end}`])));
-  original.lang='es';details.dataset.id=a.id;details.append(el('summary','',copy.original),original);
+  original.lang='es';details.append(el('div','incident-language',copy.original),original);
   if(/^https:\/\//i.test(a.url)){
    const link=el('a','',copy.source);link.href=a.url;link.target='_blank';link.rel='noopener noreferrer';details.append(link);
   }
@@ -69,7 +83,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned);
   const state=stale?copy.stale:'';
   const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
-  if(!relevant.length&&dialog.open)dialog.close();
+  if(relevant.length)bind(banner,relevant);
   banner.hidden=!relevant.length;
   if(relevant.length){
    const first=relevant[0];banner.dataset.planned=String(first.planned);
@@ -80,13 +94,17 @@ export function initIncidents({network,lang,station,stations,refresh}){
   const key=JSON.stringify([lang(),state,alerts,alerts.map(summary),relevant,selected?.id]);
   if(key===signature)return;
   signature=key;
-  const expanded=new Set(Array.from(body.querySelectorAll('details[open]'),d=>d.dataset.id));
+  if(dialog.open){
+   const live=alerts.filter(a=>opened.includes(a.id));
+   if(live.length)fill(live);else dialog.close();
+  }
+ }
+ function fill(relevant){
   body.replaceChildren();
-  if(!alerts.length&&!state)body.append(el('p','',copy.empty));
   for(const planned of [false,true]){
    const group=relevant.filter(a=>a.planned===planned);if(!group.length)continue;
    body.append(el('h3',planned?'is-planned':'',planned?copy.planned:stale?copy.stale:copy.active));
-   for(const a of group){const row=entry(a);row.querySelector('details').open=expanded.has(a.id);body.append(row);}
+   for(const a of group)body.append(entry(a));
   }
  }
  async function poll(force=false){
@@ -142,6 +160,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
     const text=join([stale&&copy.stale,planned&&copy.planned,planned&&time(group[0].start),summary(group[0]),group.length>1&&`+${group.length-1}`]);
     warning.append(el('span',planned?'is-planned':'',text));
    }
+   bind(warning,relevant);
    card.querySelector('.forecast-hint').before(warning);
   }
   if(stale||!rows.length||ids.length!==rows.length)return;
@@ -156,12 +175,14 @@ export function initIncidents({network,lang,station,stations,refresh}){
     icon.setAttribute('role','img');icon.setAttribute('aria-label',summary(marker));icon.title=summary(marker);
     if(marker.planned)icon.classList.add('is-planned');
     row.querySelector('.route-name').after(icon);
+    bind(row,relevant.filter(a=>a===marker||a.stations.includes(ids[i])));
    }
    const closures=active.filter(a=>a.stations.includes(ids[i]));
    const closed=closures.some(a=>!a.lines.length||matches(a.lines,train.line));
    if(closed){row.classList.add('incident-closed');row.append(el('span','incident-label',copy.closed));}
    for(const badge of row.querySelectorAll('.route-transfers .line-badge')){
     if(!closed&&!closures.some(a=>matches(a.lines,badge.textContent)))continue;
+    if(!closed)bind(badge,closures.filter(a=>matches(a.lines,badge.textContent)));
     badge.classList.add('incident-transfer');badge.title=copy.transfer;
     badge.setAttribute('aria-label',`${badge.textContent}: ${copy.transfer}`);
    }
@@ -171,7 +192,9 @@ export function initIncidents({network,lang,station,stations,refresh}){
    if(a.planned)continue;
    for(let i=start;i<end;i++){
     if(rows[i].querySelector('.incident-edge'))continue;
-    rows[i].append(el('span','incident-edge'));rows[i+1].prepend(el('span','incident-edge-in'));
+    const edge=el('span','incident-edge'),incoming=el('span','incident-edge-in');
+    edge.onclick=incoming.onclick=e=>{e.stopPropagation();show([a]);};
+    rows[i].append(edge);rows[i+1].prepend(incoming);
    }
   }
  }

@@ -2,8 +2,10 @@
 .incidents-banner,.incident-warning>span{display:block;background:#fff0e7;color:#902f18;text-align:left;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
 .incidents-banner{position:relative;width:100%;margin-top:10px;padding:12px 34px 12px 16px;font-size:13px;border:1px solid #f4cbb6;border-radius:14px;min-height:44px}
 .incidents-banner::after{content:'›';font-size:23px;position:absolute;right:14px;top:50%;transform:translateY(-50%)}
-.incident-warning{display:grid;flex:0 0 100%;min-width:0;gap:5px;font-size:12px;pointer-events:none}
-.incident-warning>span{border-radius:9px;padding:8px 11px}
+.incident-warning{display:grid;flex:0 0 100%;min-width:0;gap:5px;font-size:12px;cursor:pointer}
+.incident-warning>span{border-radius:9px;padding:10px 28px 10px 11px;min-height:44px;position:relative}
+.incident-warning>span::after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:20px}
+.arrival [aria-haspopup=dialog]:focus-visible{outline:2px solid #176153;outline-offset:2px}
 .incidents-banner[data-planned=true],.incident-warning .is-planned{background:#edf3f7;color:#31546c;border-color:#d4e1e9}
 @media(min-width:700px){.incident-warning{margin-top:14px}}
 .incidents-dialog{width:min(510px,calc(100% - 24px));max-height:85dvh;border:1px solid var(--border);border-radius:22px;padding:0 18px 18px;color:var(--ink);background:var(--bg);overscroll-behavior:contain;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
@@ -16,7 +18,7 @@
 .incidents-body h3.is-planned{color:#31546c}
 .incident{margin-top:7px;padding:14px 15px 4px;background:white;border-radius:14px;border:1px solid var(--border)}
 .incident-time{margin-top:5px}
-.incident summary,.incident a{cursor:pointer;color:#285d75;font-size:13px;font-weight:600;padding:12px 0}
+.incident-language{font-size:12px;color:#52636f;margin:12px 0 5px}.incident a{cursor:pointer;color:#285d75;font-size:13px;font-weight:600;padding:12px 0}
 .incident p{margin:0;white-space:pre-line}
 .incident a{display:inline-block}
 .incident-closed .route-name{color:#ab281f;text-decoration:line-through 2px}
@@ -25,5 +27,5 @@
 .incident-icon.is-planned{background:#31546c}
 .incident-label{display:block;font-size:11px;color:#ab281f;font-weight:700}
 .route-transfers .incident-transfer{background:#fce5e1;color:#98251b;text-decoration:line-through 2px;box-shadow:inset 0 0 0 1px #cf7467}
-.incident-edge,.incident-edge-in{position:absolute;left:13px;width:4px;height:50%;background:white;border-left:4px dotted #bd2f23;pointer-events:none}
+.incident-edge,.incident-edge-in{position:absolute;left:13px;width:4px;height:50%;background:white;border-left:4px dotted #bd2f23;cursor:pointer}
 .incident-edge{bottom:0}.incident-edge-in{top:0}

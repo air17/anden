@@ -25,12 +25,31 @@ test('only selected line today, Spanish original, safe links, planned and expire
  await expect(page.locator('#incidents-dialog article')).toHaveCount(1);
  const dialog=page.locator('#incidents-dialog');
  await expect(dialog.locator('h3')).toHaveText(['Current']);
- await dialog.locator('summary').first().click();
+ await expect(dialog.locator('[lang=es]')).toBeVisible();
+ await expect(dialog.locator('a')).toBeVisible();
  await expect(dialog.locator('[lang=es]').first()).toHaveText(alert.text);
  await expect(dialog.locator('a')).toHaveCount(1);
  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();
 });
 
+test('whole train notice and route markers open original directly without toggling route',async({page})=>{
+ await board(page,[alert,{...alert,id:'unrelated',lines:['C2'],text:'Other'}]);
+ const card=page.locator('.arrival'),dialog=page.locator('#incidents-dialog');
+ const check=async()=>{
+  await expect(dialog).toBeVisible();await expect(dialog.locator('[lang=es]')).toBeVisible();
+  await expect(dialog.locator('[lang=es]')).toHaveText(alert.text);
+  await expect(dialog.locator('a')).toBeVisible();await expect(dialog.locator('a')).toHaveAttribute('href',alert.url);
+ };
+ await card.locator('.incident-warning').click({position:{x:4,y:4}});await check();
+ await page.keyboard.press('Escape');await expect(card).toHaveAttribute('aria-expanded','false');
+ await card.click({position:{x:16,y:20}});
+ for(const selector of ['.incident-icon','.incident-label','.incident-closed .route-name','.incident-warning']){
+  await card.locator(selector).click();await check();await dialog.locator('.incidents-close').click();
+  await expect(card).toHaveAttribute('aria-expanded','true');
+ }
+ await card.locator('.incident-warning').press('Enter');await check();await page.keyboard.press('Escape');
+ await expect(card).toHaveAttribute('aria-expanded','true');
+});
 test('closed stop, scoped transfer, dotted track, bus and stale recovery',async({page})=>{
  await page.clock.install();
  const transfer={...alert,id:'x',lines:['C1'],stations:['10'],segment:[],kind:'closure',bus:false};
