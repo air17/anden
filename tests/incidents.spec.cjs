@@ -6,7 +6,7 @@ async function board(page,alerts,network='renfe',noPath=false){
  const renfe=network==='renfe',line=renfe?'C5':'3';
  const station=renfe?{id:'35702',name:'Doce de Octubre',lines:[line]}:{id:'410',name:'Almendrales',lines:[line]};
  const route={stopIds:[station.id,'10','20','30'],stops:[station.name,'A','B','C'],current:0};
- const stations=[station,...['10','20','30'].map((id,i)=>({id,name:route.stops[i+1],lines:[line,'C1','C10']}))];
+ const stations=[station,...(renfe?[]:[{id:'539',name:'Legazpi',lines:['3','6']}]),...['10','20','30'].map((id,i)=>({id,name:route.stops[i+1],lines:[line,'C1','C10']}))];
  const train={line,destination:renfe?'C':'Moncloa',minutes:4,realtime:true,departureAt:new Date(Date.now()+2400000).toISOString(),routeIndex:0};
  const feed={updatedAt:new Date().toISOString(),stale:false,alerts};
  await page.route('https://fonts.googleapis.com/**',r=>r.abort());
@@ -56,6 +56,27 @@ test.describe('incident backdrop',()=>{
   await expect(dialog).toBeHidden();
   await expect(card).toHaveAttribute('aria-expanded','true');
  });
+});
+for(const network of ['renfe','metro'])test(network+' station switch: cancel, backdrop and confirm',async({page})=>{
+ await board(page,[],network);
+ const name=network==='metro'?'Legazpi':'A',id=network==='metro'?'539':'10';
+ await page.route('**/arrivals?station='+id,r=>r.fulfill({json:{station:{id,name,lines:[]},arrivals:[],fetchedAt:new Date().toISOString()}}));
+ const card=page.locator('.arrival');await card.click();
+ const row=card.locator('.route-name').filter({hasText:new RegExp('^'+name+'$')});
+ const d=page.locator('#route-jump');await row.click();await expect(d).toContainText(name);
+ await d.locator('.jump-cancel').click();await expect(card).toHaveAttribute('aria-expanded','true');
+ await row.click();await page.mouse.click(2,2);await expect(d).toBeHidden();
+ await row.click();await d.locator('.jump-go').click();await expect(page.locator('#station-name')).toHaveText(name);
+});
+test('closed station direct board button and numbered blue bus section',async({page})=>{
+ await board(page,[{...alert,text:'Servicio especial de autobús SE723 entre A y C.'}]);
+ await page.locator('.arrival').click();
+ const bus=page.locator('.route-bus');await expect(bus).toHaveText('SE723');
+ await expect(page.locator('.bus-edge.incident-edge')).toHaveCount(2);
+ await bus.click();await expect(page.locator('#incidents-dialog')).toBeVisible();await page.keyboard.press('Escape');
+ await page.locator('.incident-closed .route-name').click();
+ const go=page.locator('#incidents-dialog .jump-go');await expect(go).toContainText('B');await go.click();
+ await expect(page.locator('#route-jump')).toBeHidden();await expect(page.locator('#station-name')).toHaveText('B');
 });
 test('whole train notice and route markers open original directly without toggling route',async({page})=>{
  await board(page,[alert,{...alert,id:'unrelated',lines:['C2'],text:'Other'}]);

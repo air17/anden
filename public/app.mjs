@@ -211,6 +211,47 @@ function status(updateAges=true){
  else if(kind==='auto')notice('');
 }
 let openForecastCard=null;
+const jumpCopy={
+ ru:['Перейти на станцию?','Открыть табло','Отмена'],es:['¿Cambiar de estación?','Ver panel','Cancelar'],
+ en:['Switch stations?','Open board','Cancel'],fr:['Changer de station ?','Voir les horaires','Annuler'],
+ uk:['Перейти на станцію?','Відкрити табло','Скасувати'],zh:['切换车站？','查看时刻表','取消']
+};
+function jumpButton(id,dialog,withName=true){
+ const dest=stations.find(s=>String(s.id)===String(id));
+ if(!dest||String(dest.id)===String(selected.id))return null;
+ const button=el('button','jump-go',jumpCopy[lang][1]+(withName?' · '+dest.name:''));
+ button.type='button';button.onclick=()=>{
+  dialog.close();closeForecastHint();selectStation(dest);
+  $('station-button').focus({preventScroll:true});window.scrollTo(0,0);
+ };
+ return button;
+}
+function askStation(id,line){
+ const dest=stations.find(s=>String(s.id)===String(id));
+ if(!dest||String(dest.id)===String(selected.id)||notices?.openClosed(id,line))return;
+ const d=el('dialog','jump-dialog'),title=el('h2','',jumpCopy[lang][0]);
+ d.id='route-jump';title.id='jump-title';d.setAttribute('aria-labelledby',title.id+' jump-name');
+ const name=el('div','jump-name',dest.name);name.id='jump-name';
+ const lines=el('div','lines');lines.append(...dest.lines.map(badge));
+ const actions=el('div','jump-actions'),cancel=el('button','jump-cancel',jumpCopy[lang][2]);
+ cancel.type='button';cancel.onclick=()=>d.close();actions.append(cancel,jumpButton(id,d,false));
+ d.append(title,name,lines,actions);document.body.append(d);
+ d.addEventListener('keydown',e=>e.stopPropagation());
+ d.addEventListener('click',e=>{
+  e.stopPropagation();const b=d.getBoundingClientRect();
+  if(e.target===d&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))d.close();
+ });
+ d.onclose=()=>d.remove();d.showModal();
+}
+function wireStops(panel,path,line){
+ panel.querySelectorAll('.route-stop').forEach((row,i)=>{
+  const id=path?.stopIds?.[i];
+  row.onclick=e=>{e.stopPropagation();if(id)askStation(id,line);};
+  if(!id||String(id)===String(selected.id)||!stations.some(s=>String(s.id)===String(id)))return;
+  row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-haspopup','dialog');
+  row.onkeydown=e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();askStation(id,line);}};
+ });
+}
 function renderEta(eta,a){
  const numeric=typeof a.minutes==='number'&&a.minutes>0;
  const label=timeLabel(a.minutes),cls=numeric?'eta-number':'eta-word';
@@ -276,7 +317,7 @@ function render(data,{updateStatus=true}={}){
   card.dataset.trip=String(a.tripId??'');
   function expand(scroll){
    hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;
-   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);decorate();
+   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);wireStops(panel,path,a.line);decorate();
    const list=panel.querySelector('.route-list');
    if(list)requestAnimationFrame(()=>{
     if(!list.isConnected)return;
@@ -449,8 +490,8 @@ $('language-select').addEventListener('change',event=>{
 });
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=54').then(({initIncidents})=>{
- notices=initIncidents({network,lang:()=>lang,station:()=>({...selected,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
+import('./incidents.mjs?v=55').then(({initIncidents})=>{
+ notices=initIncidents({network,jumpButton,lang:()=>lang,station:()=>({...selected,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});
 import('./device.mjs?v=54').then(({setupAdmin})=>setupAdmin()).catch(()=>{});

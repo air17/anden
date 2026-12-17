@@ -13,6 +13,7 @@ function el(tag,cls,text){
 }
 const priority=['suspension','closure','delay','accessibility','change','notice'];
 const icons={
+ bus:'M5 18V6Q5 3 8 3H16Q19 3 19 6V18Q19 19 18 19H6Q5 19 5 18ZM5 7H19M5 13H19M8 16h1m6 0h1M7 19v2m10-2v2',
  suspension:'M4 4h16v16H4z M9 9v6m6-6v6',
  closure:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12h10',
  delay:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2',
@@ -36,14 +37,33 @@ const matches=(lines,line)=>lines.some(l=>code(l)===code(line)||code(l)===code(l
 const madridDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
 const join=parts=>parts.filter(Boolean).join(' · ');
 
-export function initIncidents({network,lang,station,stations,refresh}){
+export function initIncidents({network,lang,station,stations,refresh,jumpButton}){
+ function busCode(a){
+  if(!a.bus)return '';
+  for(const src of [a,...(a.sources||[])]){
+   const text=src.text||'';
+   const found=text.match(/\b(?:servicio especial(?: de autob(?:ús|uses))?|autob(?:ús|uses) (?:sustitutivo|alternativo)s?|lanzadera)\s*(?:de la )?(?:línea |n[º°.]?\s*)?[:(\-]?\s*((?:SE|S|E|BUS)\s*[-]?\s*\d{1,4}[AB]?|\d{1,3}[AB]?)\b/iu);
+   if(found&&!/^\s*(?::|minutos|horas|de\s)/i.test(text.slice(found.index+found[0].length)))return found[1].replace(/[ -]/g,'').toUpperCase();
+  }
+  // EMT confirms S10 for these works only, not a general L10 → S10 rule.
+  const day=madridDay.format(Date.now());
+  return network==='metro'&&a.lines.includes('10')&&a.segment.slice().sort().join(',')==='477,562'&&
+   /Santiago Bernab[eé]u/i.test(a.text)&&day>='2026-03-28'&&day<='2027-01-10'?'S10':'';
+ }
+ function openClosed(id,line){
+  if(stale)return false;
+  const group=alerts.filter(a=>!a.planned&&a.stations.includes(String(id))&&matches(a.lines,line));
+  if(!group.length)return false;
+  show(group,id);return true;
+ }
  const banner=el('button','incidents-banner');
  const dialog=el('dialog','incidents-dialog'),head=el('div','dialog-header'),title=el('h2',''),close=el('button','incidents-close','×');
  const status=el('div','incidents-status'),body=el('div','incidents-body');
  title.id='incidents-title';dialog.id='incidents-dialog';dialog.setAttribute('aria-labelledby',title.id);
  banner.id='incidents-banner';
- let opened=[];
- function show(group){
+ let opened=[],jumpId;
+ function show(group,id=null){
+  jumpId=id;
   opened=group.map(a=>a.id);
   fill(group);
   if(!dialog.open)dialog.showModal();
@@ -100,7 +120,13 @@ export function initIncidents({network,lang,station,stations,refresh}){
   if(text)row.append(el('p','incident-summary',text));
   if(affected.length)row.append(el('div','incident-section',affected.join(', ')));
   if(closed.length)row.append(el('div','incident-section',`${copy.closedStops}: ${closed.join(', ')}`));
-  if(a.bus)row.append(el('div','incident-section',copy.bus));
+  if(a.bus){
+   const number=busCode(a),section=el('div','incident-section',copy.bus);
+   if(number==='S10'&&network==='metro'){
+    const link=el('a','bus-link','EMT S10');link.href='https://www.emtmadrid.es/EMTBUS/Mi-linea?linea=S10';link.target='_blank';link.rel='noopener noreferrer';section.append(' · ',link);
+   }else if(number)section.append(' · '+number);
+   row.append(section);
+  }
   const start=time(a.start),end=time(a.end);
   if(start||end)row.append(el('div','incident-time',join([start&&`${copy.from} ${start}`,end&&`${copy.until} ${end}`])));
   row.append(original(a));
@@ -140,11 +166,16 @@ export function initIncidents({network,lang,station,stations,refresh}){
  }
  function fill(relevant){
   body.replaceChildren();
+  const destinations=new Set();
   for(const planned of [false,true]){
    const group=relevant.filter(a=>a.planned===planned);if(!group.length)continue;
    body.append(el('h3',planned?'is-planned':'',planned?copy.planned:stale?copy.stale:copy.active));
-   for(const a of group)body.append(entry(a));
+   for(const a of group){
+    body.append(entry(a));
+    if(!planned&&!stale)for(const id of a.stations)if(!jumpId||String(jumpId)===id)destinations.add(id);
+   }
   }
+  for(const id of destinations){const button=jumpButton(id,dialog);if(button)body.append(button);}
  }
  async function poll(force=false){
   if(pending||document.hidden||!navigator.onLine)return;
@@ -169,7 +200,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   tick();
  }
  function decorate(card,train,data,path){
-  card.querySelectorAll('.incident-row,.incident-edge,.incident-edge-in,.incident-label,.incident-icon').forEach(node=>node.remove());
+  card.querySelectorAll('.route-bus,.incident-row,.incident-edge,.incident-edge-in,.incident-label,.incident-icon').forEach(node=>node.remove());
   card.querySelectorAll('.incident-transfer').forEach(node=>{
    node.classList.remove('incident-transfer');node.removeAttribute('title');node.removeAttribute('aria-label');
   });
@@ -227,7 +258,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
     icon.setAttribute('role','img');icon.setAttribute('aria-label',summary(marker));icon.title=summary(marker);
     if(marker.planned)icon.classList.add('is-planned');
     row.querySelector('.route-name').after(icon);
-    bind(row,group);
+    bind(icon,group);
    }
    const closures=active.filter(a=>a.stations.includes(ids[i]));
    const closed=closures.some(a=>!a.lines.length||matches(a.lines,train.line));
@@ -240,11 +271,17 @@ export function initIncidents({network,lang,station,stations,refresh}){
    }
   });
   // Repeated stops and circular lines do not uniquely identify an arc.
-  for(const [a,[start,end]] of segments){
+  for(const [a,[start,end]] of [...segments].sort(([a],[b])=>Number(b.bus)-Number(a.bus))){
    if(a.planned)continue;
+   if(a.bus&&!rows[start].querySelector('.route-bus')){
+    const number=busCode(a),bus=el('span','route-bus',number);
+    bus.prepend(symbol('bus'));bus.title=join([copy.bus,number]);bus.setAttribute('aria-label',bus.title);
+    bind(bus,[a]);rows[start].querySelector('.route-name').after(bus);
+   }
    for(let i=start;i<end;i++){
     if(rows[i].querySelector('.incident-edge'))continue;
     const edge=el('span','incident-edge'),incoming=el('span','incident-edge-in');
+    if(a.bus){edge.classList.add('bus-edge');incoming.classList.add('bus-edge');}
     edge.onclick=incoming.onclick=e=>{e.stopPropagation();show([a]);};
     rows[i].append(edge);rows[i+1].prepend(incoming);
    }
@@ -255,5 +292,5 @@ export function initIncidents({network,lang,station,stations,refresh}){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();poll();}});
  window.addEventListener('online',()=>poll());
  window.addEventListener('offline',()=>{failed=true;tick();});
- return {update,decorate,poll:()=>poll(true),tick};
+ return {openClosed,update,decorate,poll:()=>poll(true),tick};
 }

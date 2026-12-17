@@ -40,5 +40,5 @@ for(const renfe of [true,false])test(`open full route ${renfe?'Cercanías':'Metr
   await page.keyboard.press('Home');await expect(names.first()).toBeInViewport();
  }
  await page.keyboard.press('Escape');await expect(names.first()).toBeHidden();
- await card.click();await expect(names.first()).toBeVisible();await card.click();await expect(names.first()).toBeHidden();
+ await card.locator('.destination').click();await expect(names.first()).toBeVisible();await card.locator('.destination').click();await expect(names.first()).toBeHidden();
 });
