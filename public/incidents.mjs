@@ -68,7 +68,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
    return Number.isFinite(start)?start<=now||madridDay.format(start)===today:!a.planned;
   }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned);
   const state=stale?copy.stale:'';
-  const relevant=alerts.filter(a=>selected?.lines?.some(l=>matches(a.lines,l)));
+  const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
   if(!relevant.length&&dialog.open)dialog.close();
   banner.hidden=!relevant.length;
   if(relevant.length){
@@ -77,7 +77,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   }
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   const stamp=time(feed?.updatedAt);status.textContent=join([state,stamp&&`${copy.updated}: ${stamp}`]);status.classList.toggle('is-stale',stale);
-  const key=JSON.stringify([lang(),state,relevant,relevant.map(summary),selected?.id]);
+  const key=JSON.stringify([lang(),state,alerts,alerts.map(summary),relevant,selected?.id]);
   if(key===signature)return;
   signature=key;
   const expanded=new Set(Array.from(body.querySelectorAll('details[open]'),d=>d.dataset.id));
@@ -108,7 +108,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   tick();
  }
  function decorate(card,train,data,path){
-  card.querySelectorAll('.incident-warning,.incident-edge,.incident-edge-in,.incident-label').forEach(node=>node.remove());
+  card.querySelectorAll('.incident-warning,.incident-edge,.incident-edge-in,.incident-label,.incident-icon').forEach(node=>node.remove());
   card.querySelectorAll('.incident-transfer').forEach(node=>{
    node.classList.remove('incident-transfer');node.removeAttribute('title');node.removeAttribute('aria-label');
   });
@@ -116,12 +116,30 @@ export function initIncidents({network,lang,station,stations,refresh}){
   for(const row of rows)row.classList.remove('incident-closed');
   if(!alerts.length)return;
   const ids=path?.stopIds?.map(String)||[];
-  const relevant=alerts.filter(a=>matches(a.lines,train.line));
+  const current=path?.current;
+  if(!Number.isInteger(current)||current<0||ids[current]!==String(data.station?.id))return;
+  const simple=new Set(ids).size===ids.length&&!(network==='metro'&&['6','12'].includes(code(train.line)));
+  const segments=new Map(),markers=new Map();
+  const relevant=[];
+  for(const a of alerts){
+   if(!matches(a.lines,train.line))continue;
+   const ahead=ids.flatMap((id,i)=>i>current&&id!==ids[current]&&a.stations.includes(id)?[i]:[]);
+   if(simple&&a.segment.length===2){
+    const [start,end]=a.segment.map(id=>ids.indexOf(id)).sort((x,y)=>x-y);
+    if(start>=0&&start<end&&end>current){
+     segments.set(a,[Math.max(start,current),end]);
+     if(!ahead.length)ahead.push(start>current?start:current+1);
+    }
+   }
+   if(!ahead.length)continue;
+   relevant.push(a);
+   for(const i of ahead)if(!markers.has(i))markers.set(i,a);
+  }
   if(relevant.length){
    const warning=el('span','incident-warning');
    for(const planned of [false,true]){
     const group=relevant.filter(a=>a.planned===planned);if(!group.length)continue;
-    const text=join([stale&&copy.stale,planned&&copy.planned,summary(group[0]),group.length>1&&`+${group.length-1}`]);
+    const text=join([stale&&copy.stale,planned&&copy.planned,planned&&time(group[0].start),summary(group[0]),group.length>1&&`+${group.length-1}`]);
     warning.append(el('span',planned?'is-planned':'',text));
    }
    card.querySelector('.forecast-hint').before(warning);
@@ -131,6 +149,14 @@ export function initIncidents({network,lang,station,stations,refresh}){
   // disable a transfer without closing the station on the displayed line.
   const active=alerts.filter(a=>!a.planned);
   rows.forEach((row,i)=>{
+   if(i<=current||ids[i]===ids[current])return;
+   const marker=markers.get(i);
+   if(marker){
+    const icon=el('span','incident-icon');
+    icon.setAttribute('role','img');icon.setAttribute('aria-label',summary(marker));icon.title=summary(marker);
+    if(marker.planned)icon.classList.add('is-planned');
+    row.querySelector('.route-name').after(icon);
+   }
    const closures=active.filter(a=>a.stations.includes(ids[i]));
    const closed=closures.some(a=>!a.lines.length||matches(a.lines,train.line));
    if(closed){row.classList.add('incident-closed');row.append(el('span','incident-label',copy.closed));}
@@ -141,11 +167,8 @@ export function initIncidents({network,lang,station,stations,refresh}){
    }
   });
   // Repeated stops and circular lines do not uniquely identify an arc.
-  if(new Set(ids).size!==ids.length||network==='metro'&&['6','12'].includes(code(train.line)))return;
-  for(const a of active){
-   if(a.segment.length!==2||!matches(a.lines,train.line))continue;
-   const [start,end]=a.segment.map(id=>ids.indexOf(id)).sort((x,y)=>x-y);
-   if(start<0)continue;
+  for(const [a,[start,end]] of segments){
+   if(a.planned)continue;
    for(let i=start;i<end;i++){
     if(rows[i].querySelector('.incident-edge'))continue;
     rows[i].append(el('span','incident-edge'));rows[i+1].prepend(el('span','incident-edge-in'));
