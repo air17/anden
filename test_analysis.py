@@ -6,8 +6,8 @@ from incidents import timestamp, Incidents
 
 KEY='sk-'+'x'*32
 CAT={'metro':[dict(id='1',name='Uno',lines=['2']),dict(id='2',name='Dos',lines=['2'])], 'renfe':[]}
-ROW=dict(id='a',lines=['2'],text='Retrasos en Uno',url='https://www.metromadrid.es/',stations=[],segment=[],kind='delay',bus=False,start=None,end=None,planned=False)
-RESULT=dict(index=0,kind='delay',affected=['1'],stations=[],segment=[],bus=False,start=None,end=None,summary={x:'Retrasos en Uno' for x in ('es','en','fr','uk','ru','zh')})
+ROW=dict(id='a',lines=['2'],text='Cambios en Uno',url='https://www.metromadrid.es/',stations=[],segment=[],kind='change',bus=False,start=None,end=None,planned=False)
+RESULT=dict(index=0,kind='change',affected=['1'],stations=[],segment=[],bus=False,start=None,end=None,summary={x:'Cambios en Uno' for x in ('es','en','fr','uk','ru','zh')})
 
 class AnalysisTest(unittest.TestCase):
     def setUp(self):
@@ -164,7 +164,7 @@ class AnalysisTest(unittest.TestCase):
         item=dict(RESULT,start='2026-12-01T00:00:00+01:00')
         self.assertEqual(materialize(row,item,CAT,self.now)['alert']['start'],row['start'])
     def test_unrelated_date(self):
-        row=dict(self.row,text='Retrasos en Uno del 17 al 19 de diciembre')
+        row=dict(self.row,text='Cambios en Uno del 17 al 19 de diciembre')
         with self.assertRaises(Failure):materialize(row,dict(RESULT,start='2026-02-13T00:00:00+01:00'),CAT,self.now)
     def test_restored_is_not_a_delay(self):
         with self.assertRaises(Failure):

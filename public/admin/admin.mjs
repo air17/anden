@@ -116,8 +116,8 @@ function controls(){
  for(const button of document.querySelectorAll('[data-job]'))button.disabled=busy||jobs[button.dataset.job]==='running';
 }
 
-const fields={networkWide:'Вся сеть',closing:'Закрытие',opening:'Открытие',kind:'Тип',lines:'Линии',stations:'Закрытые станции',affected:'Затронутые станции',segment:'Участок',bus:'Замещающий автобус',planned:'Запланировано',start:'Начало',end:'Окончание',text:'Исходный текст',url:'Источник'};
-const kinds={delay:'Задержки',closure:'Закрытие',suspension:'Нет движения',accessibility:'Доступность',change:'Изменение движения',notice:'Объявление'};
+const fields={oldPlatform:'Прежняя платформа',newPlatform:'Новая платформа',directionId:'Направление',networkWide:'Вся сеть',closing:'Закрытие',opening:'Открытие',kind:'Тип',lines:'Линии',stations:'Закрытые станции',affected:'Затронутые станции',segment:'Участок',bus:'Замещающий автобус',planned:'Запланировано',start:'Начало',end:'Окончание',text:'Исходный текст',url:'Источник'};
+const kinds={shortTurn:'Сокращённый маршрут',platform:'Смена платформы',skipStop:'Без остановки',transferOnly:'Только пересадка · выхода нет',lift:'Лифт',escalator:'Эскалатор',closure:'Закрытие',suspension:'Нет движения',accessibility:'Доступность',change:'Изменение движения',notice:'Объявление'};
 function value(k,v){
  if(typeof v==='boolean')return v?'Да':'Нет';
  if(Array.isArray(v))return v.join(k==='segment'?' → ':', ')||'—';
@@ -154,7 +154,7 @@ function showChanges(ai,current=false){
    add(card,'strong',`${a.network==='metro'?'Metro':'Cercanías'} · ${a.networkWide?'Вся сеть':value('lines',a.lines)} · ${value('kind',a.kind)}`);
    if(a.stale)add(card,'small','Данные источника устарели');
    add(card,'p',a.summary?.ru||a.text);
-   for(const k of ['opening','closing','segment','stations','affected','bus','planned','start','end']){
+   for(const k of ['opening','closing','oldPlatform','newPlatform','directionId','segment','stations','affected','bus','planned','start','end']){
     if(a[k]&&value(k,a[k])!=='—'&&!a.diff?.[k])add(card,'small',fields[k]+': '+value(k,a[k]));
    }
    for(const [k,[before,after]] of Object.entries(a.diff||{})){

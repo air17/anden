@@ -2,9 +2,9 @@ const {test,expect}=require('@playwright/test');
 const base=process.env.APP_URL||'http://127.0.0.1:8793';
 test.use({locale:'en',serviceWorkers:'block',viewport:{width:320,height:780}});
 const alert={id:'a',kind:'suspension',lines:['C5'],stations:['20'],segment:['10','30'],bus:true,planned:false,start:null,end:null,text:'Corte <b>temporal</b>',url:'https://www.renfe.com/'};
-async function board(page,alerts,network='renfe',noPath=false){
+async function board(page,alerts,network='renfe',noPath=false,extra=[]){
  const renfe=network==='renfe',line=renfe?'C5':'3';
- const station=renfe?{id:'35702',name:'Doce de Octubre',lines:[line]}:{id:'410',name:'Almendrales',lines:[line]};
+ const station=renfe?{id:'35702',name:'Doce de Octubre',lines:[line,...extra]}:{id:'410',name:'Almendrales',lines:[line]};
  const route={stopIds:[station.id,'10','20','30'],stops:[station.name,'A','B','C'],current:0};
  const stations=[station,...(renfe?[]:[{id:'539',name:'Legazpi',lines:['3','6']}]),...['10','20','30'].map((id,i)=>({id,name:route.stops[i+1],lines:[line,'C1','C10']}))];
  const train={line,destination:renfe?'C':'Moncloa',minutes:4,realtime:true,departureAt:new Date(Date.now()+2400000).toISOString(),routeIndex:0};
@@ -195,9 +195,9 @@ for(const network of ['renfe','metro'])test(network+' line alerts without a rout
  const alerts=[{},{kind:'change'},{kind:'notice'},{kind:'suspension'},{lines:[]},{lines:['C10','13']},{affected:['10']},{end:'2021-01-01T00:00:00Z'},{start:'2099-01-01T00:00:00Z'}]
   .map((props,i)=>({...lineAlert,id:String(i),lines:[line],...props}));
  await board(page,alerts,network,true);
- await expect(page.locator('.incident-warning')).toHaveText(['Delays']);
+ await expect(page.locator('.incident-warning')).toHaveText(['Service changes']);
  await page.locator('.incident-warning').click();
- await expect(page.locator('.incident strong')).toHaveText([`${line} · Delays`,`${line} · Service changes`]);
+ await expect(page.locator('.incident strong')).toHaveText([`${line} · Service changes`]);
 });
 test('affected stops and translated summaries never imply closure; all originals are safe and visible',async({page})=>{
  const summary={es:'Ascensor averiado.',en:'The lift is out of service. Use the stairs.',ru:'Лифт не работает.',uk:'Ліфт не працює.',fr:'Ascenseur en panne.',zh:'电梯故障。'};
@@ -227,4 +227,26 @@ test('one chip prioritizes a closure over a line change and keeps both details',
  await expect(page.locator('.incident-warning')).toHaveText(['Station closed']);
  await page.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toHaveText(['C5 · Closure','C5 · Service changes']);
+});
+const event=(kind,id,props={})=>({...lineAlert,kind,id:kind+id,affected:[id],...props});
+test('boarding change, pass through and new terminus',async({page})=>{
+ await board(page,[event('platform','35702',{oldPlatform:'2',newPlatform:'3'}),event('skipStop','10'),event('shortTurn','20',{directionId:'30'}),event('lift','30')]);
+ await expect(page.locator('.subline s')).toHaveText('2');
+ await page.locator('.arrival').click({position:{x:16,y:20}});
+ await expect(page.locator('.incident-skip')).toContainText('Non-stop');
+ await expect(page.locator('.incident-cut')).toContainText('Last stop');
+ await expect(page.locator('.incident-beyond .incident-icon')).toHaveCount(0);
+ await expect(page.locator('.incident-beyond')).toHaveCount(1);
+ await expect(page.locator('.subline s')).toHaveCount(1);
+});
+test('transfer-only, distinct equipment icons and station hours respect line filters',async({page})=>{
+ await board(page,[event('transferOnly','10'),event('lift','20'),event('escalator','20'),event('change','35702',{closing:'23:00'}),event('change','10',{opening:'09:00'})],'renfe',false,['C1']);
+ await expect(page.locator('.service-hours')).toHaveText(/Doce de Octubre.*23:00$/);
+ await page.locator('.arrival').click({position:{x:16,y:20}});
+ await expect(page.locator('.incident-transfer,.incident-closed')).toHaveCount(0);
+ await expect(page.locator('.route-list')).toContainText('Transfers only');
+ const paths=await page.locator('.incident-icon path').evaluateAll(nodes=>nodes.map(x=>x.getAttribute('d')));
+ expect(new Set(paths).size).toBe(3);
+ await page.locator('.line-filter[data-line="C1"]').click();
+ await expect(page.locator('.service-hours button')).toHaveCount(0);
 });

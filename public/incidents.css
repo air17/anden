@@ -6,7 +6,7 @@
 .service-hours button{background:#fff3ce;border-color:#ecc56a;color:#684300;font-size:14px;min-height:40px;border-radius:12px;padding:7px 12px}
 .service-hours button::after{margin-left:auto}
 .incident-symbol{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
-.incident-warning [data-kind=delay]{background:#fff5da;color:#7a4800;border-color:#efdbab}
+.incident-warning :is([data-kind=skipStop],[data-kind=shortTurn]){background:#fff5da;color:#7a4800;border-color:#efdbab}
 .incident-warning :is([data-kind=accessibility],[data-kind=change],[data-kind=notice]){background:#edf3f7;color:#284f69;border-color:#d4e1e9}
 .incidents-banner::after,.incident-warning>span::after{content:'›';font-size:18px;line-height:1;margin-left:2px}
 .incident-row{display:flex;align-items:center;flex:0 0 100%;min-width:0;min-height:40px}
@@ -64,3 +64,16 @@
 .route-stop[role=button]{cursor:pointer}
 .route-stop[role=button]:hover{background:#f1f5f5;border-radius:9px}
 .route-stop[aria-current][role=button]:hover{background:#edf3f5}
+.impact-text{display:block;color:#a52c1b;font-size:12px;font-weight:700;margin-top:3px;cursor:pointer}
+:is(.impact-text,.incident-icon):is([data-kind=lift],[data-kind=escalator],[data-kind=transferOnly]){color:#24577a}
+.incident-skip.route-stop:after{border-style:dashed;background:white}
+.incident-skip .route-name{color:#677680}
+:is(.incident-skip,.incident-beyond) .route-transfers,.subline:has(.platform-change) .track-label{display:none}
+.incident-cut.route-stop:after{border-radius:2px;background:var(--line);box-shadow:0 0 0 2px white}
+.incident-cut.route-stop:before{bottom:50%}
+.incident-beyond.route-stop{color:#68757d;--line:#cbd2d7}
+.incident-beyond.route-stop:before{background:repeating-linear-gradient(#cbd2d7 0 4px,transparent 4px 8px)}
+.subline:has(.platform-change){flex-wrap:wrap}
+.platform-change{display:inline-flex;align-items:center;gap:5px;font-weight:650;font-size:13px;color:#234862;cursor:pointer}
+.platform-change s{color:#a53627;text-decoration-thickness:2px}
+.platform-change strong{border-radius:5px;padding:2px 6px;background:#d8f4e7;color:#135642}

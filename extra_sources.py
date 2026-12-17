@@ -125,6 +125,7 @@ SOURCES = (
 )
 POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix='avisos')
 IMPACT = re.compile(r'interrump|suspensi|suspend|cort[ae]|cerrad|cierre|retraso|demora|'
+                    r'ascensor|escalera[s]? mec[aá]nica|transbord|sin parada|and[eé]n|v[ií]a |finaliza|cabecera provisional|cierra|'
                     r'no (?:prestar|efectuar|parar|circul)|alteraci|desvío|sustitutivo|'
                     r'transporte alternativo|horarios?|finalizará el servicio|modificaci[oó]n de (?:servicio|horario)', re.I)
 

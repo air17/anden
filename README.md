@@ -192,9 +192,13 @@ Adapt the domain, install paths, virtual environment, and port to your host. Ser
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 
+### Route restrictions
+
+Manual DeepSeek and scheduled Codex processing share the same category instructions and validation. Delay-only reports are omitted; live arrivals remain authoritative. The diagram distinguishes suspended service, fully closed stations, unavailable transfers, transfers without a street exit, non-stop trains, lifts, escalators and other access restrictions. A verified platform change shows the old number struck through beside the new number. A short turn dims the remaining route only when the original direction and new terminus are identifiable on an unambiguous path. These annotations do not modify operator forecasts.
+
 ### Special service hours
 
-Dated special opening/closing times from official notices, including Metro press releases linked from its home page, can be shown as a separate chip above the board on the affected service day. Tap for the original notice. Times are not guessed from a missing train. The board rereads the saved result at the next known start time or within ten minutes.
+Dated special opening/closing times from official notices, including Metro press releases linked from its home page, can be shown as a separate chip above the board on the affected service day. A notice can cover the network, selected lines, a station, or specific lines at that station. Hiding all affected lines hides a line-specific chip. Tap for the original notice. Times are not guessed from a missing train. The board rereads the saved result at the next known start time or within ten minutes.
 
 ### Optional Hermes scheduler (Linux)
 

@@ -68,14 +68,14 @@ async function analysisFixture(page){
  expect(actions.filter(a=>a==='analyze')).toHaveLength(1);
  await expect(page.locator('#analysis')).toContainText('Metro de Madrid');
  const report=page.locator('#changes');
- await expect(report).toBeVisible();await expect(report).toContainText('Retrasos en Uno');
+ await expect(report).toBeVisible();await expect(report).toContainText('Cambios en Uno');
  await expect(report).toContainText('Новые · 1');
  await report.locator('#tab-current').click();
  await expect(report.locator('article')).toHaveCount(2);
- await expect(report).not.toContainText('Задержки между Uno и Dos');
+ await expect(report).not.toContainText('Изменения между Uno и Dos');
  await report.locator('#tab-diff').click();
- await expect(report).toContainText('Было: Задержки на линии 2');
- await expect(report).toContainText('Стало: Задержки на станции Uno');
+ await expect(report).toContainText('Было: Изменения на линии 2');
+ await expect(report).toContainText('Стало: Изменения на станции Uno');
  await expect(report).toContainText('Больше нет в разборе · 1');
  await page.setViewportSize({width:410,height:960});
  await page.screenshot({path:'artifacts/report57.png'});
