@@ -17,6 +17,8 @@ The browser keeps a non-exportable Web Crypto P-256 private key in IndexedDB. Th
 
 Browser test for the full enrollment flow: `python3 test_device_browser.py` uses a temporary state directory and local origin. Never test a real invitation in an automated browser. Frontend releases must bump the SW and modified modules together. `ANDEN_CATALOGUES` defaults to `/var/cache/anden-catalogues/catalogues.json`. The service reloads successful replacements without restarting; bundled station data is the initial fallback. Catalogues are refreshed on page load and hourly while the board is open.
 
+The incidents endpoint is demand-driven per operator, with a shared 600-second cooldown including failures. No background polling when the board is unused. Manual updates bypass the cooldown. Display only selected-line notices that apply today in Madrid, including later today with the start time, never a network-wide counter.
+
 ## What it does
 
 - **Tap a train card** for the full scrollable stop list. Metro uses published line order (Metro de Madrid line pages in `data/stations.json`, `public/metro-lines.mjs`), not a live train itinerary. Circular lines show one circuit. Cercanías uses the first departure’s matched scheduled GTFS run, including through services with the same block and identical handover stop, sequence and time. Only show stops up to the operator’s announced destination. Unmatched trips show no invented stops. The highlighted station is the selected station, not the train’s live position.

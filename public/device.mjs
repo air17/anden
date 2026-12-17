@@ -25,7 +25,7 @@ async function send(pair,action,token=''){
  return res.json();
 }
 const clock=value=>value?new Intl.DateTimeFormat('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value)):'нет данных';
-const labels={catalogues:['Каталоги','Станции, пересадки и цвета · еженедельно'],gtfs:['Расписание Cercanías','Рейсы и остановки · дважды в день'],incidents:['Происшествия','Metro · 60 с  /  Cercanías · 30 с'],board:['Табло','Сбросить кэш и запросить выбранную станцию']};
+const labels={catalogues:['Каталоги','Станции, пересадки и цвета · еженедельно'],gtfs:['Расписание Cercanías','Рейсы и остановки · дважды в день'],incidents:['Происшествия','Раз в 10 мин при открытом табло'],board:['Табло','Сбросить кэш и запросить выбранную станцию']};
 function node(tag,text,cls){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
 export async function setupAdmin(onRefresh){
  const token=location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/)?.[1];
@@ -37,7 +37,8 @@ export async function setupAdmin(onRefresh){
  const header=node('div',null,'aa-head'),close=node('button','×','aa-close');close.setAttribute('aria-label','Закрыть');close.onclick=()=>panel.close();
  header.append(node('b','Andén  /  Управление'),close);
  const body=node('div'),note=node('p',null,'aa-note');note.setAttribute('role','status');panel.append(header,body,note);document.body.append(panel);
- const launch=node('button','Управление','aa-launch');launch.id='admin-open';launch.hidden=true;document.querySelector('footer').append(launch);
+ const launch=node('button','Управление','aa-launch');launch.id='admin-open';launch.hidden=true;launch.prepend(node('span',null,'aa-tools'));launch.append(node('span','›','aa-chevron'));
+ document.querySelector('main').append(launch);
  let timer,running=false,previous={};
  panel.onclose=()=>clearTimeout(timer);
  launch.onclick=()=>{panel.showModal();request('status');};

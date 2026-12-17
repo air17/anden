@@ -7,6 +7,7 @@ from admin_control import issue
 
 class EmptyFeed:
     def get(self, network):return {'updatedAt':None,'alerts':[],'stale':True}
+    request=get
     def refresh(self):pass
 
 if __name__=='__main__':

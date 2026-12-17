@@ -16,7 +16,8 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  await panel.screenshot({path:'artifacts/admin-local.png'});
  await page.getByText('Обновить всё').click();await expect(panel).toContainText('Обновляем');
- await page.keyboard.press('Escape');await page.reload();await expect(page.locator('footer #admin-open')).toBeVisible();
+ await page.keyboard.press('Escape');await page.reload();await expect(page.locator('main > #admin-open:last-child')).toBeVisible();
+ await page.locator('#admin-open').screenshot({path:'artifacts/admin-button.png'});
  await page.goto(base+'/renfe/');await page.locator('#admin-open').click();await expect(panel).toContainText('Каталоги');
  const stranger=await browser.newPage();await stranger.goto(activate);await stranger.getByText('Привязать этот браузер').click();
  await expect(stranger.locator('#anden-admin')).toContainText('Нет доступа');await expect(stranger.locator('#admin-open')).toBeHidden();await stranger.close();

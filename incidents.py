@@ -213,7 +213,7 @@ def metro_alerts(catalogue):
     return rows
 
 LOG = logging.getLogger(__name__)
-INTERVAL = {'renfe': 30, 'metro': 60}
+INTERVAL = {'renfe': 600, 'metro': 600}
 
 
 def epoch(value):
@@ -224,9 +224,9 @@ class Incidents:
     def __init__(self, catalogue, cache_dir):
         self.catalogue = catalogue
         self.paths = {n: cache_dir / f'incidents-{n}.json' for n in INTERVAL}
-        self.gates = {n: threading.Lock() for n in INTERVAL}
+        self.gates = {n: threading.RLock() for n in INTERVAL}
         self.lock = threading.Lock()
-        self.started = False
+        self.due = dict.fromkeys(INTERVAL, 0)
         self.failed = set(INTERVAL)
         self.snapshots = {}
         for network, path in self.paths.items():
@@ -242,6 +242,11 @@ class Incidents:
                         if row[field]:
                             epoch(row[field])
                 self.snapshots[network] = saved
+                age = time.time()-epoch(saved['updatedAt'])
+                if 0 <= age < INTERVAL[network]:
+                    self.due[network] = time.monotonic()+INTERVAL[network]-age
+                    if not saved.get('failed'):
+                        self.failed.discard(network)
             except FileNotFoundError:
                 pass
             except (OSError, ValueError, TypeError, KeyError, OverflowError):
@@ -255,9 +260,9 @@ class Incidents:
             return dict(updatedAt=None, stale=True, alerts=[])
         now = time.time()
         age = now - epoch(snapshot['updatedAt'])
-        stale |= not -30 <= age <= 2 * INTERVAL[network]
+        stale |= not -30 <= age <= INTERVAL[network]
         if network == 'renfe':
-            stale |= now - snapshot['source'] > 300
+            stale |= now - snapshot['source'] > INTERVAL[network] + 300
         alerts = []
         for row in snapshot['alerts']:
             if row['end'] and epoch(row['end']) <= now:
@@ -268,6 +273,7 @@ class Incidents:
 
     def _poll(self, network):
         with self.gates[network]:
+            self.due[network] = time.monotonic() + INTERVAL[network]
             try:
                 stations = self.catalogue(network)
                 if not stations:
@@ -286,35 +292,34 @@ class Incidents:
                 # A failed operator must not reset its last good snapshot or stop polling.
                 with self.lock:
                     self.failed.add(network)
+                    last_good = self.snapshots.get(network)
+                if last_good:
+                    self._save(network,dict(last_good,failed=True))
                 LOG.warning('%s incidents unavailable: %s', network, exc)
                 return
             with self.lock:
                 self.snapshots[network] = snapshot
                 self.failed.discard(network)
-            path = self.paths[network]
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = path.with_suffix('.tmp')
-                tmp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding='utf-8')
-                tmp.replace(path)
-            except OSError as exc:
-                LOG.warning('Cannot save %s incidents: %s', network, exc)
+            self._save(network,snapshot)
+
+    def _save(self,network,snapshot):
+        path = self.paths[network]
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding='utf-8')
+            tmp.replace(path)
+        except OSError as exc:
+            LOG.warning('Cannot save %s incidents: %s', network, exc)
 
     def refresh(self):
         for network in INTERVAL:
             self._poll(network)
 
-    def _run(self, network):
-        while True:
-            due = time.monotonic() + INTERVAL[network]
-            self._poll(network)
-            time.sleep(max(1, due - time.monotonic()))
-
-    def start(self):
-        with self.lock:
-            if self.started:
-                return
-            self.started = True
-            for network in INTERVAL:
-                threading.Thread(target=self._run, args=(network,), daemon=True,
-                                 name='incidents-' + network).start()
+    def request(self, network):
+        # No worker or timer: only visible boards request their operator.
+        # Serialize first readers; throttle unsuccessful attempts as well.
+        with self.gates[network]:
+            if time.monotonic() >= self.due[network]:
+                self._poll(network)
+        return self.get(network)

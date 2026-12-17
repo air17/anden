@@ -17,25 +17,23 @@ const code=line=>{
 };
 // A family bulletin covers both branches, but a branch bulletin does not identify a generic train.
 const matches=(lines,line)=>lines.some(l=>code(l)===code(line)||code(l)===code(line).replace(/^(C[48])[AB]$/,'$1'));
-const touches=(alert,station)=>station&&(
- alert.stations.includes(String(station.id))||alert.segment.includes(String(station.id))||
- station.lines?.some(line=>matches(alert.lines,line)||alert.lines.some(l=>matches([line],l)))
-);
+const madridDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
 const join=parts=>parts.filter(Boolean).join(' · ');
 
 export function initIncidents({network,lang,station,stations,refresh}){
- const button=el('button','incidents-button'),banner=el('button','incidents-banner');
+ const banner=el('button','incidents-banner');
  const dialog=el('dialog','incidents-dialog'),head=el('div','dialog-header'),title=el('h2',''),close=el('button','incidents-close','×');
  const status=el('div','incidents-status'),body=el('div','incidents-body');
  title.id='incidents-title';dialog.id='incidents-dialog';dialog.setAttribute('aria-labelledby',title.id);
- button.id='incidents-button';banner.id='incidents-banner';
- for(const opener of [button,banner]){
+ banner.id='incidents-banner';
+ for(const opener of [banner]){
   opener.type='button';opener.setAttribute('aria-haspopup','dialog');opener.setAttribute('aria-controls',dialog.id);
   opener.onclick=()=>{update();dialog.showModal();dialog.scrollTop=0;};
  }
  close.onclick=()=>dialog.close();head.append(title,close);dialog.append(head,status,body);document.body.append(dialog);
- document.querySelector('.intro h1').after(button);document.querySelector('.station-panel').after(banner);
- const period=network==='metro'?60000:30000;
+ document.querySelector('.station-panel').after(banner);
+ const period=600000;
+ let timer;
  let feed=null,pending=false,failed=false,last=0,alerts=[],stale=false,copy,names,signature;
  function summary(a){
   const place=ids=>ids.map(id=>names.get(id));
@@ -62,12 +60,16 @@ export function initIncidents({network,lang,station,stations,refresh}){
   names=new Map(stations().map(s=>[String(s.id),s.name]));
   const selected=station();if(selected)names.set(String(selected.id),selected.name);
   const now=Date.now();stale=failed||feed?.stale||!!feed&&!time(feed.updatedAt);
-  alerts=(feed?.alerts||[]).filter(a=>!(Date.parse(a.end)<=now)).map(a=>({...a,planned:a.planned||Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned);
-  const state=!feed&&!failed?copy.loading:stale?alerts.length?copy.stale:copy.unknown:'';
-  const count=state?alerts.length?`${alerts.length} !`:failed||feed?'!':'…':String(alerts.length);
-  button.textContent=count;button.dataset.state=state?'unknown':alerts.length?'alerts':'clear';
-  button.title=join([copy.title,state,feed&&String(alerts.length)]);button.setAttribute('aria-label',button.title);
-  const relevant=alerts.filter(a=>touches(a,selected));
+  const today=madridDay.format(now);
+  alerts=(feed?.alerts||[]).filter(a=>{
+   if(!a.lines.length||Date.parse(a.end)<=now)return false;
+   if(stale&&!a.end&&(!time(feed.updatedAt)||madridDay.format(Date.parse(feed.updatedAt))!==today))return false;
+   const start=Date.parse(a.start);
+   return Number.isFinite(start)?start<=now||madridDay.format(start)===today:!a.planned;
+  }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned);
+  const state=stale?copy.stale:'';
+  const relevant=alerts.filter(a=>selected?.lines?.some(l=>matches(a.lines,l)));
+  if(!relevant.length&&dialog.open)dialog.close();
   banner.hidden=!relevant.length;
   if(relevant.length){
    const first=relevant[0];banner.dataset.planned=String(first.planned);
@@ -75,23 +77,25 @@ export function initIncidents({network,lang,station,stations,refresh}){
   }
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   const stamp=time(feed?.updatedAt);status.textContent=join([state,stamp&&`${copy.updated}: ${stamp}`]);status.classList.toggle('is-stale',stale);
-  const key=JSON.stringify([lang(),state,alerts,alerts.map(summary),selected?.id]);
+  const key=JSON.stringify([lang(),state,relevant,relevant.map(summary),selected?.id]);
   if(key===signature)return;
   signature=key;
   const expanded=new Set(Array.from(body.querySelectorAll('details[open]'),d=>d.dataset.id));
   body.replaceChildren();
   if(!alerts.length&&!state)body.append(el('p','',copy.empty));
   for(const planned of [false,true]){
-   const group=alerts.filter(a=>a.planned===planned);if(!group.length)continue;
+   const group=relevant.filter(a=>a.planned===planned);if(!group.length)continue;
    body.append(el('h3',planned?'is-planned':'',planned?copy.planned:stale?copy.stale:copy.active));
-   group.sort((a,b)=>Number(touches(b,selected))-Number(touches(a,selected)));
    for(const a of group){const row=entry(a);row.querySelector('details').open=expanded.has(a.id);body.append(row);}
   }
  }
- async function poll(){
-  if(pending||document.hidden)return;
+ async function poll(force=false){
+  if(pending||document.hidden||!navigator.onLine)return;
+  if(!force&&last&&Date.now()-last<period){
+   clearTimeout(timer);timer=setTimeout(()=>poll(),Math.max(1,period-(Date.now()-last)));return;
+  }
   pending=true;last=Date.now();
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
   try{
    const res=await fetch(`/api/incidents?network=${network}`,{cache:'no-store',signal:controller.signal});
    if(!res.ok)throw Error();
@@ -100,7 +104,8 @@ export function initIncidents({network,lang,station,stations,refresh}){
    feed=next;failed=false;
   }catch{failed=true;}
   finally{clearTimeout(timeout);pending=false;}
-  const previous=signature;update();if(previous!==signature)refresh();
+  clearTimeout(timer);timer=setTimeout(()=>poll(),Math.max(1,period-(Date.now()-last)));
+  tick();
  }
  function decorate(card,train,data,path){
   card.querySelectorAll('.incident-warning,.incident-edge,.incident-edge-in,.incident-label').forEach(node=>node.remove());
@@ -111,8 +116,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   for(const row of rows)row.classList.remove('incident-closed');
   if(!alerts.length)return;
   const ids=path?.stopIds?.map(String)||[];
-  const ahead=ids.length?ids.slice(path.current):[String(data.station?.id)];
-  const relevant=alerts.filter(a=>a.lines.length?matches(a.lines,train.line):a.stations.some(id=>ahead.includes(id)));
+  const relevant=alerts.filter(a=>matches(a.lines,train.line));
   if(relevant.length){
    const warning=el('span','incident-warning');
    for(const planned of [false,true]){
@@ -148,9 +152,10 @@ export function initIncidents({network,lang,station,stations,refresh}){
    }
   }
  }
- update();poll();setInterval(poll,period);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-last>=period)poll();});
- window.addEventListener('online',poll);
- window.addEventListener('offline',()=>{failed=true;update();refresh();});
- return {update,decorate,poll};
+ function tick(){const previous=signature;update();if(previous!==signature)refresh();}
+ update();poll();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();poll();}});
+ window.addEventListener('online',()=>poll());
+ window.addEventListener('offline',()=>{failed=true;tick();});
+ return {update,decorate,poll:()=>poll(true),tick};
 }

@@ -382,7 +382,7 @@ document.addEventListener('visibilitychange',()=>{
  status();
  if(loadError||!current||!(Date.now()-Date.parse(current.fetchedAt)<POLL_MS))pollIfVisible();
 });
-setInterval(()=>{status();pollIfVisible();},POLL_MS);
+setInterval(()=>{if(!document.hidden)notices?.tick();status();pollIfVisible();},POLL_MS);
 function locationMessage(message,error=false){$('location-status').hidden=!message;$('location-status').textContent=message;$('location-status').classList.toggle('error',error);}
 async function locateStation(){
  const button=$('locate');if(button.disabled)return;
@@ -449,9 +449,9 @@ $('language-select').addEventListener('change',event=>{
 });
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=47').then(({initIncidents})=>{
- notices=initIncidents({network,lang:()=>lang,station:()=>selected,stations:()=>stations,refresh:()=>{if(current)render(current);}});
+import('./incidents.mjs?v=48').then(({initIncidents})=>{
+ notices=initIncidents({network,lang:()=>lang,station:()=>({...selected,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});
-import('./device.mjs?v=47').then(({setupAdmin})=>setupAdmin(()=>{loadStations();refresh({silent:true});notices?.poll();})).catch(()=>{});
+import('./device.mjs?v=48').then(({setupAdmin})=>setupAdmin(()=>{loadStations();refresh({silent:true});notices?.poll();})).catch(()=>{});
 setInterval(()=>{if(!document.hidden&&navigator.onLine)loadStations();},3600000);

@@ -341,7 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
             if networks not in (['metro'],['renfe']):
                 return self.json_response(400,{'error':'Unknown network'})
             feed = getattr(self.server,'incidents',None)
-            return self.json_response(200,feed.get(networks[0]) if feed else {'alerts':[], 'stale':True, 'updatedAt':None})
+            return self.json_response(200,(feed.get(networks[0]) if self.command=='HEAD' else feed.request(networks[0])) if feed else {'alerts':[], 'stale':True, 'updatedAt':None})
         if parsed.path == '/renfe':
             self.send_response(308)
             self.send_header('Location', '/renfe/' + ('?' + parsed.query if parsed.query else ''))
@@ -417,7 +417,6 @@ def main():
         from incidents import Incidents
         http.control = Control(http,state,os.environ['ANDEN_ORIGIN'])
         http.incidents = Incidents(lambda n:http.control.stations(n)['stations'],Path(state))
-        http.incidents.start()
     print(f'Madrid Metro PWA: http://{args.host}:{args.port}', flush=True)
     try:
         http.serve_forever()
