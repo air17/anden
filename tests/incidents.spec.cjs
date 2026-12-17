@@ -73,6 +73,9 @@ test('closed station direct board button and numbered blue bus section',async({p
  await page.locator('.arrival').click();
  const bus=page.locator('.route-bus');await expect(bus).toHaveText('SE723');
  await expect(page.locator('.bus-edge.incident-edge')).toHaveCount(2);
+ const badge=await bus.boundingBox(), rail=await page.locator('.incident-edge').first().boundingBox();
+ expect(badge.x+badge.width).toBeLessThan(rail.x);
+ await expect(page.locator('.bus-bypass')).toHaveCount(4);
  await bus.click();await expect(page.locator('#incidents-dialog')).toBeVisible();await page.keyboard.press('Escape');
  await page.locator('.incident-closed .route-name').click();
  const go=page.locator('#incidents-dialog .jump-go');await expect(go).toContainText('B');await go.click();

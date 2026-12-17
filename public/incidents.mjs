@@ -281,7 +281,13 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
    for(let i=start;i<end;i++){
     if(rows[i].querySelector('.incident-edge'))continue;
     const edge=el('span','incident-edge'),incoming=el('span','incident-edge-in');
-    if(a.bus){edge.classList.add('bus-edge');incoming.classList.add('bus-edge');}
+    if(a.bus){
+     for(const half of [edge,incoming]){
+      half.classList.add('bus-edge');
+      const turn=half===edge&&i===start?' bus-out':half===incoming&&i+1===end?' bus-in':'';
+      half.append(el('span','bus-bypass'+turn));
+     }
+    }
     edge.onclick=incoming.onclick=e=>{e.stopPropagation();show([a]);};
     rows[i].append(edge);rows[i+1].prepend(incoming);
    }
