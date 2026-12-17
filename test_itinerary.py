@@ -25,6 +25,6 @@ class Routes(unittest.TestCase):
         self.assertEqual(through_run(a,[a,[(2,'b','08:11'),b[1]]]),a)
     def test_short_turn_and_unknown(self):
         stops=[['a','A'],['b','B'],['c','C'],['d','D']]
-        self.assertEqual(itinerary(stops,'b','c'),{'stops':['A','B','C'],'current':1})
+        self.assertEqual(itinerary(stops,'b','c'),{'stops':['A','B','C'],'stopIds':['a','b','c'],'current':1})
         for dest in ['z','b','a',None]:self.assertIsNone(itinerary(stops,'b',dest))
         self.assertIsNone(itinerary(stops,'z','c'))

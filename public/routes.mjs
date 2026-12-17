@@ -29,7 +29,14 @@ const copy={
  uk:['Схема лінії','Маршрут за розкладом','Вибрана станція','Маршрут недоступний'],
  zh:['线路图','计划路线','所选车站','暂无路线信息']
 };
-export function routeView(a,data,renfe,lang,el,badge){
+export function renfeTransfers(lines=[],current){
+ // Keep individual branches but do not repeat their shared family label.
+ const family=line=>line.replace(/^(C[48])[ab]$/i,'$1');
+ const branches=new Set(lines.filter(l=>family(l)!==l).map(family));
+ return lines.filter(l=>l!==current&&!branches.has(l))
+  .sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
+}
+export function routeView(a,data,renfe,lang,el,badge,stations){
  const labels=copy[lang]||copy.en;
  const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
  const panel=el('span','route-panel');
@@ -41,11 +48,12 @@ export function routeView(a,data,renfe,lang,el,badge){
  path.stops.forEach((name,index)=>{
   const stop=el('span','route-stop'+(index<path.current?' prior':''));
   stop.append(el('span','route-name',name));
-  if(!renfe&&path.transfers[index].length){
+  const transfers=renfe?renfeTransfers(stations.find(s=>s.id===path.stopIds?.[index])?.lines,a.line):path.transfers[index];
+  if(transfers.length){
    const group=el('span','route-transfers');
    group.setAttribute('role','group');
    group.setAttribute('aria-label',({ru:'Пересадки',es:'Correspondencias',en:'Transfers',fr:'Correspondances',uk:'Пересадки',zh:'换乘'})[lang]);
-   group.append(...path.transfers[index].map(badge));stop.append(group);
+   group.append(...transfers.map(badge));stop.append(group);
   }
   if(index===path.current){stop.setAttribute('aria-current','step');stop.append(el('span','route-selected',labels[2]));}
   list.append(stop);

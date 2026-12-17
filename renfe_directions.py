@@ -77,7 +77,7 @@ def itinerary(stops, station, destination):
     current, end = ids.index(station), ids.index(destination)
     if current >= end or not all(name for _, name in stops[:end+1]):
         return None
-    return {'stops':[name for _, name in stops[:end+1]], 'current':current}
+    return {'stops':[name for _, name in stops[:end+1]], 'stopIds':ids[:end+1], 'current':current}
 
 
 def create_index(db):
@@ -113,7 +113,7 @@ def enrich(arrivals, station, routes, destinations):
                     run = db.execute('SELECT stops FROM runs WHERE trip=?', (trip,)).fetchone()
                     path = itinerary(json.loads(run[0]), station, destinations.get(trip)) if run else None
                     if path:
-                        key = (tuple(path['stops']),path['current'])
+                        key = (tuple(path['stopIds']),path['current'])
                         if key not in indices:
                             indices[key] = len(paths)
                             paths.append(path)

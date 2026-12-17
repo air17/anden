@@ -1,4 +1,4 @@
-import {routeView} from './routes.mjs?v=45';
+import {routeView} from './routes.mjs?v=46';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=41';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
@@ -268,7 +268,7 @@ function render(data,{updateStatus=true}={}){
   card.dataset.trip=String(a.tripId??'');
   function expand(scroll){
    hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;
-   const panel=routeView(a,data,renfe,lang,el,badge);card.append(panel);
+   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);
    const list=panel.querySelector('.route-list');
    if(list)requestAnimationFrame(()=>{
     if(!list.isConnected)return;
