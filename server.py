@@ -319,8 +319,29 @@ class Handler(SimpleHTTPRequestHandler):
         if self.command != 'HEAD':
             self.wfile.write(body)
 
+    def end_headers(self):
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        self.send_header('Referrer-Policy','no-referrer')
+        super().end_headers()
+
+    def do_POST(self):
+        from admin_control import handle
+        return handle(self)
+
     def do_GET(self):
         parsed = urlsplit(self.path)
+        control = getattr(self.server,'control',None)
+        if control and parsed.path.startswith('/api/'):
+            control.reload()
+            if parsed.path in ('/api/stations','/api/renfe/stations'):
+                return self.json_response(200,control.stations('renfe' if '/renfe/' in parsed.path else 'metro'))
+        if parsed.path=='/api/incidents':
+            networks = parse_qs(parsed.query).get('network',[])
+            if networks not in (['metro'],['renfe']):
+                return self.json_response(400,{'error':'Unknown network'})
+            feed = getattr(self.server,'incidents',None)
+            return self.json_response(200,feed.get(networks[0]) if feed else {'alerts':[], 'stale':True, 'updatedAt':None})
         if parsed.path == '/renfe':
             self.send_response(308)
             self.send_header('Location', '/renfe/' + ('?' + parsed.query if parsed.query else ''))
@@ -390,6 +411,13 @@ def main():
         print(json.dumps({'stations': len(catalogue['stations']), 'sources': catalogue['sources']}, ensure_ascii=False))
         return
     http = make_server(args.host, args.port, usage_db=os.environ.get('ANDEN_USAGE_DB'))
+    state = os.getenv('ANDEN_STATE')
+    if state:
+        from operations import Control
+        from incidents import Incidents
+        http.control = Control(http,state,os.environ['ANDEN_ORIGIN'])
+        http.incidents = Incidents(lambda n:http.control.stations(n)['stations'],Path(state))
+        http.incidents.start()
     print(f'Madrid Metro PWA: http://{args.host}:{args.port}', flush=True)
     try:
         http.serve_forever()

@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch authenticated Andén gtfs refresh requests
+After=anden.service
+
+[Path]
+PathChanged=/var/lib/private/anden/refresh-gtfs
+Unit=anden-gtfs.service
+
+[Install]
+WantedBy=multi-user.target

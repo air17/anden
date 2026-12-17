@@ -1,0 +1,87 @@
+"""One active browser key. Only a local operator can issue a replacement link."""
+import base64, hashlib, json, os, re, secrets, sqlite3, time
+from contextlib import closing
+from pathlib import Path
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+ACTIONS = ('enroll','status','catalogues','gtfs','incidents','board','all')
+
+
+def issue(directory):
+    token = secrets.token_urlsafe(32)
+    path = directory / ('invite-'+secrets.token_hex(8))
+    with path.open('x') as out:
+        out.write(hashlib.sha256(token.encode()).hexdigest())
+    path.chmod(0o644)  # Only digest; parent is the service's private 0700 directory.
+    path.replace(directory/'invite.sha256')
+    return token
+
+
+class Device:
+    def __init__(self, directory):
+        self.directory = directory
+        self.db = directory/'device.sqlite3'
+        with closing(sqlite3.connect(self.db)) as db:
+            db.executescript('''CREATE TABLE IF NOT EXISTS owner(id INTEGER PRIMARY KEY, public TEXT, used TEXT);
+                CREATE TABLE IF NOT EXISTS seen(nonce TEXT PRIMARY KEY, expires INTEGER);''')
+
+    def authorize(self, data):
+        try:
+            action,ts,nonce,pub,token,sig = (data[k] for k in ('action','ts','nonce','public','token','signature'))
+            now = int(time.time())
+            if (action not in ACTIONS or type(ts) is not int or abs(ts-now)>120
+                    or not re.fullmatch('[a-f0-9]{32}',nonce) or not isinstance(token,str)):
+                return False
+            raw = base64.b64decode(sig,validate=True)
+            if len(raw)!=64:
+                return False
+            key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(),base64.b64decode(pub,validate=True))
+            msg = f'anden:1:{action}:{ts}:{nonce}:{pub}:{token}'.encode()
+            der = utils.encode_dss_signature(int.from_bytes(raw[:32],'big'),int.from_bytes(raw[32:],'big'))
+            key.verify(der,msg,ec.ECDSA(hashes.SHA256()))
+            with closing(sqlite3.connect(self.db)) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                owner = db.execute('SELECT public,used FROM owner WHERE id=1').fetchone()
+                if action=='enroll':
+                    invite = self.directory/'invite.sha256'
+                    digest = hashlib.sha256(token.encode()).hexdigest()
+                    if (not re.fullmatch('[a-zA-Z0-9_-]{43}',token) or not 0<=time.time()-invite.stat().st_mtime<86400
+                            or not secrets.compare_digest(invite.read_text(),digest) or (owner and owner[1]==digest)):
+                        return False
+                    db.execute('INSERT OR REPLACE INTO owner VALUES(1,?,?)',(pub,digest))
+                elif not owner or pub!=owner[0] or token:
+                    return False
+                db.execute('DELETE FROM seen WHERE expires<?',(now,))
+                db.execute('INSERT INTO seen VALUES(?,?)',(nonce,ts+120))
+                return True
+        except (InvalidSignature,ValueError,TypeError,KeyError,OSError,sqlite3.Error):
+            return False
+
+
+def handle(handler):
+    handler.close_connection = True
+    control = getattr(handler.server,'control',None)
+    if (handler.path!='/api/admin' or not control or handler.headers.get('Origin')!=control.origin
+            or handler.headers.get('Content-Type')!='application/json' or handler.headers.get('Transfer-Encoding')):
+        return handler.json_response(403,{'error':'Forbidden'})
+    try:
+        size = int(handler.headers.get('Content-Length','0'))
+        if not 0<size<=2048:
+            raise ValueError
+        handler.connection.settimeout(5)
+        data = json.loads(handler.rfile.read(size))
+        if not isinstance(data,dict) or not control.device.authorize(data):
+            raise ValueError
+    except (ValueError,OSError,RecursionError):
+        return handler.json_response(403,{'error':'Forbidden'})
+    return handler.json_response(200,control.run(data['action']))
+
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]!=['issue']:
+        raise SystemExit('Usage: admin_control.py issue')
+    os.umask(0o077)
+    print('https://anden.air17.eu.org/?v=47#activate='+issue(Path(os.environ.get('ANDEN_STATE','/var/lib/anden'))))

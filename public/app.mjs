@@ -1,4 +1,4 @@
-import {routeView} from './routes.mjs?v=46';
+import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=47';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=41';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
@@ -11,7 +11,7 @@ const storagePrefix=renfe?'anden-renfe':'anden';
 const apiPrefix=renfe?'/api/renfe':'/api';
 const defaultStation=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5']}:{id:'410',name:'Almendrales',lines:['3']};
 const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
-import {applyLineColor} from './line-colors.mjs?v=41';
+import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
@@ -111,7 +111,12 @@ let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
 const savedStations=read(`${storagePrefix}-stations`,[]);
 if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
-let stationsReady;
+let stationsReady,notices;
+function useTopology(meta){
+ loadColors(meta?.colors);
+ if(!renfe)loadMetroDiagram(meta?.lines,stations);
+}
+useTopology(read(`${storagePrefix}-topology`,null));
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
 // Direction describes the scheduled run, never the side of the platform.
@@ -139,6 +144,7 @@ function scheduleIcon(){
 function notice(message,kind=''){const node=$('notice');if(node.textContent!==message)node.textContent=message;node.hidden=!message;node.dataset.kind=message?kind:'';}
 function emptyBoard(key){$('arrivals').replaceChildren(el('div','loading-card',t(key)));}
 function stationHeading(){
+ notices?.update();
  $('station-name').textContent=selected.name;
  const lines=selected.lines||[];
  const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
@@ -265,10 +271,12 @@ function render(data,{updateStatus=true}={}){
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
   const hint=el('span','forecast-hint',forecastHint(a));hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');card.setAttribute('aria-describedby',hint.id);
   card.append(direction,eta,hint);fragment.append(card);
+  const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
+  const decorate=()=>notices?.decorate(card,a,data,path);
   card.dataset.trip=String(a.tripId??'');
   function expand(scroll){
    hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;
-   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);
+   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);decorate();
    const list=panel.querySelector('.route-list');
    if(list)requestAnimationFrame(()=>{
     if(!list.isConnected)return;
@@ -288,6 +296,7 @@ function render(data,{updateStatus=true}={}){
    if(Object.hasOwn(offsets,event.key)){event.preventDefault();list.scrollTop+=offsets[event.key];}
   });
   if(expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
+  else decorate();
  }
  if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));
  if(renfe&&board.hiddenCount){
@@ -356,7 +365,10 @@ async function refresh(options={}){
  }
 }
 function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(el('span','',station.name));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
-async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
+async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);
+ const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
+ if(current)render(current);
+ const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
 function selectStation(station){selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
@@ -436,3 +448,10 @@ $('language-select').addEventListener('change',event=>{
  showResults();locationMessage($('locate').disabled?t('locating'):'');status();
 });
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+// Optional panels must never block arrivals, including an offline startup.
+import('./incidents.mjs?v=47').then(({initIncidents})=>{
+ notices=initIncidents({network,lang:()=>lang,station:()=>selected,stations:()=>stations,refresh:()=>{if(current)render(current);}});
+ notices.update();if(current)render(current);
+}).catch(()=>{});
+import('./device.mjs?v=47').then(({setupAdmin})=>setupAdmin(()=>{loadStations();refresh({silent:true});notices?.poll();})).catch(()=>{});
+setInterval(()=>{if(!document.hidden&&navigator.onLine)loadStations();},3600000);

@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch authenticated Andén catalogues refresh requests
+After=anden.service
+
+[Path]
+PathChanged=/var/lib/private/anden/refresh-catalogues
+Unit=anden-catalogues.service
+
+[Install]
+WantedBy=multi-user.target

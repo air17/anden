@@ -13,6 +13,16 @@ const colors = {
 };
 const darkText = new Set(['1','3','4','5','6','7','8','11','12','ML1','ML3','C1','C2','C5','C8','C8A','C8B','C10']);
 
+export function loadColors(palette){
+ for(const [code,value] of Object.entries(palette||{})){
+  if(!/^(?:C?\d+[AB]?|ML[123]|R)$/i.test(code)||!/^#[\da-f]{6}$/i.test(value))continue;
+  const key=code.toUpperCase();
+  if(colors[key]?.toUpperCase()===value.toUpperCase())continue;
+  colors[key]=value;
+  const [r,g,b]=value.slice(1).match(/../g).map(h=>parseInt(h,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  if(.2126*r+.7152*g+.0722*b>.2)darkText.add(key);else darkText.delete(key);
+ }
+}
 export function applyLineColor(node,line){
   const key=String(line).toUpperCase().replace(/^L(?=\d)/,'');
   node.style.setProperty('--line',Object.hasOwn(colors,key)?colors[key]:'#52636F');

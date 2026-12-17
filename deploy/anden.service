@@ -10,6 +10,8 @@ WorkingDirectory=/opt/anden
 ExecStart=/opt/anden/venv/bin/python /opt/anden/server.py --host 127.0.0.1 --port 8788
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ANDEN_STATE=/var/lib/anden
+Environment=ANDEN_ORIGIN=https://anden.air17.eu.org
 Environment=ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3
 StateDirectory=anden
 StateDirectoryMode=0700

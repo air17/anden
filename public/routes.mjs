@@ -1,5 +1,12 @@
-import {lines,names} from './metro-lines.mjs?v=41';
+import {lines as fallbackLines,names as fallbackNames} from './metro-lines.mjs?v=41';
 import {normalize} from './utils.mjs?v=41';
+let lines=fallbackLines,names=fallbackNames;
+export function loadMetroDiagram(order,stations){
+ if(!order||!Array.isArray(stations))return;
+ const byId=Object.fromEntries(stations.map(s=>[s.id,s.name]));
+ if(!Array.isArray(order['3'])||!Object.values(order).every(ids=>Array.isArray(ids)&&ids.length&&ids.every(id=>Object.hasOwn(byId,id))))return;
+ lines=order;names=byId;
+}
 const key=name=>normalize(name).replace(/[^a-z0-9]/g,'');
 export function metroRoute(a,station){
  const raw=String(a.line).toUpperCase().replace(/^L(?=\d)/,'');
@@ -8,13 +15,13 @@ export function metroRoute(a,station){
  const ids=lines[line],i=ids.indexOf(String(station));
  if(i<0)return null;
  const diagram=(order,current)=>({
-  current,stops:order.map(id=>names[id]),
+  current,stopIds:order,stops:order.map(id=>names[id]),
   transfers:order.map(id=>Object.keys(lines).filter(other=>other!==line&&lines[other].includes(id)))
  });
  const end=ids.findIndex(id=>key(names[id])===key(a.destination));
  if(line==='6'||line==='12'){
-  const platform=String(a.platform),boundary=line==='6'?27:8;
-  const step=platform==='1'?1:platform==='2'?-1:end===boundary?1:end===(boundary+1)%ids.length?-1:0;
+  const platform=String(a.platform),boundary=ids.findIndex(id=>names[id]===(line==='6'?'Lucero':'Manuela Malasaña'));
+  const step=platform==='1'?1:platform==='2'?-1:boundary<0||end<0?0:end===boundary?1:end===(boundary+1)%ids.length?-1:0;
   if(!step)return null;
   return diagram(Array.from({length:ids.length+1},(_,j)=>ids[(i+step*j+ids.length)%ids.length]),0);
  }

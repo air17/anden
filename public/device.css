@@ -1,0 +1,12 @@
+#anden-admin{box-sizing:border-box;width:min(94vw,455px);max-height:92dvh;overflow:auto;margin:auto;background:#faf9f6;color:#172b38;border:0;border-radius:22px;padding:18px 20px;font:14px/1.45 "DM Sans",sans-serif;overscroll-behavior:contain}
+#anden-admin::backdrop{background:#152c4277}
+#anden-admin h2{font-size:clamp(20px,5vw,25px);letter-spacing:-.04em;margin:8px 0 16px}
+.aa-head,.aa-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.aa-head{color:#48616b;font-size:13px}
+.aa-close,.aa-refresh{background:#fff;border:1px solid #dfe5e6;border-radius:14px;color:#183541;font:24px/1 sans-serif;flex:none;width:44px;height:44px;cursor:pointer}
+.aa-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.aa-cards div{display:grid;gap:2px;background:#183541;color:white;padding:12px;border-radius:14px;font-size:12px}
+.aa-cards b{font-size:16px;margin-bottom:4px}.aa-cards small{color:#b4d9d3;font-size:11px}
+.aa-row{padding:12px 0;border-bottom:1px solid #dde2df}.aa-row small,.aa-row span{display:block;font-size:12px}.aa-row small,.aa-note{color:#53656e}.aa-date{color:#126356}.aa-error{color:#a33615}
+.aa-all{width:100%;margin:16px 0 4px;padding:14px 6px;border:none;border-radius:14px;background:#176153;color:white;font-size:15px;font-weight:700;cursor:pointer}
+#anden-admin button:disabled{opacity:.52;cursor:wait}.aa-launch{margin-left:auto;background:none;color:#315569;border:none;font:600 12px sans-serif;padding:0 6px;min-height:44px;cursor:pointer}.aa-note{text-align:center;font-size:12px;margin:9px 0 0}

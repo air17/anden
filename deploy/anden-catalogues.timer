@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly Andén Madrid station catalogue refresh
+
+[Timer]
+OnCalendar=Mon *-*-* 04:15:00 Europe/Madrid
+Persistent=true
+
+[Install]
+WantedBy=timers.target

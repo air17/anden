@@ -1,0 +1,82 @@
+const {test,expect}=require('@playwright/test');
+const base=process.env.APP_URL||'http://127.0.0.1:8793';
+test.use({locale:'en',serviceWorkers:'block',viewport:{width:320,height:780}});
+const alert={id:'a',kind:'suspension',lines:['C5'],stations:['20'],segment:['10','30'],bus:true,planned:false,start:null,end:null,text:'Corte <b>temporal</b>',url:'https://www.renfe.com/'};
+async function board(page,alerts,network='renfe'){
+ const renfe=network==='renfe',line=renfe?'C5':'3';
+ const station=renfe?{id:'35702',name:'Doce de Octubre',lines:[line]}:{id:'410',name:'Almendrales',lines:[line]};
+ const route={stopIds:[station.id,'10','20','30'],stops:[station.name,'A','B','C'],current:0};
+ const stations=[station,...['10','20','30'].map((id,i)=>({id,name:route.stops[i+1],lines:[line,'C1','C10']}))];
+ const train={line,destination:renfe?'C':'Moncloa',minutes:4,realtime:true,departureAt:new Date(Date.now()+240000).toISOString(),routeIndex:0};
+ const feed={updatedAt:new Date().toISOString(),stale:false,alerts};
+ await page.route('https://fonts.googleapis.com/**',r=>r.abort());
+ await page.route('**/stations',r=>r.fulfill({json:{stations}}));
+ await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[train],routes:[route],fetchedAt:feed.updatedAt}}));
+ await page.route(`**/api/incidents?network=${network}`,r=>r.fulfill({json:feed}));
+ await page.goto(base+(renfe?'/renfe/':'/'));
+ await expect(page.locator('.arrival')).toBeVisible();return feed;
+}
+test('all notices, Spanish original, safe links, planned and expired',async({page})=>{
+ await board(page,[alert,{...alert,id:'b',kind:'delay',planned:true,url:'javascript:alert(1)'},{...alert,id:'c',end:'2020-01-01T10:00:00Z'}]);
+ await expect(page.locator('#incidents-button')).toContainText('2');
+ await expect(page.locator('#incidents-banner')).toContainText('Replacement bus');
+ await page.locator('#incidents-button').click();
+ const dialog=page.locator('#incidents-dialog');
+ await expect(dialog.locator('h3')).toHaveText(['Current','Planned']);
+ await dialog.locator('summary').first().click();
+ await expect(dialog.locator('[lang=es]').first()).toHaveText(alert.text);
+ await expect(dialog.locator('a')).toHaveCount(1);
+ await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();
+});
+
+test('closed stop, scoped transfer, dotted track, bus and stale recovery',async({page})=>{
+ await page.clock.install();
+ const transfer={...alert,id:'x',lines:['C1'],stations:['10'],segment:[],kind:'closure',bus:false};
+ const feed=await board(page,[alert,transfer,{...transfer,id:'later',lines:['C10'],planned:true}]);
+ const card=page.locator('.arrival');
+ await expect(card.locator('.incident-warning')).toContainText('Replacement bus');
+ for(let i=0;i<2;i++){
+  await card.click({position:{x:22,y:22}});
+  await expect(card.locator('.incident-closed .route-name')).toHaveText('B');
+  await expect(card.locator('.incident-edge')).toHaveCount(2);
+  await expect(card.locator('.route-stop').nth(1).locator('.incident-transfer')).toHaveText(['C1']);
+  await expect(card.locator('.incident-warning')).toHaveCount(1);
+  if(!i)await card.click({position:{x:22,y:22}});
+ }
+ feed.stale=true;await page.clock.fastForward(30000);
+ await expect(card.locator('.incident-warning')).toContainText('Out of date');
+ await expect(card.locator('.incident-edge,.incident-closed,.incident-transfer')).toHaveCount(0);
+ feed.stale=false;feed.alerts=[];await page.clock.fastForward(30000);
+ await expect(page.locator('#incidents-button')).toHaveText('0');
+ await expect(page.locator('#incidents-banner')).toBeHidden();
+ await expect(card.locator('.incident-warning')).toHaveCount(0);
+});
+test('Metro: exact line, no inferred closed endpoints, translated without overflow',async({page})=>{
+ await board(page,[{...alert,lines:['13'],stations:[],segment:[]},{...alert,id:'b',lines:['3'],segment:['410','539'],stations:[]}],'metro');
+ const card=page.locator('.arrival');await card.click({position:{x:20,y:20}});
+ await expect(card.locator('.incident-edge')).toHaveCount(1);
+ await expect(card.locator('.incident-closed')).toHaveCount(0);
+ await expect(card.locator('.incident-warning')).not.toContainText('13');
+ for(const [lang,bus] of Object.entries({ru:'Компенсационный автобус',uk:'Компенсаційний автобус',es:'Autobús alternativo',fr:'Bus de remplacement',zh:'接驳巴士',en:'Replacement bus'})){
+  await page.selectOption('#language-select',lang);
+  await expect(card.locator('.incident-warning')).toContainText(bus);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+});
+
+test('future only, ambiguous endpoints and failed refresh never mark a closure',async({page})=>{
+ await page.clock.install();
+ const future={...alert,start:'2099-03-01T10:00:00Z'};
+ const unknown={...alert,id:'b',kind:'notice',segment:['20','missing'],stations:[],bus:false};
+ await board(page,[future,unknown]);
+ await expect(page.locator('#incidents-button')).toHaveText('2');
+ await page.locator('.arrival').click({position:{x:20,y:20}});
+ await expect(page.locator('.incident-warning .is-planned')).toContainText('Planned');
+ await expect(page.locator('.incident-closed,.incident-edge,.incident-transfer')).toHaveCount(0);
+ await page.route('**/api/incidents?network=renfe',r=>r.abort());
+ await page.clock.fastForward(30000);
+ await expect(page.locator('#incidents-button')).toHaveAccessibleName(/Out of date/);
+ await page.locator('#incidents-banner').click();
+ await expect(page.locator('#incidents-dialog .incidents-status')).toContainText('Out of date');
+ await expect(page.locator('#incidents-dialog h3')).toHaveText(['Out of date','Planned']);
+});

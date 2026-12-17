@@ -1,0 +1,19 @@
+[Unit]
+Description=Refresh Andén Madrid Metro and Cercanías catalogues
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=anden-gtfs
+CacheDirectory=anden-catalogues
+CacheDirectoryMode=0755
+WorkingDirectory=/opt/anden
+ExecStart=/opt/anden/venv/bin/python -B /opt/anden/catalogue_update.py --publish
+TimeoutStartSec=300
+Nice=10
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+MemoryMax=256M

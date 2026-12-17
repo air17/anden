@@ -9,6 +9,14 @@
   <img src="docs/screenshots/cercanias.png" width="310" alt="Andén Cercanías page on a phone">
 </p>
 
+## Private maintenance and background data
+
+The public app does not need an account. When running the production service, set `ANDEN_STATE` to the private 0700 service directory outside the web root and `ANDEN_ORIGIN` to the exact HTTPS origin. Run `sudo /opt/anden/venv/bin/python -B /opt/anden/admin_control.py issue` on the host to mint a **private** 24-hour enrollment link. Never put its output in logs or source control. Open in the intended browser, not a transient webview, and confirm once. The fragment is stripped from the URL before enrollment. Opening a replacement invitation and confirming it revokes the previous key. An unused invitation can be invalidated by issuing another one. The footer control is shown only after verification.
+
+The browser keeps a non-exportable Web Crypto P-256 private key in IndexedDB. The server stores its public key and prevents replay of signed, short-lived, action-specific requests. This is browser-profile binding, not hardware attestation. Clearing site data, private browsing and changing browsers may require a new invitation. Keep the system clock accurate. The panel is in Russian. It can refresh catalogues, train schedules, incidents, and the arrivals cache. Only fixed systemd `.path` triggers are used; the HTTP worker cannot run arbitrary commands. Install `deploy/anden-manual-*.path` and enable them with the data timers. No web push or notification permissions.
+
+Browser test for the full enrollment flow: `python3 test_device_browser.py` uses a temporary state directory and local origin. Never test a real invitation in an automated browser. Frontend releases must bump the SW and modified modules together. `ANDEN_CATALOGUES` defaults to `/var/cache/anden-catalogues/catalogues.json`. The service reloads successful replacements without restarting; bundled station data is the initial fallback. Catalogues are refreshed on page load and hourly while the board is open.
+
 ## What it does
 
 - **Tap a train card** for the full scrollable stop list. Metro uses published line order (Metro de Madrid line pages in `data/stations.json`, `public/metro-lines.mjs`), not a live train itinerary. Circular lines show one circuit. Cercanías uses the first departure’s matched scheduled GTFS run, including through services with the same block and identical handover stop, sequence and time. Only show stops up to the operator’s announced destination. Unmatched trips show no invented stops. The highlighted station is the selected station, not the train’s live position.
