@@ -25,7 +25,7 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(await page.evaluate(()=>new Promise(resolve=>{const db=indexedDB.open('anden-device');db.onsuccess=()=>{const req=db.result.transaction('keys').objectStore('keys').get('owner');req.onsuccess=()=>resolve(req.result.privateKey.extractable);};}))).toBe(false);
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  await expect(page).toHaveURL(base+'/admin/');
- await expect(page.locator('dialog')).toHaveCount(0);
+ await expect(page.locator('dialog[open]')).toHaveCount(0);
  await page.goto(base+'/');
  const link=page.locator('main > #admin-open:last-child');
  await expect(link).toHaveAttribute('href','/admin/');
@@ -64,9 +64,19 @@ async function analysisFixture(page){
  await expect(progress.locator('[aria-current=step]')).toHaveCount(1);
  await page.screenshot({path:'artifacts/progress55.png'});
  await expect(progress).toContainText('Анализ завершён',{timeout:6500});
- await expect(page.locator('#count')).toContainText('Событий: 1',{timeout:6500});
+ await expect(page.locator('#count')).toContainText('Событий: 2',{timeout:6500});
  expect(actions.filter(a=>a==='analyze')).toHaveLength(1);
  await expect(page.locator('#analysis')).toContainText('Metro de Madrid');
+ const report=page.locator('#changes');
+ await expect(report).toBeVisible();await expect(report).toContainText('Retrasos en Uno');
+ await expect(report).toContainText('Новые · 1');
+ await expect(report).toContainText('Было: Задержки на линии 2');
+ await expect(report).toContainText('Стало: Задержки на станции Uno');
+ await expect(report).toContainText('Больше нет в разборе · 1');
+ await page.setViewportSize({width:410,height:960});
+ await page.screenshot({path:'artifacts/report57.png'});
+ await page.keyboard.press('Escape');await page.locator('#view-changes').click();
+ await report.locator('button').click();await expect(report).toBeHidden();
  for(const width of [320,390,1100]){
   await page.setViewportSize({width,height:900});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

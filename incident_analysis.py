@@ -229,6 +229,48 @@ def extra(catalogues):
     return collect(catalogues)
 
 
+def changes(previous, rows, cats):
+    """Diff validated announcements only; ignore collection and analysis timestamps."""
+    names={n:{s['id']:s['name'] for s in cat} for n,cat in cats.items()}
+    def key(r):
+        return r['network'],r['alert']['id']
+    def view(r):
+        n,a=r['network'],r['alert']
+        out=dict(network=n,lines=sorted(a['lines']),summary=a.get('summary',{}),
+                 text=a.get('text',''),url=a.get('url',''))
+        for field in ('kind','bus','planned','start','end'):
+            out[field]=a.get(field)
+        for field in ('segment','stations','affected'):
+            ids=a.get(field) or []
+            out[field]=[names[n].get(i,i) for i in (ids if field=='segment' else sorted(ids))]
+        return out
+    old={key(r):view(r) for r in previous.get('rows',[])}
+    current={key(r):view(r) for r in rows}
+    report=dict(added=[],changed=[],removed=[],since=previous.get('updatedAt'))
+    # Metro IDs can contain a text hash. Match a rewrite only on an unambiguous location.
+    def scope(v):
+        return tuple(v[k] for k in ('network','url','lines','kind','segment','stations','affected','start'))
+    unmatched=[v for k,v in current.items() if k not in old]
+    for k,v in current.items():
+        before=old.pop(k,None)
+        if before is None and (v['segment'] or v['stations'] or v['affected']):
+            candidates=[i for i,a in old.items() if i not in current and scope(a)==scope(v)]
+            if len(candidates)==1 and sum(scope(a)==scope(v) for a in unmatched)==1:
+                before=old.pop(candidates[0])
+        if before is None:
+            report['added'].append(v)
+        elif before!=v:
+            diff={f:[before[f],x] for f,x in v.items() if before[f]!=x and f!='summary'}
+            for lang in LANGS:
+                pair=[a['summary'].get(lang) for a in (before,v)]
+                if pair[0]!=pair[1]:
+                    diff['summary:'+lang]=pair
+            if diff:
+                report['changed'].append(dict(v,diff=diff))
+    report['removed']=list(old.values())
+    return report
+
+
 class Analysis:
     def __init__(self,directory):
         self.secret=directory/'deepseek.key'
@@ -252,7 +294,7 @@ class Analysis:
     def status(self):
         with self.lock:
             return dict(configured=self.secret.is_file(),state=self.state,message=self.message,stage=self.stage,
-                        sources=self.sources,updatedAt=self.saved.get('updatedAt'),count=len(self.saved.get('rows',[])))
+                        report=self.saved.get('report'),sources=self.sources,updatedAt=self.saved.get('updatedAt'),count=len(self.saved.get('rows',[])))
 
     def configure(self,action,value):
         with self.lock:
@@ -356,6 +398,7 @@ class Analysis:
             with self.lock:
                 self.stage='save'
                 self.message='Сохраняем результат…'
+            saved['report']=dict(changes(self.saved,rows,cats),partial=partial,skipped=skipped)
             atomic(self.path,json.dumps(saved,ensure_ascii=False))
             with self.lock:
                 self.saved=saved

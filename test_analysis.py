@@ -15,6 +15,19 @@ class AnalysisTest(unittest.TestCase):
         self.path=Path(d.name); self.ai=Analysis(self.path)
         self.now=timestamp(time.time()).isoformat()
         self.row=dict(ROW,network='metro')
+    def test_report(self):
+        from incident_analysis import changes
+        def row(key, **kw):
+            return dict(network='metro',alert=dict(ROW,**dict(kw,id=key)))
+        old=[row('a'),row('b'),row('c',stations=['1'])]
+        new=[row('a',analyzedAt='later'),row('b',bus=True),row('d',stations=['2'])]
+        report=changes({'rows':old},new,CAT)
+        self.assertEqual([len(report[k]) for k in ('added','changed','removed')],[1,1,1])
+        self.assertEqual(report['changed'][0]['diff'],{'bus':[False,True]})
+        self.assertEqual(report['removed'][0]['stations'],['Uno'])
+        self.assertEqual(changes({'rows':new},new,CAT)['changed'],[])
+        self.assertEqual(len(changes({'rows':old},[],CAT)['removed']),3)
+
     def test_secret(self):
         self.ai.configure('saveKey',KEY)
         self.assertTrue(Analysis(self.path).status()['configured'])

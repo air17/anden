@@ -11,7 +11,7 @@ from test_analysis import CAT, ROW, RESULT
 
 class FixtureFeed:
     def get(self, network):
-        return dict(updatedAt='2026-10-12T10:35:00Z',alerts=[ROW] if network=='metro' else [],stale=False)
+        return dict(updatedAt='2026-10-12T10:35:00Z',alerts=[ROW,dict(ROW,id='b',text='Retrasos en Dos')] if network=='metro' else [],stale=False)
     request=get
     def refresh(self): pass
     def catalogue(self, network): return CAT[network]
@@ -23,7 +23,8 @@ def fixture_analysis(key, batch, cats):
     if analyze.call_count>1:
         raise Failure('Не удалось выполнить анализ')
     time.sleep(2)  # Keep the worker active across the browser reload.
-    return [RESULT]
+    return [dict(RESULT,summary=dict(RESULT['summary'],ru='Задержки на станции Uno')),
+            dict(RESULT,affected=['2'],summary=dict(RESULT['summary'],ru='Задержки на станции Dos'))]
 
 
 if __name__=='__main__':
@@ -33,6 +34,14 @@ if __name__=='__main__':
         with patch.dict(os.environ,ANDEN_CATALOGUES=tmp+'/catalogues.json',ANDEN_GTFS_INDEX=tmp+'/legs.db'):
             http.control=Control(http,state,origin)
         http.incidents=FixtureFeed()
+        from incident_analysis import materialize
+        from incidents import timestamp
+        earlier=timestamp(time.time()-3600).isoformat()
+        old=materialize(dict(ROW,network='metro'),dict(RESULT,affected=[],summary=dict(
+            RESULT['summary'],ru='Задержки на линии 2')),CAT,earlier)
+        removed=materialize(dict(ROW,network='metro',id='c',text='Retrasos en Uno y Dos'),
+            dict(RESULT,affected=['1','2'],summary=dict(RESULT['summary'],ru='Задержки между Uno и Dos')),CAT,earlier)
+        http.control.analysis.saved=dict(rows=[old,removed],updatedAt=earlier)
         threading.Thread(target=http.serve_forever,daemon=True).start()
         with patch('incident_analysis.extra',return_value=([],[])), \
              patch('incident_analysis.analyze',side_effect=fixture_analysis) as analyze:
