@@ -1,0 +1,58 @@
+*{box-sizing:border-box}
+:root{--ink:#172b38;--muted:#51656d;--green:#176153;--border:#dfe4df;background:#f6f5f1;color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body{width:min(960px,92%);margin:0 auto 48px;overflow-wrap:anywhere}
+header,.brand,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:18px 0;border-bottom:1px solid var(--border)}
+a{color:inherit;text-decoration:none;padding:6px 0}
+a:hover{text-decoration:underline}
+.brand{font-size:23px;letter-spacing:-.05em;font-weight:800;gap:6px}
+nav{font-weight:650;font-size:14px;color:var(--green);gap:22px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(29px,5vw,40px);margin:20px 0;letter-spacing:-.045em}
+h2{font-size:clamp(21px,3vw,25px);letter-spacing:-.035em;margin:4px 0 8px;line-height:1.2}
+p,small,#sources,#configured,.job span{font-size:14px;color:var(--muted)}
+small,.job span{display:block;font-size:13px;margin-top:3px}
+#notice:not(:empty){margin-bottom:20px;max-width:52ch}
+#networks,.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#networks{margin-bottom:18px;color:white}
+#networks>div,section{padding:clamp(16px,3vw,26px);border-radius:22px}
+#networks>div{background:var(--ink);display:grid;grid-template-columns:1fr auto;align-items:center;padding-block:19px}
+#networks strong{font-size:20px;letter-spacing:-.03em}
+#networks strong:before,.eyebrow:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#76b9ff;margin-right:9px;vertical-align:2px}
+#networks>div+div strong:before,.eyebrow:before{background:#ff8260}
+#networks small{grid-column:1/-1;color:#c4d6db}
+section{background:white;border:1px solid var(--border)}
+.eyebrow{font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:750;color:var(--green)}
+.eyebrow:before{width:7px;height:7px;vertical-align:1px}
+.result{background:#f2f6f4;border-radius:14px;padding:14px 16px;margin:17px 0 12px}
+#state,.job span{color:var(--green)}
+#state[data-state=running]:before{content:'';display:inline-block;border:2px solid;border-right-color:transparent;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-2px}
+@media(prefers-reduced-motion:no-preference){#state[data-state=running]:before{animation:spin 1s linear infinite}}
+@keyframes spin{to{transform:rotate(360deg)}}
+#message:not(:empty),#sources .line{margin-top:5px}
+#count:not(:empty){display:block;font-size:14px;margin-top:12px}
+#sources strong{flex:none}
+button,input{font:inherit;border:1px solid transparent;border-radius:13px;min-height:46px;width:100%;padding:10px 14px}
+button{background:var(--green);color:white;cursor:pointer;font-weight:650}
+button:disabled{opacity:.55;cursor:default}
+button:hover:not(:disabled){filter:brightness(.91)}
+:focus-visible{outline:3px solid #1977b8;outline-offset:3px}
+#enroll{width:auto}
+.outline{color:var(--ink);background:#f9faf9;border-color:#d6dfdb}
+form{margin-top:22px;border-top:1px solid var(--border);padding-top:18px}
+label{font-weight:700}
+input{font-size:16px;border-color:#bac9c4;margin:11px 0;color:var(--ink)}
+#delete{background:white;width:auto;flex:none}
+#delete:hover:not(:disabled){background:#fff1ec}
+#delete,[data-state=error],#state[data-state=error],.job [data-state=error]{color:#a53617}
+#receipt{margin-top:9px}
+#updates,#jobs{display:flex;flex-direction:column}
+#jobs{flex:1;margin-bottom:12px}
+.job{padding:15px 0;flex:1}
+.job+.job{border-top:1px solid var(--border)}
+.job strong{font-size:16px}
+.job button{font:24px/1 sans-serif;flex:none;width:46px;padding:0}
+#all{background:var(--ink)}
+@media(max-width:930px){#networks>div{display:block}#networks span{display:block;margin-top:4px}}
+@media(max-width:760px){body{max-width:540px}.columns{grid-template-columns:100%}#networks{gap:9px;margin-bottom:12px}#networks>div{padding:14px;border-radius:16px}#networks span,#networks small{font-size:12px}#networks strong{font-size:16px}header{padding:8px 0}h1{margin:14px 0}nav{gap:13px}}
+@media(max-width:420px){form button{padding-inline:7px;font-size:13px}form .line{gap:5px}#networks>div{padding:11px}#networks span{max-width:11ch}#time{font-size:12px}.brand{font-size:20px}}

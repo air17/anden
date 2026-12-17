@@ -3,6 +3,7 @@ import json, os, threading, time
 from pathlib import Path
 from datetime import datetime, timezone
 from admin_control import Device
+from incident_analysis import Analysis
 
 
 def mtime(path):
@@ -21,6 +22,7 @@ class Control:
         self.http = http
         self.directory = Path(state)
         self.device = Device(self.directory)
+        self.analysis = Analysis(self.directory)
         self.origin = origin
         self.catalogues = Path(os.getenv('ANDEN_CATALOGUES','/var/cache/anden-catalogues/catalogues.json'))
         self.gtfs = Path(os.getenv('ANDEN_GTFS_INDEX','/var/cache/anden-gtfs/legs.db'))
@@ -90,9 +92,13 @@ class Control:
             except OSError:
                 job['state']='error'
 
-    def run(self,action):
+    def run(self,action,value=''):
         with self.lock:
             self.reload()
+            if action in ('saveKey','deleteKey'):
+                self.analysis.configure(action,value)
+            elif action=='analyze':
+                self.analysis.start(self.http.incidents)
             times={'catalogues':self.version,'gtfs':mtime(self.gtfs),'board':self.loaded}
             for name,job in self.jobs.items():
                 if job['state']=='running':
@@ -105,6 +111,6 @@ class Control:
                     self.request(name)
             times['board'] = self.loaded
             alerts = {n:self.http.incidents.get(n) for n in ('metro','renfe')}
-            return {'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
+            return {'ai':self.analysis.status(),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

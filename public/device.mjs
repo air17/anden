@@ -24,65 +24,35 @@ async function send(pair,action,token=''){
  if(!res.ok)throw Error(String(res.status));
  return res.json();
 }
-const clock=value=>value?new Intl.DateTimeFormat('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value)):'нет данных';
-const labels={catalogues:['Каталоги','Станции, пересадки и цвета · еженедельно'],gtfs:['Расписание Cercanías','Рейсы и остановки · дважды в день'],incidents:['Происшествия','Раз в 10 мин при открытом табло'],board:['Табло','Сбросить кэш и запросить выбранную станцию']};
-function node(tag,text,cls){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
-export async function setupAdmin(onRefresh){
- const token=location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/)?.[1];
- if(token)history.replaceState(null,'',location.pathname+location.search);
- let pair;
- try{pair=await store();}catch{if(!token)return;}
- if(!pair&&!token)return;
- const panel=node('dialog');panel.id='anden-admin';panel.lang='ru';panel.setAttribute('aria-label','Управление Andén');
- const header=node('div',null,'aa-head'),close=node('button','×','aa-close');close.setAttribute('aria-label','Закрыть');close.onclick=()=>panel.close();
- header.append(node('b','Andén  /  Управление'),close);
- const body=node('div'),note=node('p',null,'aa-note');note.setAttribute('role','status');panel.append(header,body,note);document.body.append(panel);
- const launch=node('button','Управление','aa-launch');launch.id='admin-open';launch.hidden=true;launch.prepend(node('span',null,'aa-tools'));launch.append(node('span','›','aa-chevron'));
- document.querySelector('main').append(launch);
- let timer,running=false,previous={};
- panel.onclose=()=>clearTimeout(timer);
- launch.onclick=()=>{panel.showModal();request('status');};
- function draw(data){
-  const {jobs,networks:n,updated}=data;
-  const cards=node('div',null,'aa-cards');
-  for(const [key,title] of [['metro','Metro'],['renfe','Cercanías']]){
-   const cell=node('div');cell.append(node('b',title),node('span',`Станций: ${n[key].stations}`),node('span',`Событий: ${n[key].count}`),node('small',n[key].stale?'Данные устарели':clock(n[key].updated)));cards.append(cell);
-  }
-  body.replaceChildren(node('h2','Обновление данных'),cards);
-  for(const [key,[title,hint]] of Object.entries(labels)){
-   const row=node('div',null,'aa-row'),info=node('div');
-   const state={success:'Готово',running:'Обновляем…',error:'Не удалось обновить'}[jobs[key]];
-   const time=updated[key]?clock(updated[key]):'';
-   info.append(node('b',title),node('small',hint),node('span',[state,time].filter(Boolean).join(' · '),jobs[key]==='error'?'aa-error':'aa-date'));
-   const refresh=node('button','↻','aa-refresh');refresh.setAttribute('aria-label','Обновить: '+title);refresh.dataset.job=key;
-   refresh.disabled=jobs[key]==='running';refresh.onclick=()=>request(key);row.append(info,refresh);body.append(row);
-  }
-  const all=node('button','Обновить всё','aa-all');all.disabled=Object.values(jobs).includes('running');all.onclick=()=>request('all');body.append(all);
-  note.textContent='Время Мадрида · Ключ сохранён в этом браузере';
-  if(Object.keys(jobs).some(k=>previous[k]==='running'&&jobs[k]==='success'))onRefresh();
-  previous=jobs;
-  if(panel.open&&all.disabled)timer=setTimeout(()=>request('status'),3500);
+const activation=()=>location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/)?.[1];
+
+export async function connectDevice(enroll=false){
+ let pair=await store();
+ if(!pair&&enroll){
+  await store(await crypto.subtle.generateKey(algorithm,false,['sign','verify']));
+  pair=await store();
  }
- async function request(action){
-  if(running)return;
-  running=true;clearTimeout(timer);note.textContent='Запрос…';
-  try{
-   if(action==='enroll'&&!pair){
-    const keys=await crypto.subtle.generateKey(algorithm,false,['sign','verify']);
-    await store(keys);pair=await store();
-   }
-   const result=await send(pair,action,action==='enroll'?token:'');
-   launch.hidden=false;draw(result);
-   if(action==='board'||action==='all')onRefresh();
-  }catch(e){
-   if(e.message==='403'){
-    launch.hidden=true;body.replaceChildren();note.textContent='Нет доступа. Ссылка уже использована или истекла. Проверьте часы устройства.';
-   }else note.textContent='Не удалось подключиться. Проверьте интернет и доступ к хранилищу браузера.';
-  }finally{running=false;}
+ if(!pair)throw Error('403');
+ return (action,token)=>send(pair,action,token);
+}
+
+export function takeInvitation(){
+ const token=activation();
+ if(token)history.replaceState(null,'','/admin/');
+ return token;
+}
+
+export async function setupAdmin(){
+ if(activation()){
+  location.replace('/admin/'+location.hash);
+  return;
  }
- if(token){
-  const btn=node('button','Привязать этот браузер','aa-all');
-  btn.onclick=()=>request('enroll');
-  body.append(node('h2','Доступ к Andén'),node('p','Продолжайте только в своём основном браузере. После привязки ссылка перестанет действовать. Предыдущий ключ будет отключён.'),btn);panel.showModal();
- }else await request('status');
+ try{
+  const request=await connectDevice();
+  await request('status');
+ }catch{return;}
+ const link=document.createElement('a');
+ link.id='admin-open';link.className='aa-launch';link.lang='ru';link.href='/admin/';
+ link.textContent='Управление';
+ document.querySelector('main').append(link);
 }

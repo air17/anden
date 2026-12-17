@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
-ACTIONS = ('enroll','status','catalogues','gtfs','incidents','board','all')
+ACTIONS = ('enroll','status','catalogues','gtfs','incidents','board','all','saveKey','deleteKey','analyze')
 
 
 def issue(directory):
@@ -51,7 +51,7 @@ class Device:
                             or not secrets.compare_digest(invite.read_text(),digest) or (owner and owner[1]==digest)):
                         return False
                     db.execute('INSERT OR REPLACE INTO owner VALUES(1,?,?)',(pub,digest))
-                elif not owner or pub!=owner[0] or token:
+                elif not owner or pub!=owner[0] or (token and action!='saveKey'):
                     return False
                 db.execute('DELETE FROM seen WHERE expires<?',(now,))
                 db.execute('INSERT INTO seen VALUES(?,?)',(nonce,ts+120))
@@ -76,7 +76,7 @@ def handle(handler):
             raise ValueError
     except (ValueError,OSError,RecursionError):
         return handler.json_response(403,{'error':'Forbidden'})
-    return handler.json_response(200,control.run(data['action']))
+    return handler.json_response(200,control.run(data['action'],data['token'] if data['action']=='saveKey' else ''))
 
 
 if __name__=='__main__':

@@ -1,15 +1,31 @@
 const labels={
- en:{restrictions:'Service restrictions',later:'Planned restrictions today',noTrains:'No train service between',closedStops:'Closed stations',title:'Service alerts',active:'Current',planned:'Planned',stale:'Out of date',empty:'No alerts reported',unknown:'Alerts unavailable',loading:'Checking alerts…',updated:'Updated',close:'Close',original:'Original in Spanish',source:'Official source',closure:'Closure',suspension:'Service suspended',delay:'Delays',notice:'Service notice',bus:'Replacement bus',closed:'Station closed',transfer:'Transfer unavailable',from:'From',until:'Until'},
- es:{restrictions:'Restricciones en el trayecto',later:'Restricciones previstas hoy',noTrains:'Sin servicio entre',closedStops:'Estaciones cerradas',title:'Avisos',active:'En curso',planned:'Previstos',stale:'Sin actualizar',empty:'No hay avisos publicados',unknown:'Avisos no disponibles',loading:'Consultando avisos…',updated:'Actualizado',close:'Cerrar',original:'Aviso original',source:'Fuente oficial',closure:'Cierre',suspension:'Servicio interrumpido',delay:'Retrasos',notice:'Aviso de servicio',bus:'Autobús alternativo',closed:'Estación cerrada',transfer:'Transbordo no disponible',from:'Desde',until:'Hasta'},
- fr:{restrictions:'Trafic perturbé',later:'Perturbations prévues ce jour',noTrains:'Trafic interrompu entre',closedStops:'Stations fermées',title:'Infos trafic',active:'En cours',planned:'À venir',stale:'Pas à jour',empty:'Aucune perturbation signalée',unknown:'Infos trafic indisponibles',loading:'Chargement…',updated:'Mise à jour',close:'Fermer',original:'Texte original en espagnol',source:'Source officielle',closure:'Fermeture',suspension:'Trafic interrompu',delay:'Retards',notice:'Info trafic',bus:'Bus de remplacement',closed:'Station fermée',transfer:'Correspondance indisponible',from:'Du',until:'Au'},
- ru:{restrictions:'Ограничения на маршруте',later:'Сегодня планируются ограничения',noTrains:'Поезда не ходят на участке',closedStops:'Закрытые станции',title:'Изменения в движении',active:'Сейчас',planned:'Запланировано',stale:'Данные устарели',empty:'Сообщений об изменениях нет',unknown:'Нет данных об изменениях',loading:'Проверяем сообщения…',updated:'Обновлено',close:'Закрыть',original:'Оригинал на испанском',source:'Официальный источник',closure:'Закрытие',suspension:'Движение приостановлено',delay:'Задержки',notice:'Объявление',bus:'Компенсационный автобус',closed:'Станция закрыта',transfer:'Пересадка недоступна',from:'С',until:'До'},
- uk:{restrictions:'Обмеження на маршруті',later:'Обмеження сьогодні',noTrains:'Поїзди не курсують на ділянці',closedStops:'Закриті станції',title:'Зміни в русі',active:'Зараз',planned:'Заплановано',stale:'Дані застаріли',empty:'Повідомлень про зміни немає',unknown:'Немає даних про зміни',loading:'Перевіряємо повідомлення…',updated:'Оновлено',close:'Закрити',original:'Оригінал іспанською',source:'Офіційне джерело',closure:'Закриття',suspension:'Рух призупинено',delay:'Затримки',notice:'Оголошення',bus:'Компенсаційний автобус',closed:'Станція закрита',transfer:'Пересадка недоступна',from:'З',until:'До'},
- zh:{restrictions:'线路运营受限',later:'今日计划调整',noTrains:'停运区间',closedStops:'关闭车站',title:'运营公告',active:'当前公告',planned:'计划调整',stale:'信息已过期',empty:'暂无公告',unknown:'暂时无法获取公告',loading:'正在获取公告…',updated:'更新时间',close:'关闭',original:'西班牙语原文',source:'官方来源',closure:'关闭',suspension:'暂停运营',delay:'列车晚点',notice:'运营通知',bus:'接驳巴士',closed:'车站关闭',transfer:'无法换乘',from:'开始',until:'结束'}
+ en:{accessibility:'Accessibility',change:'Service changes',analysis:'Summary updated',later:'Planned restrictions today',noTrains:'No train service between',closedStops:'Closed stations',title:'Service alerts',active:'Current',planned:'Planned',stale:'Out of date',empty:'No alerts reported',unknown:'Alerts unavailable',loading:'Checking alerts…',updated:'Updated',close:'Close',original:'Original in Spanish',source:'Official source',closure:'Closure',suspension:'Service suspended',delay:'Delays',notice:'Service notice',bus:'Replacement bus',closed:'Station closed',transfer:'Transfer unavailable',from:'From',until:'Until'},
+ es:{accessibility:'Accesibilidad',change:'Cambios de servicio',analysis:'Resumen actualizado',later:'Restricciones previstas hoy',noTrains:'Sin servicio entre',closedStops:'Estaciones cerradas',title:'Avisos',active:'En curso',planned:'Previstos',stale:'Sin actualizar',empty:'No hay avisos publicados',unknown:'Avisos no disponibles',loading:'Consultando avisos…',updated:'Actualizado',close:'Cerrar',original:'Aviso original',source:'Fuente oficial',closure:'Cierre',suspension:'Servicio interrumpido',delay:'Retrasos',notice:'Aviso de servicio',bus:'Autobús alternativo',closed:'Estación cerrada',transfer:'Transbordo no disponible',from:'Desde',until:'Hasta'},
+ fr:{accessibility:'Accessibilité',change:'Trafic modifié',analysis:'Résumé mis à jour',later:'Perturbations prévues ce jour',noTrains:'Trafic interrompu entre',closedStops:'Stations fermées',title:'Infos trafic',active:'En cours',planned:'À venir',stale:'Pas à jour',empty:'Aucune perturbation signalée',unknown:'Infos trafic indisponibles',loading:'Chargement…',updated:'Mise à jour',close:'Fermer',original:'Texte original en espagnol',source:'Source officielle',closure:'Fermeture',suspension:'Trafic interrompu',delay:'Retards',notice:'Info trafic',bus:'Bus de remplacement',closed:'Station fermée',transfer:'Correspondance indisponible',from:'Du',until:'Au'},
+ ru:{accessibility:'Доступность',change:'Изменения в движении',analysis:'Сводка обновлена',later:'Сегодня планируются ограничения',noTrains:'Поезда не ходят на участке',closedStops:'Закрытые станции',title:'Изменения в движении',active:'Сейчас',planned:'Запланировано',stale:'Данные устарели',empty:'Сообщений об изменениях нет',unknown:'Нет данных об изменениях',loading:'Проверяем сообщения…',updated:'Обновлено',close:'Закрыть',original:'Оригинал на испанском',source:'Официальный источник',closure:'Закрытие',suspension:'Движение приостановлено',delay:'Задержки',notice:'Объявление',bus:'Компенсационный автобус',closed:'Станция закрыта',transfer:'Пересадка недоступна',from:'С',until:'До'},
+ uk:{accessibility:'Доступність',change:'Зміни в русі',analysis:'Зведення оновлено',later:'Обмеження сьогодні',noTrains:'Поїзди не курсують на ділянці',closedStops:'Закриті станції',title:'Зміни в русі',active:'Зараз',planned:'Заплановано',stale:'Дані застаріли',empty:'Повідомлень про зміни немає',unknown:'Немає даних про зміни',loading:'Перевіряємо повідомлення…',updated:'Оновлено',close:'Закрити',original:'Оригінал іспанською',source:'Офіційне джерело',closure:'Закриття',suspension:'Рух призупинено',delay:'Затримки',notice:'Оголошення',bus:'Компенсаційний автобус',closed:'Станція закрита',transfer:'Пересадка недоступна',from:'З',until:'До'},
+ zh:{accessibility:'无障碍设施',change:'运营调整',analysis:'摘要更新于',later:'今日计划调整',noTrains:'停运区间',closedStops:'关闭车站',title:'运营公告',active:'当前公告',planned:'计划调整',stale:'信息已过期',empty:'暂无公告',unknown:'暂时无法获取公告',loading:'正在获取公告…',updated:'更新时间',close:'关闭',original:'西班牙语原文',source:'官方来源',closure:'关闭',suspension:'暂停运营',delay:'列车晚点',notice:'运营通知',bus:'接驳巴士',closed:'车站关闭',transfer:'无法换乘',from:'开始',until:'结束'}
 };
 function el(tag,cls,text){
  const node=document.createElement(tag);node.className=cls;
  if(text!=null)node.textContent=text;
  return node;
+}
+const priority=['suspension','closure','delay','accessibility','change','notice'];
+const icons={
+ suspension:'M4 4h16v16H4z M9 9v6m6-6v6',
+ closure:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12h10',
+ delay:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2',
+ accessibility:'M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M3 8l9 2 9-2 M12 10v4l-5 8m5-8 5 8',
+ change:'M3 7h17l-4-4m4 4-4 4 M21 17H4l4 4m-4-4 4-4',
+ notice:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6m0-10v.4'
+};
+function symbol(kind){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('class','incident-symbol');path.setAttribute('d',icons[kind]);svg.append(path);
+ return svg;
 }
 const code=line=>{
  const raw=String(line).toUpperCase().replace(/^L(?=\d)/,'');
@@ -56,28 +72,44 @@ export function initIncidents({network,lang,station,stations,refresh}){
  let feed=null,pending=false,failed=false,last=0,alerts=[],stale=false,copy,names,signature;
  function summary(a){
   const place=ids=>ids.map(id=>names.get(id));
-  const ends=place(a.segment),closed=place(a.stations).filter(Boolean);
+  const ends=place(a.segment),closed=place(a.stations).filter(Boolean),affected=place(a.affected).filter(Boolean);
   return join([a.lines.join(', '),copy[a.kind]||copy.notice,ends.length===2&&ends.every(Boolean)&&ends.join(' – '),
-   closed.length&&`${a.kind==='closure'?'':copy.closure+': '}${closed.join(', ')}`,a.bus&&copy.bus]);
+   affected.join(', '),closed.length&&`${a.kind==='closure'?'':copy.closure+': '}${closed.join(', ')}`,a.bus&&copy.bus]);
  }
  function time(value){
   return Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat(lang(),{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(value)):'';
  }
+ function original({text,url}){
+  const details=el('div','incident-original'),header=el('div','incident-language',copy.original);
+  if(typeof url==='string'&&/^https:\/\//i.test(url)&&URL.canParse(url)){
+   const link=el('a','',copy.source);link.href=url;link.target='_blank';link.rel='noopener noreferrer';header.append(link);
+  }
+  const message=el('p','',text);message.lang='es';details.append(header,message);
+  return details;
+ }
  function entry(a){
-  const row=el('article','incident'),details=el('div','incident-original'),original=el('p','',a.text);
+  const row=el('article','incident');
   const ends=a.segment.map(id=>names.get(id)),closed=a.stations.map(id=>names.get(id)).filter(Boolean);
+  const localized=a.summary?.[lang()];
+  const text=typeof localized==='string'?localized.trim():'';
+  const affected=a.affected.map(id=>names.get(id)).filter(name=>name&&!text.includes(name));
   const segment=ends.length===2&&ends.every(Boolean)?ends.join(' – '):'';
-  const type=segment&&a.kind==='suspension'?copy.noTrains:copy[a.kind]||copy.notice;
-  row.append(el('strong','',join([a.lines.join(', '),type])+(segment?' '+segment:'')));
+  const type=segment&&a.kind==='suspension'?copy.noTrains:copy[a.kind];
+  const heading=el('strong','',join([a.lines.join(', '),type])+(segment?' '+segment:''));
+  heading.prepend(symbol(a.kind));row.append(heading);
+  if(text)row.append(el('p','incident-summary',text));
+  if(affected.length)row.append(el('div','incident-section',affected.join(', ')));
   if(closed.length)row.append(el('div','incident-section',`${copy.closedStops}: ${closed.join(', ')}`));
   if(a.bus)row.append(el('div','incident-section',copy.bus));
   const start=time(a.start),end=time(a.end);
   if(start||end)row.append(el('div','incident-time',join([start&&`${copy.from} ${start}`,end&&`${copy.until} ${end}`])));
-  original.lang='es';details.append(el('div','incident-language',copy.original),original);
-  if(/^https:\/\//i.test(a.url)){
-   const link=el('a','',copy.source);link.href=a.url;link.target='_blank';link.rel='noopener noreferrer';details.append(link);
+  row.append(original(a));
+  if(Array.isArray(a.sources))for(const source of a.sources){
+   if(typeof source?.text==='string')row.append(original(source));
   }
-  row.append(details);return row;
+  const analyzed=time(a.analyzedAt);
+  if(analyzed&&text)row.append(el('div','incident-analysis',`${copy.analysis}: ${analyzed}`));
+  return row;
  }
  function update(){
   copy=labels[lang()]||labels.en;
@@ -90,12 +122,12 @@ export function initIncidents({network,lang,station,stations,refresh}){
    if(stale&&!a.end&&(!time(feed.updatedAt)||madridDay.format(Date.parse(feed.updatedAt))!==today))return false;
    const start=Date.parse(a.start);
    return Number.isFinite(start)?start<=now||madridDay.format(start)===today:!a.planned;
-  }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned);
+  }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned||priority.indexOf(a.kind)-priority.indexOf(b.kind));
   const state=stale?copy.stale:'';
   const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
   if(relevant.length)bind(banner,relevant);
   banner.hidden=!relevant.length;
-  if(relevant.length)banner.textContent=copy.closed;
+  if(relevant.length)banner.replaceChildren(symbol('closure'),copy.closed);
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   const stamp=time(feed?.updatedAt);status.textContent=join([state,stamp&&`${copy.updated}: ${stamp}`]);status.classList.toggle('is-stale',stale);
   const key=JSON.stringify([lang(),state,alerts,alerts.map(summary),relevant,selected?.id]);
@@ -126,7 +158,11 @@ export function initIncidents({network,lang,station,stations,refresh}){
    if(!res.ok)throw Error();
    const next=await res.json();
    if(!Array.isArray(next.alerts)||!next.alerts.every(a=>[a.lines,a.stations,a.segment].every(Array.isArray)))throw Error();
-   feed=next;failed=false;
+   feed={...next,alerts:next.alerts.map(a=>({...a,
+    kind:Object.hasOwn(icons,a.kind)?a.kind:'notice',
+    stations:a.stations.map(String),segment:a.segment.map(String),
+    affected:Array.isArray(a.affected)?a.affected.map(String):[]
+   }))};failed=false;
   }catch{failed=true;}
   finally{clearTimeout(timeout);pending=false;}
   clearTimeout(timer);timer=setTimeout(()=>poll(),Math.max(1,period-(Date.now()-last)));
@@ -142,13 +178,18 @@ export function initIncidents({network,lang,station,stations,refresh}){
   if(!alerts.length)return;
   const ids=path?.stopIds?.map(String)||[];
   const current=path?.current;
-  if(!Number.isInteger(current)||current<0||ids[current]!==String(data.station?.id))return;
+  const routed=Number.isInteger(current)&&current>=0&&ids[current]===String(data.station?.id);
   const simple=new Set(ids).size===ids.length&&!(network==='metro'&&['6','12'].includes(code(train.line)));
   const segments=new Map(),markers=new Map();
   const relevant=[];
   for(const a of alerts){
    if(!matches(a.lines,train.line))continue;
-   const ahead=ids.flatMap((id,i)=>i>current&&id!==ids[current]&&a.stations.includes(id)?[i]:[]);
+   if(!a.stations.length&&!a.segment.length&&!a.affected.length){
+    if(a.kind==='delay'||a.kind==='change')relevant.push(a);
+    continue;
+   }
+   if(!routed)continue;
+   const ahead=ids.flatMap((id,i)=>i>current&&id!==ids[current]&&(a.stations.includes(id)||a.affected.includes(id))?[i]:[]);
    if(simple&&a.segment.length===2){
     const [start,end]=a.segment.map(id=>ids.indexOf(id)).sort((x,y)=>x-y);
     if(start>=0&&start<end&&end>current){
@@ -158,34 +199,35 @@ export function initIncidents({network,lang,station,stations,refresh}){
    }
    if(!ahead.length)continue;
    relevant.push(a);
-   for(const i of ahead)if(!markers.has(i))markers.set(i,a);
+   for(const i of ahead){
+    if(!markers.has(i))markers.set(i,[]);
+    markers.get(i).push(a);
+   }
   }
   if(relevant.length){
    const warning=el('span','incident-warning');
-   for(const planned of [false,true]){
-    const group=relevant.filter(a=>a.planned===planned);if(!group.length)continue;
-    const text=stale?copy.stale:planned?copy.later:copy.restrictions;
-   warning.append(el('span',planned&&!stale?'is-planned':'',text));
-   break;
-   }
+   const {kind,planned}=relevant[0];
+   const text=stale?copy.stale:planned?copy.later:kind==='closure'?copy.closed:copy[kind];
+   const chip=el('span',planned&&!stale?'is-planned':'',text);
+   chip.dataset.kind=kind;chip.prepend(symbol(kind));warning.append(chip);
    bind(warning,relevant);
    const row=el('span','incident-row');
    row.append(warning);
    card.querySelector('.forecast-hint').before(row);
   }
-  if(stale||!rows.length||ids.length!==rows.length)return;
+  if(!routed||stale||!rows.length||ids.length!==rows.length)return;
   // Only explicit station IDs imply closure. A line-specific closure can
   // disable a transfer without closing the station on the displayed line.
   const active=alerts.filter(a=>!a.planned);
   rows.forEach((row,i)=>{
    if(i<=current||ids[i]===ids[current])return;
-   const marker=markers.get(i);
+   const group=markers.get(i),marker=group?.[0];
    if(marker){
-    const icon=el('span','incident-icon');
+    const icon=el('span','incident-icon');icon.append(symbol(marker.kind));
     icon.setAttribute('role','img');icon.setAttribute('aria-label',summary(marker));icon.title=summary(marker);
     if(marker.planned)icon.classList.add('is-planned');
     row.querySelector('.route-name').after(icon);
-    bind(row,relevant.filter(a=>a===marker||a.stations.includes(ids[i])));
+    bind(row,group);
    }
    const closures=active.filter(a=>a.stations.includes(ids[i]));
    const closed=closures.some(a=>!a.lines.length||matches(a.lines,train.line));

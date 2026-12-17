@@ -134,7 +134,9 @@ def renfe_alerts(data, catalogue):
         for i, period in enumerate(periods):
             ref = timestamp(period['start']) if period.get('start') else now
             key = str(entity['id']) + (f':{i}' if len(periods) > 1 else '')
-            rows.append(notice(key, lines, text, RENFE, catalogue, ref, dict(period, now=now)))
+            row = notice(key, lines, text, RENFE, catalogue, ref, dict(period, now=now))
+            row['publishedAt'] = ref.isoformat() if period.get('start') else None
+            rows.append(row)
     return rows
 
 def plain(fragment):

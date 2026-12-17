@@ -16,6 +16,17 @@ class ControlTest(unittest.TestCase):
         msg=f'anden:1:{action}:{ts}:{nonce}:{pub}:{token}'.encode()
         r,s=utils.decode_dss_signature(self.key.sign(msg,ec.ECDSA(hashes.SHA256())))
         return dict(action=action,token=token,public=pub,ts=ts,nonce=nonce,signature=base64.b64encode(r.to_bytes(32,'big')+s.to_bytes(32,'big')).decode())
+    def test_key_binding(self):
+        value='sk-'+'a'*32
+        self.assertFalse(self.device.authorize(self.signed('saveKey',value)))
+        self.assertTrue(self.device.authorize(self.signed('enroll',self.token)))
+        req=self.signed('saveKey',value)
+        self.assertFalse(self.device.authorize(dict(req,token=value+'b')))
+        self.assertTrue(self.device.authorize(req))
+        self.assertFalse(self.device.authorize(req))
+        self.assertFalse(self.device.authorize(self.signed('analyze',value)))
+        self.assertTrue(self.device.authorize(self.signed('analyze')))
+        self.assertTrue(self.device.authorize(self.signed('deleteKey')))
     def test_device(self):
         self.assertFalse(self.device.authorize(self.signed()))
         self.assertFalse(self.device.authorize(self.signed('enroll','a'*43)))

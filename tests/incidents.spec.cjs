@@ -2,7 +2,7 @@ const {test,expect}=require('@playwright/test');
 const base=process.env.APP_URL||'http://127.0.0.1:8793';
 test.use({locale:'en',serviceWorkers:'block',viewport:{width:320,height:780}});
 const alert={id:'a',kind:'suspension',lines:['C5'],stations:['20'],segment:['10','30'],bus:true,planned:false,start:null,end:null,text:'Corte <b>temporal</b>',url:'https://www.renfe.com/'};
-async function board(page,alerts,network='renfe'){
+async function board(page,alerts,network='renfe',noPath=false){
  const renfe=network==='renfe',line=renfe?'C5':'3';
  const station=renfe?{id:'35702',name:'Doce de Octubre',lines:[line]}:{id:'410',name:'Almendrales',lines:[line]};
  const route={stopIds:[station.id,'10','20','30'],stops:[station.name,'A','B','C'],current:0};
@@ -11,7 +11,7 @@ async function board(page,alerts,network='renfe'){
  const feed={updatedAt:new Date().toISOString(),stale:false,alerts};
  await page.route('https://fonts.googleapis.com/**',r=>r.abort());
  await page.route('**/stations',r=>r.fulfill({json:{stations}}));
- await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[train],routes:[route],fetchedAt:feed.updatedAt}}));
+ await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:noPath?[{...train,destination:'Unknown'}]:[train],routes:noPath?[]:[route],fetchedAt:feed.updatedAt}}));
  await page.route(`**/api/incidents?network=${network}`,r=>r.fulfill({json:feed}));
  await page.goto(base+(renfe?'/renfe/':'/'));
  await expect(page.locator('.arrival')).toBeVisible();return feed;
@@ -80,7 +80,7 @@ test('closed stop, scoped transfer, dotted track, bus and stale recovery',async(
  const transfer={...alert,id:'x',lines:['C1'],stations:['10'],segment:[],kind:'closure',bus:false};
  const feed=await board(page,[alert,transfer,{...transfer,id:'later',lines:['C10'],planned:true}]);
  const card=page.locator('.arrival');
- await expect(card.locator('.incident-warning')).toHaveText('Service restrictions');
+ await expect(card.locator('.incident-warning')).toHaveText('Service suspended');
  await card.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toContainText('A – C');
  await expect(page.locator('.incident')).toContainText('Replacement bus');await page.keyboard.press('Escape');
@@ -127,7 +127,7 @@ test('Metro: exact line, no inferred closed endpoints, translated without overfl
   await page.selectOption('#language-select',lang);
   const chip=card.locator('.incident-warning');
   await expect(chip).not.toContainText(bus);
-  if(lang==='ru')await expect(chip).toHaveText('Ограничения на маршруте');
+  if(lang==='ru')await expect(chip).toHaveText('Движение приостановлено');
   await chip.click();await expect(page.locator('.incident')).toContainText(bus);await page.keyboard.press('Escape');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
@@ -151,4 +151,43 @@ test('future only, ambiguous endpoints and failed refresh never mark a closure',
  await page.clock.fastForward(600000);
  await expect(page.locator('#incidents-banner')).toBeHidden();
  await expect(page.locator('.incident-warning')).toHaveCount(0);
+});
+const lineAlert={...alert,kind:'delay',stations:[],segment:[],bus:false};
+for(const network of ['renfe','metro'])test(network+' line alerts without a route are scoped by line, date and kind',async({page})=>{
+ const line=network==='renfe'?'C5':'3';
+ const alerts=[{},{kind:'change'},{kind:'notice'},{kind:'suspension'},{lines:[]},{lines:['C10','13']},{affected:['10']},{end:'2021-01-01T00:00:00Z'},{start:'2099-01-01T00:00:00Z'}]
+  .map((props,i)=>({...lineAlert,id:String(i),lines:[line],...props}));
+ await board(page,alerts,network,true);
+ await expect(page.locator('.incident-warning')).toHaveText(['Delays']);
+ await page.locator('.incident-warning').click();
+ await expect(page.locator('.incident strong')).toHaveText([`${line} · Delays`,`${line} · Service changes`]);
+});
+test('affected stops and translated summaries never imply closure; all originals are safe and visible',async({page})=>{
+ const summary={es:'Ascensor averiado.',en:'The lift is out of service. Use the stairs.',ru:'Лифт не работает.',uk:'Ліфт не працює.',fr:'Ascenseur en panne.',zh:'电梯故障。'};
+ const sources=[{url:'https://www.crtm.es/',text:'Acceso por escaleras.'},{url:'javascript:alert(1)',text:'<img src=x>'}];
+ await board(page,[{...lineAlert,kind:'accessibility',affected:['35702','20'],summary,analyzedAt:'2026-12-17T09:00:00Z',text:'Ascensor fuera de servicio en la estación B.',sources}]);
+ const chip=page.locator('.incident-warning'),dialog=page.locator('#incidents-dialog');
+ await expect(chip).toHaveText('Accessibility');
+ await page.locator('.arrival').click({position:{x:16,y:20}});
+ await expect(page.locator('#incidents-banner')).toBeHidden();
+ await expect(page.locator('.incident-closed,.incident-transfer,.incident-label')).toHaveCount(0);
+ await expect(page.locator('.incident-icon')).toHaveCount(1);
+ await page.locator('.incident-icon').click();
+ await expect(dialog.locator('a')).toHaveCount(2);
+ await expect(dialog.locator('img')).toHaveCount(0);
+ await expect(dialog.locator('[lang=es]')).toHaveText(['Ascensor fuera de servicio en la estación B.',...sources.map(s=>s.text)]);
+ await expect(dialog.locator('.incident-analysis')).toContainText('10:00');
+ await page.keyboard.press('Escape');
+ for(const [lang,text] of Object.entries(summary)){
+  await page.selectOption('#language-select',lang);await chip.click();
+  await expect(dialog.locator('.incident-summary')).toHaveText(text);
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+ }
+});
+test('one chip prioritizes a closure over a line change and keeps both details',async({page})=>{
+ await board(page,[{...lineAlert,kind:'change'},{...lineAlert,id:'closed',kind:'closure',stations:['20']}]);
+ await expect(page.locator('.incident-warning')).toHaveText(['Station closed']);
+ await page.locator('.incident-warning').click();
+ await expect(page.locator('.incident strong')).toHaveText(['C5 · Closure','C5 · Service changes']);
 });

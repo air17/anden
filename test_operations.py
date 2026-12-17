@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from server import make_server
 from operations import Control
-from test_device_browser import EmptyFeed
+from unittest.mock import Mock
 
 class OpsTests(unittest.TestCase):
     def test_hot_reload_and_fixed_triggers(self):
@@ -11,7 +11,8 @@ class OpsTests(unittest.TestCase):
             path=Path(tmp)/'bundle.json'
             with patch.dict(os.environ,ANDEN_CATALOGUES=str(path)):
                 ctl=Control(http,Path(tmp),'http://localhost')
-            http.incidents=EmptyFeed()
+            http.incidents=Mock()
+            http.incidents.get.return_value=dict(stale=False,alerts=[])
             bundle={n:ctl.stations(n)['stations'] for n in ('metro','renfe')}
             bundle.update(lines={str(i):['410'] for i in range(16)},updatedAt='2026-12-17T00:00:00Z',colors={'3':'#FDD700'})
             path.write_text(json.dumps(bundle));ctl.reload()

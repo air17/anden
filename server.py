@@ -320,6 +320,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
 
     def end_headers(self):
+        if urlsplit(self.path).path.startswith('/admin/'):
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
         self.send_header('X-Frame-Options','DENY')
         self.send_header('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
         self.send_header('Referrer-Policy','no-referrer')
@@ -341,7 +344,13 @@ class Handler(SimpleHTTPRequestHandler):
             if networks not in (['metro'],['renfe']):
                 return self.json_response(400,{'error':'Unknown network'})
             feed = getattr(self.server,'incidents',None)
-            return self.json_response(200,(feed.get(networks[0]) if self.command=='HEAD' else feed.request(networks[0])) if feed else {'alerts':[], 'stale':True, 'updatedAt':None})
+            network = networks[0]
+            result = {'alerts':[], 'stale':True, 'updatedAt':None}
+            if feed:
+                result = feed.get(network) if self.command=='HEAD' else feed.request(network)
+                if control:
+                    result = control.analysis.apply(network,result)
+            return self.json_response(200,result)
         if parsed.path == '/renfe':
             self.send_response(308)
             self.send_header('Location', '/renfe/' + ('?' + parsed.query if parsed.query else ''))

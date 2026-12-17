@@ -1,9 +1,19 @@
 const {test,expect}=require('@playwright/test');
 const base=process.env.APP_URL||'http://127.0.0.1:8793';
+test.use({serviceWorkers:'block'});
+test.beforeEach(async({context})=>{
+ if(process.env.ANDEN_TEST_TOKEN){
+  await context.route('https://**',route=>route.abort());
+  await context.route('**/arrivals?*',route=>route.abort());
+ }
+});
 test('no admin control or unsigned management access for visitors',async({page})=>{
  await page.goto(base);await expect(page.locator('#admin-open')).toHaveCount(0);
  const res=await page.request.post(base+'/api/admin',{headers:{Origin:new URL(base).origin},data:{action:'status'}});
  expect(res.status()).toBe(403);
+ await page.goto(base+'/admin/');
+ await expect(page.getByText('Нет доступа', {exact:false})).toBeVisible({timeout:3000});
+ await expect(page.locator('input,button,#anden-admin')).toHaveCount(0);
 });
 test('local enrollment binds only one browser and survives reload',async({page,browser})=>{
  test.skip(!process.env.ANDEN_TEST_TOKEN||!base.startsWith('http://127.0.0.1:'),'local, isolated enrollment only');
@@ -14,11 +24,55 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(new URL(page.url()).hash).toBe('');
  expect(await page.evaluate(()=>new Promise(resolve=>{const db=indexedDB.open('anden-device');db.onsuccess=()=>{const req=db.result.transaction('keys').objectStore('keys').get('owner');req.onsuccess=()=>resolve(req.result.privateKey.extractable);};}))).toBe(false);
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
- await panel.screenshot({path:'artifacts/admin-local.png'});
- await page.getByText('Обновить всё').click();await expect(panel).toContainText('Обновляем');
- await page.keyboard.press('Escape');await page.reload();await expect(page.locator('main > #admin-open:last-child')).toBeVisible();
- await page.locator('#admin-open').screenshot({path:'artifacts/admin-button.png'});
- await page.goto(base+'/renfe/');await page.locator('#admin-open').click();await expect(panel).toContainText('Каталоги');
- const stranger=await browser.newPage();await stranger.goto(activate);await stranger.getByText('Привязать этот браузер').click();
- await expect(stranger.locator('#anden-admin')).toContainText('Нет доступа');await expect(stranger.locator('#admin-open')).toBeHidden();await stranger.close();
+ await expect(page).toHaveURL(base+'/admin/');
+ await expect(page.locator('dialog')).toHaveCount(0);
+ await page.goto(base+'/');
+ const link=page.locator('main > #admin-open:last-child');
+ await expect(link).toHaveAttribute('href','/admin/');
+ await link.click();await expect(panel).toContainText('Каталоги');
+ await page.goto(base+'/renfe/');await link.click();await expect(panel).toContainText('Каталоги');
+ const stranger=await browser.newPage({serviceWorkers:'block'});
+ await stranger.route('https://**',route=>route.abort());
+ await stranger.route('**/arrivals?*',route=>route.abort());
+ await stranger.goto(activate);await stranger.getByText('Привязать этот браузер').click();
+ await expect(stranger.locator('body')).toContainText('Нет доступа');
+ await expect(stranger.locator('#anden-admin')).toHaveCount(0);await stranger.close();
+ await analysisFixture(page);
 });
+
+async function analysisFixture(page){
+ const actions=[];
+ page.on('request',req=>{
+  if(req.url()===base+'/api/admin')actions.push(req.postDataJSON().action);
+ });
+ const input=page.locator('input[type=password]'),start=page.locator('#analyze');
+ await expect(start).toBeDisabled();
+ await input.fill('bad-format');await page.locator('#save').click();
+ await expect(page.locator('#state')).toHaveText('Ошибка');
+ await expect(page.locator('#receipt')).not.toContainText('Ключ сохранён',{timeout:1000});
+ for(const i of [1,2]){
+  await input.fill('sk-'+'fixture-only-0000000'+i);
+  await page.getByRole('button',{name:i===1?'Сохранить ключ':'Заменить ключ'}).click();
+  await expect(input).toHaveValue('');await expect(start).toBeEnabled();
+ }
+ expect(actions).not.toContain('analyze');
+ await start.click();await expect(start).toContainText('Анализируем');await expect(start).toBeDisabled();await page.reload();
+ await expect(start).toContainText('Анализируем');await expect(start).toBeDisabled();
+ await expect(page.locator('#count')).toContainText('Событий: 1',{timeout:6500});
+ expect(actions.filter(a=>a==='analyze')).toHaveLength(1);
+ await expect(page.locator('#analysis')).toContainText('Metro de Madrid');
+ for(const width of [320,390,1100]){
+  await page.setViewportSize({width,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.screenshot({path:'artifacts/admin54.png',fullPage:true});
+ await start.click();await expect(page.locator('#analysis')).toContainText('Не удалось выполнить анализ',{timeout:6500});
+ await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
+ await expect(page.locator('#state')).toHaveText('Ошибка');
+ expect(actions.filter(a=>a==='analyze')).toHaveLength(2);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'Удалить ключ'}).click();await expect(start).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Сохранить ключ'})).toBeVisible();
+ expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerHTML,location.href]))).not.toContain('fixture-only');
+
+}
