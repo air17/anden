@@ -202,6 +202,10 @@ def parse_arrivals(commands, station, source):
                 arrivals.append({'line': line, 'destination': destination, 'minutes': minutes, 'label': label or 'Sin previsión'})
     if not arrivals:
         raise UpstreamError('No recognizable forecasts in the official response')
+    for row in arrivals:
+        embedded = re.fullmatch(r'(.+?)\s*[-–—]\s*(?:And[eé]n|Platform)\s+(\d+)', str(row['destination']), re.I)
+        if embedded:
+            row['destination'], row['platform'] = embedded.groups()
     return {'station': {'id': str(station['id']), 'name': station['name']},
             'updatedAt': updated, 'fetchedAt': datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
             'arrivals': arrivals, 'source': source}

@@ -7,6 +7,29 @@ test.use({locale:'en-GB',timezoneId:'America/New_York',serviceWorkers:'block'});
 test.beforeEach(async({page})=>{
  await page.route('**/api/stations',route=>route.fulfill({json:{stations:[station]}}));
 });
+test('Plaza Elíptica: L6 platform, L11 without forecast and static diagrams on outage',async({page})=>{
+ const plaza={id:'588',name:'Plaza Elíptica',lines:['6','11']};
+ await page.addInitScript(s=>localStorage.setItem('anden-station',JSON.stringify(s)),plaza);
+ await page.route('**/api/stations',r=>r.fulfill({json:{stations:[plaza,{id:'565',name:'Opañel',lines:['6']}]}}));
+ let down=true;
+ await page.route(api,r=>down?r.fulfill({status:502,body:'Unavailable'}):r.fulfill({json:{station:plaza,fetchedAt:new Date().toISOString(),arrivals:[
+  {line:'6',platform:'1',destination:'Lucero',minutes:5},{line:'11',destination:'',minutes:null}]}}));
+ await page.goto(base);
+ await expect(page.locator('.static-diagram')).toHaveCount(2);
+ await expect(page.locator('.static-diagram .route-name').first()).toHaveText('Plaza Elíptica');
+ await page.locator('#lines [data-line="11"]').click();
+ await expect(page.locator('.static-diagram')).toHaveCount(1);
+ await expect(page.locator('.static-diagram .route-name').last()).toHaveText('La Fortuna');
+ await page.locator('.line-filter-reset').click();
+ down=false;await page.locator('#refresh').click();
+ await expect(page.locator('.static-diagram')).toHaveCount(0);
+ const cards=page.locator('.arrival');await cards.first().locator('.destination').click();
+ await expect(cards.first().locator('.route-name').nth(1)).toHaveText('Usera');
+ await expect(cards.last().locator('.destination')).toHaveText('La Fortuna');
+ await cards.last().locator('.destination').click();
+ await expect(cards.last().locator('.route-name').nth(1)).toHaveText('Abrantes');
+ await expect(cards.last().locator('.eta-number')).toHaveCount(0);
+});
 async function expectNotice(page,key,lang='en',closed=false){
  const {messages}=await import('../public/i18n.mjs');
  expect(messages[lang][key]).toBeTruthy();
@@ -28,6 +51,7 @@ for(const [name,respond,key] of [
   await page.goto(base);
   await expectNotice(page,key);
   await expect(page.locator('.arrival')).toHaveCount(0);
+  await expect(page.locator('.static-diagram [aria-current=step] .route-name')).toHaveText('Almendrales');
   if(key==='sourceFailed')await expect(page.locator('#notice')).not.toContainText(/check your (connection|internet)/i);
  });
 }

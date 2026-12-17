@@ -29,7 +29,7 @@ test('fixture: second train 0 and 7 appear, null absent; hints tap toggle and ke
  {line:'3',destination:'Test direction B',minutes:0,nextMinutes:0,generatedAt:null},
  {line:'3',destination:'Test direction C',minutes:4,nextMinutes:null,generatedAt:null}]}}));
  await page.goto(base);const cards=page.locator('.arrival');await expect(cards).toHaveCount(3);await expect(cards.nth(0).locator('.next-train')).toHaveText('Следующий: через 7 мин');await expect(cards.nth(1).locator('.next-train')).toHaveText('Следующий: прибывает');await expect(cards.nth(2).locator('.next-train')).toHaveCount(0);
- await cards.nth(0).click();await expect(cards.nth(0).locator('.forecast-hint')).toContainText('23:17:58');await cards.nth(0).click();await expect(cards.nth(0).locator('.forecast-hint')).not.toBeVisible();
+ await cards.nth(0).click();await expect(cards.nth(0).locator('.forecast-hint')).toContainText('23:17:58');await cards.nth(0).locator('.destination').click();await expect(cards.nth(0).locator('.forecast-hint')).not.toBeVisible();
  await cards.nth(1).focus();await page.keyboard.press('Enter');await expect(cards.nth(1).locator('.forecast-hint')).toContainText('не указано');await cards.nth(2).click();await expect(cards.nth(1).locator('.forecast-hint')).not.toBeVisible();await page.locator('h1').click();await expect(cards.nth(2).locator('.forecast-hint')).not.toBeVisible();
 });
 test('fixture: missing primary promotes second once; forecast times omit a city label',async({page})=>{

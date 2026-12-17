@@ -18,14 +18,22 @@ export function metroRoute(a,station){
   current,stopIds:order,stops:order.map(id=>names[id]),
   transfers:order.map(id=>Object.keys(lines).filter(other=>other!==line&&lines[other].includes(id)))
  });
- const end=ids.findIndex(id=>key(names[id])===key(a.destination));
+ const embedded=String(a.destination||'').match(/^(.+?)\s*[-–—]\s*(?:And[eé]n|Platform)\s+(\d+)$/i);
+ const end=ids.findIndex(id=>key(names[id])===key(embedded?.[1]??a.destination));
  if(line==='6'||line==='12'){
-  const platform=String(a.platform),boundary=ids.findIndex(id=>names[id]===(line==='6'?'Lucero':'Manuela Malasaña'));
+  const platform=String(a.platform??embedded?.[2]),boundary=ids.findIndex(id=>names[id]===(line==='6'?'Lucero':'Manuela Malasaña'));
   const step=platform==='1'?1:platform==='2'?-1:boundary<0||end<0?0:end===boundary?1:end===(boundary+1)%ids.length?-1:0;
-  if(!step)return null;
+  if(!step)return {...diagram([...ids.slice(i),...ids.slice(0,i+1)],0),staticOnly:true};
   return diagram(Array.from({length:ids.length+1},(_,j)=>ids[(i+step*j+ids.length)%ids.length]),0);
  }
- if(end<0||end===i)return null;
+ if(end<0||end===i){
+  // An endpoint has a single way out. Otherwise keep both sides of the station visible.
+  if(i===0||i===ids.length-1){
+   const path=diagram(i===0?ids:[...ids].reverse(),0);
+   return {...path,terminus:path.stops.at(-1),staticOnly:true};
+  }
+  return {...diagram(ids,i),staticOnly:true};
+ }
  return end>i?diagram(ids.slice(0,end+1),i):diagram(ids.slice(end).reverse(),ids.length-1-i);
 }
 const copy={
@@ -53,7 +61,7 @@ export function routeView(a,data,renfe,lang,el,badge,stations){
  panel.append(el('span','route-title',labels[renfe?1:0]));
  const list=el('span','route-list');
  path.stops.forEach((name,index)=>{
-  const stop=el('span','route-stop'+(index<path.current?' prior':''));
+  const stop=el('span','route-stop'+(!path.staticOnly&&index<path.current?' prior':''));
   stop.append(el('span','route-name',name));
   const transfers=renfe?renfeTransfers(stations.find(s=>s.id===path.stopIds?.[index])?.lines,a.line):path.transfers[index];
   if(transfers.length){

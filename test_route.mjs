@@ -6,7 +6,12 @@ test('Metro line order and reversals',()=>{
  assert.equal(route('Moncloa').stops.at(-1),'Moncloa');
  assert.equal(route('El Casar').stops.at(-1),'El Casar');
  assert.equal(route('El Casar').stops[route('El Casar').current],'Almendrales');
- assert.equal(route('Unknown'),null);
+ assert.equal(route('Unknown').staticOnly,true);
+ assert.equal(route('Unknown').stops[route('Unknown').current],'Almendrales');
+ assert.equal(metroRoute({line:'11',destination:''},'588').stops.at(-1),'La Fortuna');
+ assert.equal(metroRoute({line:'6',destination:'Lucero - Andén 1'},'588').stops[1],'Usera');
+ assert.equal(metroRoute({line:'6',destination:''},'588').staticOnly,true);
+ assert.equal(metroRoute({line:'11',destination:''},'410'),null);
  assert.equal(metroRoute({line:'0',destination:'Principe Pio'},'566').stops.length,2);
 });
 test('L6/L12 show an oriented loop from the selected stop',()=>{

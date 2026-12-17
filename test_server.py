@@ -16,6 +16,13 @@ def payload(html):
 
 
 class ParserTests(unittest.TestCase):
+    def test_drupal_embedded_platform(self):
+        data=payload('<span class="tiempo-espera__destino color__linea-6">Direction Lucero - Andén 1</span>'
+                     '<span class="tiempo-espera__minutos">5 min</span><img class="linea-11"><p>Currently no forecast</p>')
+        a,b=server.parse_arrivals(data,{'id':'410','name':'Almendrales'},'url')['arrivals']
+        self.assertEqual((a['destination'],a['platform']),('Lucero','1'))
+        self.assertNotIn('platform',b)
+
     def test_first_second_and_missing_forecast(self):
         data = payload('''<div class="next-trains-last-update"><span>Last update:</span>12:34:56</div>
         <img class="linea-3" src="linea-3.svg"><span class="tiempo-espera__destino color__linea-3">Direction Moncloa</span>
