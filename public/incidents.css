@@ -1,12 +1,13 @@
 .incidents-close{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;border-radius:22px;border:1px solid var(--border);background:white;color:var(--ink)}
-.incidents-banner,.incident-warning>span{display:block;background:#fff0e7;color:#902f18;text-align:left;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
-.incidents-banner{position:relative;width:100%;margin-top:10px;padding:12px 34px 12px 16px;font-size:13px;border:1px solid #f4cbb6;border-radius:14px;min-height:44px}
-.incidents-banner::after{content:'›';font-size:23px;position:absolute;right:14px;top:50%;transform:translateY(-50%)}
-.incident-warning{display:grid;flex:0 0 100%;min-width:0;gap:5px;font-size:12px;cursor:pointer}
-.incident-warning>span{border-radius:9px;padding:10px 28px 10px 11px;min-height:44px;position:relative}
-.incident-warning>span::after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:20px}
+.incidents-banner,.incident-warning>span{display:inline-flex;align-items:center;gap:6px;background:#fff0e7;color:#902f18;text-align:left;font-size:12px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;border:1px solid #f4cbb6;border-radius:20px;padding:5px 10px;cursor:pointer}
+.incidents-banner{margin-top:10px;min-height:34px}
+.incidents-banner[hidden]{display:none}
+.incidents-banner::before,.incident-warning>span::before{content:'!';border:1.5px solid currentColor;border-radius:50%;width:14px;height:14px;display:grid;place-items:center;flex:none;font:800 11px/1 sans-serif}
+.incidents-banner::after,.incident-warning>span::after{content:'›';font-size:18px;line-height:1;margin-left:2px}
+.incident-warning{display:flex;align-items:center;flex:0 0 100%;min-width:0;min-height:40px;cursor:pointer}
+.incident-section{margin-top:6px}
 .arrival [aria-haspopup=dialog]:focus-visible{outline:2px solid #176153;outline-offset:2px}
-.incidents-banner[data-planned=true],.incident-warning .is-planned{background:#edf3f7;color:#31546c;border-color:#d4e1e9}
+.incident-warning .is-planned{background:#edf3f7;color:#31546c;border-color:#d4e1e9}
 @media(min-width:700px){.incident-warning{margin-top:14px}}
 .incidents-dialog{width:min(510px,calc(100% - 24px));max-height:85dvh;border:1px solid var(--border);border-radius:22px;padding:0 18px 18px;color:var(--ink);background:var(--bg);overscroll-behavior:contain;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
 .incidents-dialog::backdrop{background:#152c4266;backdrop-filter:blur(4px)}

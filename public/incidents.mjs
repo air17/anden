@@ -1,10 +1,10 @@
 const labels={
- en:{title:'Service alerts',active:'Current',planned:'Planned',stale:'Out of date',empty:'No alerts reported',unknown:'Alerts unavailable',loading:'Checking alerts…',updated:'Updated',close:'Close',original:'Original in Spanish',source:'Official source',closure:'Closure',suspension:'Service suspended',delay:'Delays',notice:'Service notice',bus:'Replacement bus',closed:'Station closed',transfer:'Transfer unavailable',from:'From',until:'Until'},
- es:{title:'Avisos',active:'En curso',planned:'Previstos',stale:'Sin actualizar',empty:'No hay avisos publicados',unknown:'Avisos no disponibles',loading:'Consultando avisos…',updated:'Actualizado',close:'Cerrar',original:'Aviso original',source:'Fuente oficial',closure:'Cierre',suspension:'Servicio interrumpido',delay:'Retrasos',notice:'Aviso de servicio',bus:'Autobús alternativo',closed:'Estación cerrada',transfer:'Transbordo no disponible',from:'Desde',until:'Hasta'},
- fr:{title:'Infos trafic',active:'En cours',planned:'À venir',stale:'Pas à jour',empty:'Aucune perturbation signalée',unknown:'Infos trafic indisponibles',loading:'Chargement…',updated:'Mise à jour',close:'Fermer',original:'Texte original en espagnol',source:'Source officielle',closure:'Fermeture',suspension:'Trafic interrompu',delay:'Retards',notice:'Info trafic',bus:'Bus de remplacement',closed:'Station fermée',transfer:'Correspondance indisponible',from:'Du',until:'Au'},
- ru:{title:'Изменения в движении',active:'Сейчас',planned:'Запланировано',stale:'Данные устарели',empty:'Сообщений об изменениях нет',unknown:'Нет данных об изменениях',loading:'Проверяем сообщения…',updated:'Обновлено',close:'Закрыть',original:'Оригинал на испанском',source:'Официальный источник',closure:'Закрытие',suspension:'Движение приостановлено',delay:'Задержки',notice:'Объявление',bus:'Компенсационный автобус',closed:'Станция закрыта',transfer:'Пересадка недоступна',from:'С',until:'До'},
- uk:{title:'Зміни в русі',active:'Зараз',planned:'Заплановано',stale:'Дані застаріли',empty:'Повідомлень про зміни немає',unknown:'Немає даних про зміни',loading:'Перевіряємо повідомлення…',updated:'Оновлено',close:'Закрити',original:'Оригінал іспанською',source:'Офіційне джерело',closure:'Закриття',suspension:'Рух призупинено',delay:'Затримки',notice:'Оголошення',bus:'Компенсаційний автобус',closed:'Станція закрита',transfer:'Пересадка недоступна',from:'З',until:'До'},
- zh:{title:'运营公告',active:'当前公告',planned:'计划调整',stale:'信息已过期',empty:'暂无公告',unknown:'暂时无法获取公告',loading:'正在获取公告…',updated:'更新时间',close:'关闭',original:'西班牙语原文',source:'官方来源',closure:'关闭',suspension:'暂停运营',delay:'列车晚点',notice:'运营通知',bus:'接驳巴士',closed:'车站关闭',transfer:'无法换乘',from:'开始',until:'结束'}
+ en:{restrictions:'Service restrictions',later:'Planned restrictions today',noTrains:'No train service between',closedStops:'Closed stations',title:'Service alerts',active:'Current',planned:'Planned',stale:'Out of date',empty:'No alerts reported',unknown:'Alerts unavailable',loading:'Checking alerts…',updated:'Updated',close:'Close',original:'Original in Spanish',source:'Official source',closure:'Closure',suspension:'Service suspended',delay:'Delays',notice:'Service notice',bus:'Replacement bus',closed:'Station closed',transfer:'Transfer unavailable',from:'From',until:'Until'},
+ es:{restrictions:'Restricciones en el trayecto',later:'Restricciones previstas hoy',noTrains:'Sin servicio entre',closedStops:'Estaciones cerradas',title:'Avisos',active:'En curso',planned:'Previstos',stale:'Sin actualizar',empty:'No hay avisos publicados',unknown:'Avisos no disponibles',loading:'Consultando avisos…',updated:'Actualizado',close:'Cerrar',original:'Aviso original',source:'Fuente oficial',closure:'Cierre',suspension:'Servicio interrumpido',delay:'Retrasos',notice:'Aviso de servicio',bus:'Autobús alternativo',closed:'Estación cerrada',transfer:'Transbordo no disponible',from:'Desde',until:'Hasta'},
+ fr:{restrictions:'Trafic perturbé',later:'Perturbations prévues ce jour',noTrains:'Trafic interrompu entre',closedStops:'Stations fermées',title:'Infos trafic',active:'En cours',planned:'À venir',stale:'Pas à jour',empty:'Aucune perturbation signalée',unknown:'Infos trafic indisponibles',loading:'Chargement…',updated:'Mise à jour',close:'Fermer',original:'Texte original en espagnol',source:'Source officielle',closure:'Fermeture',suspension:'Trafic interrompu',delay:'Retards',notice:'Info trafic',bus:'Bus de remplacement',closed:'Station fermée',transfer:'Correspondance indisponible',from:'Du',until:'Au'},
+ ru:{restrictions:'Ограничения на маршруте',later:'Сегодня планируются ограничения',noTrains:'Поезда не ходят на участке',closedStops:'Закрытые станции',title:'Изменения в движении',active:'Сейчас',planned:'Запланировано',stale:'Данные устарели',empty:'Сообщений об изменениях нет',unknown:'Нет данных об изменениях',loading:'Проверяем сообщения…',updated:'Обновлено',close:'Закрыть',original:'Оригинал на испанском',source:'Официальный источник',closure:'Закрытие',suspension:'Движение приостановлено',delay:'Задержки',notice:'Объявление',bus:'Компенсационный автобус',closed:'Станция закрыта',transfer:'Пересадка недоступна',from:'С',until:'До'},
+ uk:{restrictions:'Обмеження на маршруті',later:'Обмеження сьогодні',noTrains:'Поїзди не курсують на ділянці',closedStops:'Закриті станції',title:'Зміни в русі',active:'Зараз',planned:'Заплановано',stale:'Дані застаріли',empty:'Повідомлень про зміни немає',unknown:'Немає даних про зміни',loading:'Перевіряємо повідомлення…',updated:'Оновлено',close:'Закрити',original:'Оригінал іспанською',source:'Офіційне джерело',closure:'Закриття',suspension:'Рух призупинено',delay:'Затримки',notice:'Оголошення',bus:'Компенсаційний автобус',closed:'Станція закрита',transfer:'Пересадка недоступна',from:'З',until:'До'},
+ zh:{restrictions:'线路运营受限',later:'今日计划调整',noTrains:'停运区间',closedStops:'关闭车站',title:'运营公告',active:'当前公告',planned:'计划调整',stale:'信息已过期',empty:'暂无公告',unknown:'暂时无法获取公告',loading:'正在获取公告…',updated:'更新时间',close:'关闭',original:'西班牙语原文',source:'官方来源',closure:'关闭',suspension:'暂停运营',delay:'列车晚点',notice:'运营通知',bus:'接驳巴士',closed:'车站关闭',transfer:'无法换乘',from:'开始',until:'结束'}
 };
 function el(tag,cls,text){
  const node=document.createElement(tag);node.className=cls;
@@ -60,7 +60,12 @@ export function initIncidents({network,lang,station,stations,refresh}){
  }
  function entry(a){
   const row=el('article','incident'),details=el('div','incident-original'),original=el('p','',a.text);
-  row.append(el('strong','',summary(a)));
+  const ends=a.segment.map(id=>names.get(id)),closed=a.stations.map(id=>names.get(id)).filter(Boolean);
+  const segment=ends.length===2&&ends.every(Boolean)?ends.join(' – '):'';
+  const type=segment&&a.kind==='suspension'?copy.noTrains:copy[a.kind]||copy.notice;
+  row.append(el('strong','',join([a.lines.join(', '),type])+(segment?' '+segment:'')));
+  if(closed.length)row.append(el('div','incident-section',`${copy.closedStops}: ${closed.join(', ')}`));
+  if(a.bus)row.append(el('div','incident-section',copy.bus));
   const start=time(a.start),end=time(a.end);
   if(start||end)row.append(el('div','incident-time',join([start&&`${copy.from} ${start}`,end&&`${copy.until} ${end}`])));
   original.lang='es';details.append(el('div','incident-language',copy.original),original);
@@ -85,10 +90,7 @@ export function initIncidents({network,lang,station,stations,refresh}){
   const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
   if(relevant.length)bind(banner,relevant);
   banner.hidden=!relevant.length;
-  if(relevant.length){
-   const first=relevant[0];banner.dataset.planned=String(first.planned);
-   banner.textContent=join([state,first.planned&&copy.planned,first.planned&&time(first.start),summary(first),relevant.length>1&&`+${relevant.length-1}`]);
-  }
+  if(relevant.length)banner.textContent=copy.closed;
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   const stamp=time(feed?.updatedAt);status.textContent=join([state,stamp&&`${copy.updated}: ${stamp}`]);status.classList.toggle('is-stale',stale);
   const key=JSON.stringify([lang(),state,alerts,alerts.map(summary),relevant,selected?.id]);
@@ -157,8 +159,9 @@ export function initIncidents({network,lang,station,stations,refresh}){
    const warning=el('span','incident-warning');
    for(const planned of [false,true]){
     const group=relevant.filter(a=>a.planned===planned);if(!group.length)continue;
-    const text=join([stale&&copy.stale,planned&&copy.planned,planned&&time(group[0].start),summary(group[0]),group.length>1&&`+${group.length-1}`]);
-    warning.append(el('span',planned?'is-planned':'',text));
+    const text=stale?copy.stale:planned?copy.later:copy.restrictions;
+   warning.append(el('span',planned&&!stale?'is-planned':'',text));
+   break;
    }
    bind(warning,relevant);
    card.querySelector('.forecast-hint').before(warning);
