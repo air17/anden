@@ -7,9 +7,9 @@ for(const renfe of [true,false])test((renfe?'Renfe':'Metro')+' fare zones',async
  await page.addInitScript(({key,station})=>localStorage.setItem(key,JSON.stringify(station)),{key:renfe?'anden-renfe-station':'anden-station',station});
  await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[{line:renfe?'C4':'11',destination:dest,minutes:3,realtime:true,departureAt:new Date(Date.now()+180000).toISOString(),routeIndex:0,nextStop:renfe?'Getafe-Centro':null}],routes:[{stops:[station.name,'Getafe-Centro',dest],stopIds:[station.id,'37002','37012'],current:0}],fetchedAt:new Date().toISOString()}}));
  await page.goto(base+(renfe?'/renfe/':'/'));
- await expect(page.locator('.destination .fare-zone')).toHaveAttribute('data-zone',zone);
+ await expect(page.locator('.destination .fare-zone')).toHaveCount(0);
  await expect(page.locator('#station-name .fare-zone')).toHaveCount(0);
- if(renfe)await expect(page.locator('.next-stop .fare-zone')).toHaveAttribute('data-zone','B1');
+ if(renfe)await expect(page.locator('.next-stop .fare-zone')).toHaveCount(0);
  await page.locator('#station-button').click();await page.fill('#search',dest);
  await expect(page.locator('.station-option .fare-zone')).toHaveAttribute('data-zone',zone);
  await page.fill('#search','');await page.keyboard.press('Escape');
@@ -17,6 +17,6 @@ for(const renfe of [true,false])test((renfe?'Renfe':'Metro')+' fare zones',async
  const stop=page.locator('.route-name').filter({hasText:dest});
  await expect(stop.locator('.fare-zone')).toHaveAttribute('data-zone',zone);
  await stop.click();await expect(page.locator('.jump-name .fare-zone')).toHaveAttribute('data-zone',zone);
- await page.locator('.jump-go').click();await expect(page.locator('#station-name .fare-zone')).toHaveAttribute('data-zone',zone);
+ await page.locator('.jump-go').click();await expect(page.locator('#station-name')).toHaveText(dest);await expect(page.locator('#station-name .fare-zone')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -166,7 +166,7 @@ function emptyBoard(key){
 }
 function stationHeading(){
  notices?.update();
- $('station-name').textContent=selected.name;tagged($('station-name'),selected.id);
+ $('station-name').textContent=selected.name;
  const lines=selected.lines||[];
  const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
  const allSelected=lines.every(line=>active.has(String(line).toUpperCase()));
@@ -313,14 +313,13 @@ function render(data,{updateStatus=true}={}){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||path?.terminus||t('unknownDirection')));
-  tagged(direction.querySelector('.destination'),renfe?path?.stopIds?.at(-1):null,a.destination||path?.terminus);
   const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));
   if(a.platform)sub.append(trackLabel(a.platform,a.direction));
   else if(renfe)sub.append(t('firstTrain'));
   if(sub.hasChildNodes())direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
-   if(a.nextStop)direction.append(tagged(el('span','next-stop',t('nextStop',{stop:a.nextStop})),path?.stopIds?.[path.current+1],a.nextStop));
+   if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
    if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
