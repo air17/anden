@@ -349,7 +349,10 @@ class Handler(SimpleHTTPRequestHandler):
             if feed:
                 result = feed.get(network) if self.command=='HEAD' else feed.request(network)
                 if control:
-                    result = control.analysis.apply(network,result)
+                    result = control.analysis.public(network,result)
+                else:
+                    from incident_analysis import active_only
+                    result = active_only(result)
             return self.json_response(200,result)
         if parsed.path == '/renfe':
             self.send_response(308)
@@ -426,6 +429,9 @@ def main():
         from incidents import Incidents
         http.control = Control(http,state,os.environ['ANDEN_ORIGIN'])
         http.incidents = Incidents(lambda n:http.control.stations(n)['stations'],Path(state))
+        if os.getenv('ANDEN_SCHEDULER_UID'):
+            from scheduled_analysis import listen
+            listen(http,int(os.environ['ANDEN_SCHEDULER_UID']))
     print(f'Madrid Metro PWA: http://{args.host}:{args.port}', flush=True)
     try:
         http.serve_forever()

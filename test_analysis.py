@@ -28,6 +28,54 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(changes({'rows':new},new,CAT)['changed'],[])
         self.assertEqual(len(changes({'rows':old},[],CAT)['removed']),3)
 
+    def test_scheduled(self):
+        feed=Mock();feed.catalogue.side_effect=CAT.get
+        feed.get.side_effect=lambda n:dict(updatedAt=self.now,alerts=[ROW] if n=='metro' else [],stale=False)
+        with patch('incident_analysis.extra',return_value=([],[])),patch('incident_analysis.analyze') as manual:
+            self.ai.scheduled(feed,lambda messages:[RESULT])
+            self.assertEqual(self.ai.status()['state'],'success')
+            self.assertEqual(self.ai.saved['model'],'gpt-6.2-sol')
+            self.ai.scheduled(feed,lambda messages:[])
+            self.assertEqual(self.ai.status()['state'],'error')
+            self.assertEqual(len(Analysis(self.path).saved['rows']),1)
+            manual.assert_not_called()
+
+    def test_timetable_both_modes(self):
+        start=timestamp(time.time()+7200);end=timestamp(start.timestamp()+3600)
+        data=[dict(ROW,start=start.isoformat(),end=end.isoformat(),planned=True)]
+        feed=Mock();feed.catalogue.side_effect=CAT.get
+        feed.get.side_effect=lambda n:dict(alerts=data if n=='metro' else [],stale=False)
+        self.ai.configure('saveKey',KEY)
+        with patch('incident_analysis.extra',return_value=([],[])),patch('incident_analysis.analyze',return_value=[RESULT]):
+            self.ai.start(feed);self.ai.worker.join(3)
+            restored=Analysis(self.path)
+            self.assertTrue(restored.apply('metro',feed.get('metro'))['alerts'][0]['planned'])
+            for offset,count in [(-1,0),(0,1),(3599,1),(3600,0)]:
+                with patch('time.time',return_value=start.timestamp()+offset):
+                    self.assertEqual(len(restored.public('metro',feed.get('metro'))['alerts']),count)
+            self.ai.scheduled(feed,lambda _: [RESULT])
+            data.clear()
+            self.ai.scheduled(feed,lambda _: [])
+            self.assertFalse(Analysis(self.path).saved['rows'])
+            log=[json.loads(line) for line in (self.path/'analysis-history.jsonl').read_text().splitlines()]
+            self.assertEqual([x['model'] for x in log],['deepseek-flash','gpt-6.2-sol','gpt-6.2-sol'])
+            self.assertEqual(len(log[0]['report']['added']),1)
+            self.assertEqual(len(log[-1]['report']['removed']),1)
+            self.assertNotIn(KEY,str(log))
+
+    def test_future_extra_is_private_until_start_and_removed_on_withdrawal(self):
+        start=timestamp(time.time()+3*86400)
+        raw=dict(self.row,id='extra:x',serviceDate=start.isoformat(),url='https://www.crtm.es/x')
+        record=materialize(raw,RESULT,CAT,self.now)
+        self.ai.saved={'rows':[record]}
+        feed={'alerts':[]}
+        self.assertTrue(self.ai.apply('metro',feed)['alerts'][0]['planned'])
+        self.assertEqual(self.ai.public('metro',feed)['alerts'],[])
+        with patch('time.time',return_value=start.timestamp()):
+            self.assertEqual(len(self.ai.public('metro',feed)['alerts']),1)
+        self.ai.saved={}
+        self.assertEqual(self.ai.public('metro',feed)['alerts'],[])
+
     def test_secret(self):
         self.ai.configure('saveKey',KEY)
         self.assertTrue(Analysis(self.path).status()['configured'])

@@ -19,17 +19,19 @@ function mount(){
   <div id="networks"></div>
   <div class="columns">
    <section id="analysis">
-    <div class="eyebrow">DeepSeek Flash</div>
+    <div class="eyebrow">Metro · Cercanías</div>
     <h2>Анализ происшествий</h2>
-    <p>Запускай анализ отдельно от обновления данных. Запросы к DeepSeek могут быть платными.</p>
+    <p>По расписанию: 05:00 и 12:00 по Мадриду · GPT-6.2 Sol (medium). Вручную — DeepSeek Flash, возможна плата за запросы.</p>
     <div class="result" role="status">
      <div class="line"><strong id="state"></strong><small id="time"></small></div>
      <p id="message"></p><strong id="count"></strong><div id="sources"></div>
     </div>
     <button id="analyze">Запустить анализ</button>
     <button class="outline" hidden id="view-changes">Итоги последнего анализа</button>
+    <button class="outline" id="view-current">Все текущие</button>
     <dialog id="changes" aria-labelledby="changes-title">
      <div class="line"><h2 id="changes-title">Итоги анализа</h2><button aria-label="Закрыть">×</button></div>
+     <div class="report-tabs"><button id="tab-diff">Изменения</button><button id="tab-current">Все текущие</button></div>
      <div id="change-list"></div>
     </dialog>
     <form autocomplete="off">
@@ -61,6 +63,9 @@ function mount(){
  $('#all').onclick=()=>request('all');
  $('#analyze').onclick=()=>request('analyze');
  $('#view-changes').onclick=()=>showChanges(latest.ai);
+ $('#view-current').onclick=()=>request('status').then(()=>{if(latest?.ai)showChanges(latest.ai,true);});
+ $('#tab-current').onclick=()=>showChanges(latest.ai,true);
+ $('#tab-diff').onclick=()=>showChanges(latest.ai);
  $('#changes button').onclick=()=>$('#changes').close();
  $('#secret').oninput=controls;
  $('form').onsubmit=event=>{
@@ -86,7 +91,9 @@ function progress(ai){
  const failed=ai.state==='error',running=ai.state==='running';
  if(!running&&dock.hidden)return;
  dock.hidden=false;dock.dataset.state=ai.state;
- const heading=failed?'Ошибка · '+stageNames[step]:stageNames[step];
+ const model=ai.model==='gpt-6.2-sol'?'GPT-6.2 Sol':'DeepSeek';
+ dock.querySelector('li:nth-child(2)').textContent=model==='DeepSeek'?model:'Sol';
+ const heading=(failed?'Ошибка · ':'')+(step===1?'Разбор '+model:stageNames[step]);
  const label=running?`${step+1} из 4`:failed?'':'✓';
  for(const [selector,value] of [['strong',heading],['.line span',label],['p',ai.message]]){
   const node=dock.querySelector(selector);if(node.textContent!==value)node.textContent=value;
@@ -119,22 +126,35 @@ function value(k,v){
  if(k==='start'||k==='end')return v?new Date(v).toLocaleString('ru',{timeZone:'Europe/Madrid'}):'—';
  return v||'—';
 }
-function showChanges(ai){
- const r=ai.report,list=$('#change-list');list.replaceChildren();
+function showChanges(ai,current=false){
+ const all=ai.current||[],list=$('#change-list');list.replaceChildren();
+ const r=current?{active:all.filter(a=>!a.planned),planned:all.filter(a=>a.planned).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))}:ai.report;
+ $('#changes-title').textContent=current?'Все объявления':'Итоги анализа';
+ $('#tab-diff').disabled=!ai.report;
+ $('#tab-diff').setAttribute('aria-pressed',String(!current));
+ $('#tab-current').setAttribute('aria-pressed',String(current));
+ $('#tab-current').textContent=`Все текущие · ${all.length}`;
  function add(parent,tag,text){
   const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
  }
+ if(current){
+  add(list,'small','Metro и Cercanías · включая объявления без изменений');
+  if(!all.length)add(list,'p','В доступных данных нет объявлений.');
+ }else{
+ add(list,'small',ai.lastModel==='gpt-6.2-sol'?'GPT-6.2 Sol · medium · по расписанию':ai.lastModel==='gpt-6.3-astra'?'GPT-6.3 Astra · по расписанию':'DeepSeek Flash · вручную');
  add(list,'small',r.since?`${clock(r.since)} → ${clock(ai.updatedAt)}`:`Первый анализ · ${clock(ai.updatedAt)}`);
  if(r.partial||r.skipped)add(list,'p',[r.partial?'Часть источников недоступна.':'',r.skipped?`Пропущено объявлений: ${r.skipped}.`:''].join(' '));
  if(!r.added.length&&!r.changed.length&&!r.removed.length)add(list,'p',r.since?'Изменений нет.':'Объявлений нет.');
- for(const [key,title] of [['added','Новые'],['changed','Изменённые'],['removed','Больше нет в разборе']]){
+ }
+ for(const [key,title] of current?[['active','Действуют сейчас'],['planned','Запланированы']]:[['added','Новые'],['changed','Изменённые'],['removed','Больше нет в разборе']]){
   const group=add(list,'div','');group.className=key;
   add(group,'h3',`${title} · ${r[key].length}`);
   if(key==='removed'&&r.removed.length)add(group,'small','Отсутствие объявления не подтверждает восстановление движения.');
   for(const a of r[key]){
    const card=add(group,'article','');
    add(card,'strong',`${a.network==='metro'?'Metro':'Cercanías'} · ${value('lines',a.lines)} · ${value('kind',a.kind)}`);
-   add(card,'p',a.summary.ru||a.text);
+   if(a.stale)add(card,'small','Данные источника устарели');
+   add(card,'p',a.summary?.ru||a.text);
    for(const k of ['segment','stations','affected','bus','planned','start','end']){
     if(a[k]&&value(k,a[k])!=='—'&&!a.diff?.[k])add(card,'small',fields[k]+': '+value(k,a[k]));
    }
@@ -145,16 +165,18 @@ function showChanges(ai){
     add(block,'div','Было: '+value(k,before)).className='before';
     add(block,'div','Стало: '+value(k,after)).className='after';
    }
-   if(!a.diff?.text){const d=add(card,'details','');add(d,'summary','Оригинал');add(d,'p',a.text);}
+   if(a.summary?.ru&&!a.diff?.text){const d=add(card,'details','');add(d,'summary','Оригинал');add(d,'p',a.text);}
   }
  }
- $('#changes').showModal();list.scrollTop=0;
+ if(!$('#changes').open)$('#changes').showModal();
+ list.scrollTop=0;
 }
 let waiting=false;
 function render({networks,jobs,updated,ai}){
  if(!$('#anden-admin'))mount();
  progress(ai);
  $('#view-changes').hidden=!ai?.report;
+ $('#view-current').textContent=`Все текущие · ${ai?.current?.length||0}`;
  if(ai?.state==='running')waiting=true;
  else if(waiting){
   waiting=false;

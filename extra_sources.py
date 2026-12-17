@@ -70,10 +70,10 @@ def _timely(text, today, start=None):
         elif not y and not start and today.month == 12 and month == 1:
             year += 1
         dates.append(date(year, month, int(d)))
-    if start and start > today + timedelta(days=30):
+    if start and start > today + timedelta(days=365):
         return False
     if dates:
-        return max(dates) >= today and min(dates) <= today + timedelta(days=30)
+        return max(dates) >= today and min(dates) <= today + timedelta(days=365)
     # The board also lists long-running closures without an end date.
     return bool(start and (start >= today - timedelta(days=2) or re.search(
         r'durante (?:la duración de )?las obras|hasta (?:nuevo aviso|que finalicen)', text, re.I)))
@@ -226,6 +226,9 @@ def collect(catalogues):
                 link = url + ('#' + quote(anchor, safe='') if anchor else '')
                 batch[key] = dict(id=key, network=network, lines=lines, text=text,
                                   url=link, publishedAt=None)
+                if url.startswith(CRTM):
+                    day=datetime.strptime(anchor.split()[0], '%d_%m_%Y').replace(tzinfo=MADRID)
+                    batch[key]['serviceDate']=day.isoformat()
                 if len(records) + len(batch) >= 30:
                     break
             if len(records) < 30:

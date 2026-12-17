@@ -3,7 +3,7 @@ import json, os, threading, time
 from pathlib import Path
 from datetime import datetime, timezone
 from admin_control import Device
-from incident_analysis import Analysis
+from incident_analysis import Analysis, presenter
 
 
 def mtime(path):
@@ -111,6 +111,11 @@ class Control:
                     self.request(name)
             times['board'] = self.loaded
             alerts = {n:self.http.incidents.get(n) for n in ('metro','renfe')}
-            return {'ai':self.analysis.status(),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
+            view=presenter({n:self.stations(n)['stations'] for n in alerts})
+            with self.analysis.lock:
+                ai=self.analysis.status()
+                ai['current']=[dict(view(dict(network=n,alert=a)),stale=feed['stale'])
+                               for n,feed in alerts.items() for a in self.analysis.apply(n,feed)['alerts']]
+            return {'ai':ai,'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

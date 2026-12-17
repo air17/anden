@@ -70,13 +70,17 @@ async function analysisFixture(page){
  const report=page.locator('#changes');
  await expect(report).toBeVisible();await expect(report).toContainText('Retrasos en Uno');
  await expect(report).toContainText('Новые · 1');
+ await report.locator('#tab-current').click();
+ await expect(report.locator('article')).toHaveCount(2);
+ await expect(report).not.toContainText('Задержки между Uno и Dos');
+ await report.locator('#tab-diff').click();
  await expect(report).toContainText('Было: Задержки на линии 2');
  await expect(report).toContainText('Стало: Задержки на станции Uno');
  await expect(report).toContainText('Больше нет в разборе · 1');
  await page.setViewportSize({width:410,height:960});
  await page.screenshot({path:'artifacts/report57.png'});
  await page.keyboard.press('Escape');await page.locator('#view-changes').click();
- await report.locator('button').click();await expect(report).toBeHidden();
+ await report.getByRole('button',{name:'Закрыть'}).click();await expect(report).toBeHidden();
  for(const width of [320,390,1100]){
   await page.setViewportSize({width,height:900});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

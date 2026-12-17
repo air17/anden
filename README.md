@@ -17,17 +17,24 @@ The browser keeps a non-exportable Web Crypto P-256 private key in IndexedDB. Th
 
 Browser test for the full enrollment flow: `python3 test_device_browser.py` uses a temporary state directory and local origin. Never test a real invitation in an automated browser. Frontend releases must bump the SW and modified modules together. `ANDEN_CATALOGUES` defaults to `/var/cache/anden-catalogues/catalogues.json`. The service reloads successful replacements without restarting; bundled station data is the initial fallback. Catalogues are refreshed on page load and hourly while the board is open.
 
-### Optional DeepSeek Flash enrichment
+### Incident analysis, scheduling and history
 
 On the enrolled device, use the footer → **Управление** → DeepSeek Flash. The API key is sent to `/api/admin` only in the signed `saveKey` POST body. It is not the browser signing key. The server stores it **unencrypted** in `$ANDEN_STATE/deepseek.key` (0600 under 0700, outside the web root). Protect backups accordingly. Status contains a boolean, never the key. Saving checks format, not balance or provider access. Replace or delete it on the same page. Revoke a compromised key with DeepSeek.
 
-Only the signed `analyze` action permits billing. `all`, ordinary manual refreshes, visitor requests and timers do not invoke the model. The action refreshes both primary feeds, checks freshness, gathers supplementary public notices and sends only public notices and the station catalogues to the fixed DeepSeek endpoint (`deepseek-flash`, JSON mode, up to 10 notices per call, 60 notices per run). No usage data, visitor locations, activation tokens or device keys are in the prompt. Concurrent submissions share a single job. Status polling is read-only. Blank or malformed responses, stale primary sources and provider errors leave the last good analysis intact. Partially available secondary sources are reported separately.
+There are two ways to update the same incident schedule:
+
+- **Manual:** the signed `analyze` action uses DeepSeek Flash (`deepseek-flash`, JSON mode). Only this button can spend the stored DeepSeek key. `all`, ordinary refreshes and public requests never invoke a model.
+- **Scheduled:** Hermes runs `deploy/anden_sol.py` daily at **05:00 and 12:00 Europe/Madrid**, including DST. The script explicitly requests `gpt-6.2-sol` with **medium** reasoning through the `openai-codex` subscription, not the DeepSeek key. It checks the provider and model before returning results. There is no model fallback on failure.
+
+Both paths refresh Metro and Renfe, check freshness, collect supplemental notices and use the same validation, date checks, station mapping, six-language summaries and atomic snapshot. Only public notices and station catalogues go to the model (up to 10 records per batch and 60 per run), never device keys, locations or usage data. Concurrent analyses cannot overwrite each other. A provider failure or stale primary feed preserves the last good analysis. Optional source failures are flagged separately.
 
 Primary feeds: Metro line status and station markup, Renfe GTFS-RT. Supplemental sources: CRTM Metro, Cercanías and Metro Ligero boards, Renfe Madrid notices, Metro works. Equivalent supplemental segments or closures with overlapping dates attach to the exact primary revision as additional sources, not an override. Check the original texts for disagreements, especially when works dates differ.
 
-The manual result is atomically saved in `$ANDEN_STATE/analysis.json`. Each public read joins the original record by operator and content fingerprint (ID, text, URL, effective period, publication time when supplied, lines and structured restrictions). Fetch time is not a revision. A newer or changed announcement immediately falls back to operator data without the old summary; withdrawn notices disappear. Supplemental records expire after 24 hours or at their earlier end date. AI text is not an authoritative live status: compare the original Spanish and source links. Run `python3 -m unittest test_analysis test_analysis_http test_control` without API credentials; the provider response is mocked in these tests.
+The signed admin dialog compares successful runs: new, edited (before/after), removed. **Все текущие** includes unchanged announcements, divided into active and scheduled, sorted by start for upcoming work. Missing does not necessarily mean resolved. The latest validated schedule is saved atomically in `$ANDEN_STATE/analysis.json`. `$ANDEN_STATE/analysis-history.jsonl` is private (0600), append-only: each analysis records time, model, sources and full diff before replacing the snapshot, including empty diffs; errors are separate entries. Keep both files outside the web root and include the journal in backups and log rotation.
 
-The incidents endpoint is demand-driven per operator, with a shared 600-second cooldown including failures. No background polling when the board is unused. Manual updates bypass the cooldown. Display only selected-line notices that apply today in Madrid, including later today with the start time, never a network-wide counter.
+**Public visibility:** a confirmed interval is `[start, end)` in Madrid time. Future announcements, even later today, are withheld from the public API until their start. Expired entries are excluded on read. New successful analyses replace the schedule, removing withdrawn entries. Matching the operator revision by content fingerprint prevents an old summary from overriding a changed or withdrawn primary notice. Supplemental notices have a 24-hour freshness limit measured from the later of analysis and effective start, bounded by the stated end. A failed optional source is not treated as a withdrawal. Unverified timing is not a forecast; consult the original operator text.
+
+Public requests share a 600-second upstream cooldown per network. The app can recheck at an earlier activation boundary via `refreshInMs` without fetching the operator again. Admin status reads do not trigger inference. Test with `python3 -m unittest test_analysis test_analysis_http test_control` and `python3 test_device_browser.py` using isolated fixtures.
 
 ## What it does
 
@@ -105,6 +112,8 @@ GET /api/stations
 GET /api/arrivals?station=410
 GET /api/renfe/stations
 GET /api/renfe/arrivals?station=35702
+GET /api/incidents?network=metro
+GET /api/incidents?network=renfe
 ```
 
 `410` is the Metro website ID for Almendrales; `35702` is the Renfe ID for Doce de Octubre. Operator IDs are not interchangeable. The frontend defaults to these two stations.
@@ -182,6 +191,12 @@ Example configuration lives in [`deploy/`](deploy/):
 Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The bundled Python server is intended for modest deployments. For public traffic, add appropriate rate limiting and monitoring at your reverse proxy.
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
+
+### Optional Hermes scheduler (Linux)
+
+Deploy `scheduled_analysis.py` beside `server.py`. Install `deploy/anden-scheduler.conf` as an `anden.service` drop-in, setting `ANDEN_SCHEDULER_UID` to the **trusted Hermes account UID** on this host. Reload systemd and restart Andén. Without that setting the scheduler listener is disabled. Communication uses an abstract Unix socket, checking the UID on the server and systemd service PID on the client. No network endpoint, browser invitation or Codex token is required by Andén.
+
+Copy `deploy/anden_sol.py` into the Hermes profile’s `scripts/` directory, ensure the Hermes Python runtime can import `agent.auxiliary_client`, and configure Codex OAuth in that profile. Register a script-only Hermes cron job (`no_agent=true`, `0 5,12 * * *`, timezone `Europe/Madrid`); the script itself calls the model. Running the script with `--check` performs a **real** update and prints the result. Verify the saved `model`, `updatedAt` and journal before enabling routine operation.
 
 ### Optional Cercanías direction index
 

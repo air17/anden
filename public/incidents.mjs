@@ -87,7 +87,7 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  close.onclick=()=>dialog.close();head.append(title,close);dialog.append(head,status,body);document.body.append(dialog);
  document.querySelector('.station-panel').after(banner);
- const period=600000;
+ let period=600000;
  let timer;
  let feed=null,pending=false,failed=false,last=0,alerts=[],stale=false,copy,names,signature;
  function summary(a){
@@ -147,7 +147,7 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
    if(!a.lines.length||Date.parse(a.end)<=now)return false;
    if(stale&&!a.end&&(!time(feed.updatedAt)||madridDay.format(Date.parse(feed.updatedAt))!==today))return false;
    const start=Date.parse(a.start);
-   return Number.isFinite(start)?start<=now||madridDay.format(start)===today:!a.planned;
+   return Number.isFinite(start)?start<=now:!a.planned;
   }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned||priority.indexOf(a.kind)-priority.indexOf(b.kind));
   const state=stale?copy.stale:'';
   const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
@@ -182,12 +182,13 @@ export function initIncidents({network,lang,station,stations,refresh,jumpButton}
   if(!force&&last&&Date.now()-last<period){
    clearTimeout(timer);timer=setTimeout(()=>poll(),Math.max(1,period-(Date.now()-last)));return;
   }
-  pending=true;last=Date.now();
+  pending=true;last=Date.now();period=600000;
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
   try{
    const res=await fetch(`/api/incidents?network=${network}`,{cache:'no-store',signal:controller.signal});
    if(!res.ok)throw Error();
    const next=await res.json();
+   if(Number.isFinite(next.refreshInMs))period=Math.min(600000,Math.max(250,next.refreshInMs));
    if(!Array.isArray(next.alerts)||!next.alerts.every(a=>[a.lines,a.stations,a.segment].every(Array.isArray)))throw Error();
    feed={...next,alerts:next.alerts.map(a=>({...a,
     kind:Object.hasOwn(icons,a.kind)?a.kind:'notice',

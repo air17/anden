@@ -44,6 +44,11 @@ class SignedAnalysis(unittest.TestCase):
                         self.assertNotIn(KEY,res.text)
                         self.assertEqual(res.json()['alerts'][0]['summary'],RESULT['summary'])
                     self.assertEqual(ask.call_count,1)
+                    future=dict(ROW,start=timestamp(time.time()+300).isoformat(),planned=True)
+                    http.incidents.request.side_effect=lambda n:dict(alerts=[future],stale=False)
+                    res=requests.get(base+'/api/incidents?network=metro',timeout=4)
+                    self.assertEqual(res.json()['alerts'],[])
+                    self.assertNotIn(future['text'],res.text)
                 self.assertFalse(submit('deleteKey')['configured'])
             finally:
                 http.shutdown();thread.join(2)

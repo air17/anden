@@ -32,6 +32,13 @@ test('only selected line today, Spanish original, safe links, planned and expire
  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();
 });
 
+test('a later restriction today must stay off the board',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
+ await board(page,[{...alert,start:'2026-12-17T13:00:00Z',planned:true}]);
+ await page.locator('.arrival').click();
+ await expect(page.locator('.incident-warning,.incident-edge,.incident-icon')).toHaveCount(0);
+});
+
 test.describe('incident backdrop',()=>{
  test.use({hasTouch:true});
  for(const network of ['renfe','metro'])test(network+' closes only on outside tap and keeps route open',async({page})=>{
