@@ -32,6 +32,23 @@ test('only selected line today, Spanish original, safe links, planned and expire
  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();
 });
 
+test.describe('incident backdrop',()=>{
+ test.use({hasTouch:true});
+ for(const network of ['renfe','metro'])test(network+' closes only on outside tap and keeps route open',async({page})=>{
+  await board(page,[network==='renfe'?alert:{...alert,lines:['3'],stations:['539'],segment:[]}],network);
+  const card=page.locator('.arrival'),dialog=page.locator('#incidents-dialog');
+  await card.tap({position:{x:18,y:18}});
+  await card.locator('.incident-warning').tap();
+  await dialog.locator('[lang=es]').tap();
+  await expect(dialog).toBeVisible();
+  const box=await dialog.boundingBox();
+  await page.touchscreen.tap(box.x+6,box.y+box.height/2);
+  await expect(dialog).toBeVisible();
+  await page.touchscreen.tap(3,box.y+box.height/2);
+  await expect(dialog).toBeHidden();
+  await expect(card).toHaveAttribute('aria-expanded','true');
+ });
+});
 test('whole train notice and route markers open original directly without toggling route',async({page})=>{
  await board(page,[alert,{...alert,id:'unrelated',lines:['C2'],text:'Other'}]);
  const card=page.locator('.arrival'),dialog=page.locator('#incidents-dialog');

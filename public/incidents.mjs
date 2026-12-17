@@ -42,7 +42,12 @@ export function initIncidents({network,lang,station,stations,refresh}){
   };
  }
  banner.type='button';
- dialog.addEventListener('click',e=>e.stopPropagation());
+ dialog.addEventListener('click',e=>{
+  e.stopPropagation();
+  if(e.target!==dialog)return;
+  const bounds=dialog.getBoundingClientRect();
+  if(e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom)dialog.close();
+ });
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  close.onclick=()=>dialog.close();head.append(title,close);dialog.append(head,status,body);document.body.append(dialog);
  document.querySelector('.station-panel').after(banner);
