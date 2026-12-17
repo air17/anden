@@ -10,6 +10,7 @@ for(const renfe of [true,false])test(`open full route ${renfe?'Cercanías':'Metr
  await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[train],routes:[{stops,current:1}],fetchedAt:new Date(now).toISOString()}}));
  await page.goto(base+(renfe?'/renfe/':'/'));
  const card=page.locator('.arrival');await card.waitFor();
+ if(!renfe)expect(await card.locator('.subline').innerText()).toBe('3');
  await page.evaluate(()=>document.fonts.ready);
  const position=()=>card.evaluate(c=>[scrollY,c.getBoundingClientRect().top]);
  await card.evaluate(c=>window.scrollBy(0,c.getBoundingClientRect().top-510));

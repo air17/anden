@@ -242,7 +242,10 @@ function render(data,{updateStatus=true}={}){
  for(const [index,a] of board.visible.entries()){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||t('unknownDirection')));
-  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));sub.append(a.platform?trackLabel(a.platform,a.direction):t('firstTrain'));direction.append(sub);
+  const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));
+  if(a.platform)sub.append(trackLabel(a.platform,a.direction));
+  else if(renfe)sub.append(t('firstTrain'));
+  if(sub.hasChildNodes())direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
    if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
