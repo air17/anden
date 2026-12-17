@@ -38,6 +38,6 @@ export const zhRenfeMessages={
  noArrivals:'目前没有此站即将发车的列车信息。',noFilteredArrivals:'当前筛选条件下没有可显示的列车。',
  noSelectedLines:'请至少选择一条线路。',sourceFailed:'Cercanías 发车信息暂时不可用。',
  sourceFailedSaved:'Cercanías 发车信息暂时不可用。当前显示已保存的发车信息，可能已过期。',
- nextStop:'下一站：{stop}',renfeScheduled:'按时刻表',renfeDepartureAt:'发车时间：{time}',
+ nextStop:'下一站：{stop}',renfeScheduled:'按时刻表',renfeNextAt:'下一班列车：{time}',renfeDepartureAt:'发车时间：{time}',
  renfeStale:'Renfe 已有一段时间未更新此站信息，发车时间可能已变更。',
 };

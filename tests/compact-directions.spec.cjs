@@ -21,7 +21,7 @@ test('exact line plus destination defines a card, irrespective of differing or u
  await fixture(page,[train(120,{platform:'1'}),train(240,{platform:'2',realtime:false}),train(300,{platform:null}),train(180,{line:'C4'}),train(360,{destination:'humanes'}),train(420,{destination:'Humanes '}),train(-1,{destination:'Expired'}),train(10,{destination:'Invalid',departureAt:'not-a-date'})]);
  await expect(page.locator('.arrival')).toHaveCount(4);
  const humanes=page.locator('.arrival').filter({has:page.locator('.line-badge',{hasText:'C5'})}).filter({has:page.locator('.eta-number',{hasText:'2'})});
- await expect(humanes.locator('.next-train')).toContainText('4');
+ await expect(humanes.locator('.next-train')).toContainText('Next train: 12:04');
  await expect(humanes.locator('.next-train')).toContainText('Track 2');
  await expect(humanes.locator('.next-train')).toContainText('Timetable only');
  await expect(page.locator('.arrival .line-badge')).toHaveText(['C5','C4','C5','C5']);
@@ -32,14 +32,14 @@ test('exact line plus destination defines a card, irrespective of differing or u
 test('following train uses inclusive 30 actual minutes, not gap or rounded minutes; far nearest remains',async({page})=>{
  await fixture(page,[train(60,{destination:'Boundary'}),train(1800,{destination:'Boundary',platform:'2'}),train(120,{destination:'Outside'}),train(1800.001,{destination:'Outside',platform:'2'}),train(7200,{destination:'Far',realtime:false}),train(7260,{destination:'Far'}),train(1800.001,{destination:'Farther primary'})]);
  await expect(page.locator('.arrival')).toHaveCount(4);
- await expect(card(page,'Boundary').locator('.next-train')).toContainText('30');
+ await expect(card(page,'Boundary').locator('.next-train')).toContainText('Next train: 12:30');
  await expect(card(page,'Outside').locator('.next-train')).toHaveCount(0);
  await expect(card(page,'Far').locator('.eta-number')).toHaveText('2 h 0 min');
  await expect(card(page,'Far').locator('.renfe-scheduled')).toHaveText('Timetable only');
  await expect(card(page,'Far').locator('.next-train')).toHaveCount(0);
  await expect(card(page,'Farther primary').locator('.eta-number')).toHaveText('31');
  await page.clock.runFor(15000);
- await expect(card(page,'Outside').locator('.next-train')).toContainText('30');
+ await expect(card(page,'Outside').locator('.next-train')).toContainText('Next train: 12:30');
 });
 test('unknown following platform is shown on the same direction, never as another card',async({page})=>{
  await fixture(page,[train(60),train(180,{platform:null,realtime:false})]);

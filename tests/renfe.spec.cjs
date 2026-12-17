@@ -38,14 +38,14 @@ test('absolute first two merge platforms, preserve schedule markers, countdown a
  const cards=page.locator('.arrival'),primary=cards.first();
  await expect(cards).toHaveCount(1);
  await expect(primary.locator('.eta-number')).toHaveText('1');
- await expect(primary.locator('.next-train')).toContainText('4');
+ await expect(primary.locator('.next-train')).toContainText('Next train: 12:04');
  await expect(primary.locator('.next-train')).toContainText('Timetable only');
  await expect(primary.locator('.renfe-scheduled')).toHaveCount(0);
  await expect(primary.locator('.next-train')).toContainText('Track 1');
  await primary.click();await expect(primary.locator('.forecast-hint')).toBeVisible();
  await page.clock.runFor(30000);
  await expect(primary.locator('.eta-number')).toHaveText('4');
- await expect(primary.locator('.next-train')).toContainText('5');
+ await expect(primary.locator('.next-train')).toContainText('Next train: 12:05');
  await expect(primary.locator('.next-train')).toContainText('Track 2');
  await expect(primary.locator('.next-train')).toContainText('Timetable only');
  await expect(primary.locator('.renfe-scheduled')).toHaveText('Timetable only');

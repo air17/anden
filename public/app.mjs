@@ -2,7 +2,7 @@ import {routeView} from './routes.mjs?v=41';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=41';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
-import {translateNetwork} from './renfe-i18n.mjs?v=41';
+import {translateNetwork} from './renfe-i18n.mjs?v=43';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=41';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=41';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
@@ -250,7 +250,7 @@ function render(data,{updateStatus=true}={}){
    if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
   if(typeof a.nextMinutes==='number'){
-   const nextText=a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
+   const nextText=renfe?t('renfeNextAt',{time:departureClock(a.nextArrival.departureAt,lang)}):a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
    const following=el('span','next-train',nextText);
    if(renfe){
     const track=a.nextArrival?.platform;
