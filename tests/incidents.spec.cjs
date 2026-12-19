@@ -239,6 +239,22 @@ test('Baunatal: missing ETA is separate from L10 closure further ahead',async({p
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await chip.click();await expect(page.locator('#incidents-dialog')).toBeVisible();
 });
+for(const explicit of [true,false])test('partial outage at Méndez Álvaro, explicit closure: '+explicit,async({page})=>{
+ const station={id:'18003',name:'Méndez Álvaro',lines:['C10','C5']};
+ await page.addInitScript(s=>localStorage.setItem('anden-renfe-station',JSON.stringify(s)),station);
+ await page.route('**/stations',r=>r.fulfill({json:{stations:[station]}}));
+ await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[],fetchedAt:new Date().toISOString()}}));
+ const a={...alert,stations:explicit?['18003']:[],segment:['37001','18000'],lineStops:explicit?{}:{C5:['18003']}};
+ await page.route('**/api/incidents?network=renfe',r=>r.fulfill({json:{updatedAt:new Date().toISOString(),alerts:[a]}}));
+ await page.goto(base+'/renfe/');
+ const chip=page.locator('.line-outage');
+ await expect(chip).toHaveText('C5 · No service at this station');
+ await expect(page.locator('#incidents-banner')).toBeHidden();
+ await chip.click();await expect(page.locator('#incidents-dialog')).toBeVisible();await page.keyboard.press('Escape');
+ await page.locator('.line-filter[data-line="C10"]').click();await expect(chip).toHaveCount(0);
+ await page.locator('.line-filter[data-line="C5"]').click();await expect(chip).toBeVisible();
+ await expect(page.locator('#incidents-banner')).toBeHidden();
+});
 const event=(kind,id,props={})=>({...lineAlert,kind,id:kind+id,affected:[id],...props});
 test('boarding change, pass through and new terminus',async({page})=>{
  await board(page,[event('platform','35702',{oldPlatform:'2',newPlatform:'3'}),event('skipStop','10'),event('shortTurn','20',{directionId:'30'}),event('lift','30')]);

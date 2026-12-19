@@ -11,6 +11,8 @@ function el(tag,cls,text){
  if(text!=null)node.textContent=text;
  return node;
 }
+const lineOutage={ru:'Нет движения на этой станции',en:'No service at this station',es:'Sin servicio en esta estación',fr:'Pas de service à cette station',uk:'Немає руху на цій станції',zh:'本站暂停服务'};
+const interrupted=(a,id,line)=>Object.entries(a.lineStops||{}).some(([l,stops])=>matches([l],line)&&stops.includes(id));
 const sectionLabels={
  ru:['Впереди закрыт участок','Нет движения на участке'],en:['Section closed ahead','No service on this section'],
  es:['Tramo cortado más adelante','Tramo sin servicio'],fr:['Tronçon fermé plus loin','Tronçon non desservi'],
@@ -199,9 +201,21 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    const chip=el('button','incidents-banner',join([visible(a).join(', '),copy[a.kind]]));
    chip.type='button';chip.prepend(symbol(a.kind));bind(chip,[a]);hours.append(chip);
   }
-  if(relevant.length)bind(banner,relevant);
-  banner.hidden=!relevant.length;
-  if(relevant.length)banner.replaceChildren(symbol('closure'),copy.closed);
+  // Check full closure against the whole station, not the current filter.
+  const all=selected?.allLines||[];
+  const full=relevant.length>0&&all.length>0&&all.every(l=>relevant.some(a=>matches(a.lines,l)));
+  banner.hidden=!full;
+  if(full){
+   bind(banner,relevant);banner.replaceChildren(symbol('closure'),copy.closed);
+  }else if(!stale){
+   for(const line of selected?.lines||[]){
+    const group=alerts.filter(a=>matches(a.lines,line)&&(relevant.includes(a)||interrupted(a,String(selected.id),line)));
+    if(!group.length)continue;
+    const label=network==='metro'&&/^\d+$/.test(line)?'L'+line:line;
+    const chip=el('button','incidents-banner line-outage',join([label,lineOutage[lang()]||lineOutage.en]));
+    chip.type='button';chip.prepend(symbol('suspension'));bind(chip,group);hours.append(chip);
+   }
+  }
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   const stamp=time(feed?.updatedAt);status.textContent=join([state,stamp&&`${copy.updated}: ${stamp}`]);status.classList.toggle('is-stale',stale);
   const key=JSON.stringify([lang(),state,times,alerts,alerts.map(summary),relevant,selected?.id]);
@@ -341,8 +355,9 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    const closed=closures.some(a=>!a.lines.length||matches(a.lines,train.line));
    if(closed){row.classList.add('incident-closed');row.append(el('span','incident-label',copy.closed));}
    for(const badge of row.querySelectorAll('.route-transfers .line-badge')){
-    if(!closed&&!closures.some(a=>matches(a.lines,badge.textContent)))continue;
-    if(!closed)bind(badge,closures.filter(a=>matches(a.lines,badge.textContent)));
+    const blocked=active.filter(a=>closures.includes(a)&&matches(a.lines,badge.textContent)||interrupted(a,ids[i],badge.textContent));
+    if(!closed&&!blocked.length)continue;
+    if(!closed)bind(badge,blocked);
     badge.classList.add('incident-transfer');badge.title=copy.transfer;
     badge.setAttribute('aria-label',`${badge.textContent}: ${copy.transfer}`);
    }

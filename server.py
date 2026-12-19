@@ -349,6 +349,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_response(400,{'error':'Unknown network'})
             result = (control.analysis.public(networks[0]) if control else
                       {'alerts':[], 'stale':True, 'updatedAt':None})
+            if control and result['alerts'] and not result.get('stale'):
+                from line_outages import annotate
+                lines = control.stations('metro').get('lines', {}) if networks[0]=='metro' else {}
+                result = annotate(result, networks[0], lines)
             return self.json_response(200,result)
         if parsed.path == '/renfe':
             self.send_response(308)

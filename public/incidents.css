@@ -2,6 +2,7 @@
 .incidents-banner,.incident-warning>span{display:inline-flex;align-items:center;gap:6px;background:#fff0e7;color:#902f18;text-align:left;font-size:12px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;border:1px solid #f4cbb6;border-radius:20px;padding:5px 10px;cursor:pointer}
 .incidents-banner{margin-top:10px;min-height:34px}
 .incidents-banner[hidden]{display:none}
+.service-hours button.line-outage{background:#fff0e7;color:#902f18;border-color:#f4cbb6}
 .service-hours:not(:empty){display:flex;gap:6px;flex-wrap:wrap}
 .service-hours button{background:#fff3ce;border-color:#ecc56a;color:#684300;font-size:14px;min-height:40px;border-radius:12px;padding:7px 12px}
 .service-hours button::after{margin-left:auto}
