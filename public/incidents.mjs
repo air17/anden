@@ -11,6 +11,11 @@ function el(tag,cls,text){
  if(text!=null)node.textContent=text;
  return node;
 }
+const sectionLabels={
+ ru:['Впереди закрыт участок','Нет движения на участке'],en:['Section closed ahead','No service on this section'],
+ es:['Tramo cortado más adelante','Tramo sin servicio'],fr:['Tronçon fermé plus loin','Tronçon non desservi'],
+ uk:['Попереду закрито ділянку','Немає руху на ділянці'],zh:['前方区间停运','区间停运']
+};
 const impactKeys=['transferOnly','skipStop','shortTurn','platform','lift','escalator','terminus','noService'];
 const impacts={
  ru:['Только пересадка · выхода нет','Без остановки','Сокращённый маршрут','Платформа','Лифт','Эскалатор','Конечная','Нет движения'],
@@ -294,6 +299,15 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    const {kind,planned}=relevant[0];
    const text=stale?copy.stale:planned?copy.later:kind==='closure'?copy.closed:copy[kind];
    const chip=el('span',planned&&!stale?'is-planned':'',join([text,kind==='shortTurn'&&Number.isFinite(cut)&&join([path.stops[cut],fare(ids[cut])])]));
+   if(kind==='suspension'&&!stale&&!planned){
+    const alert=relevant[0],section=segments.get(alert);
+    const ahead=section?section[0]>current:!alert.segment.includes(ids[current]);
+    const ends=section?alert.segment.map(id=>ids.indexOf(id)).sort((a,b)=>a-b).map(i=>path.stops[i]):alert.segment.map(id=>names.get(id));
+    const label=(sectionLabels[lang()]||sectionLabels.en)[ahead?0:1];
+    const details=el('span','section-label',label);
+    if(ends.length===2&&ends.every(Boolean))details.append(': ',el('span','section-ends',ends.join(' — ')));
+    chip.replaceChildren(details);chip.classList.toggle('section-ahead',ahead);
+   }
    chip.dataset.kind=kind;chip.prepend(symbol(kind));warning.append(chip);
    bind(warning,relevant);
    const row=el('span','incident-row');

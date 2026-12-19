@@ -117,7 +117,7 @@ test('closed stop, scoped transfer, dotted track, bus and stale recovery',async(
  const transfer={...alert,id:'x',lines:['C1'],stations:['10'],segment:[],kind:'closure',bus:false};
  const feed=await board(page,[alert,transfer,{...transfer,id:'later',lines:['C10'],planned:true}]);
  const card=page.locator('.arrival');
- await expect(card.locator('.incident-warning')).toHaveText('Service suspended');
+ await expect(card.locator('.incident-warning')).toHaveText('Section closed ahead: A — C');
  await card.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toContainText('A – C');
  await expect(page.locator('.incident')).toContainText('Replacement bus');await page.keyboard.press('Escape');
@@ -164,7 +164,7 @@ test('Metro: exact line, no inferred closed endpoints, translated without overfl
   await page.selectOption('#language-select',lang);
   const chip=card.locator('.incident-warning');
   await expect(chip).not.toContainText(bus);
-  if(lang==='ru')await expect(chip).toHaveText('Движение приостановлено');
+  if(lang==='ru')await expect(chip).toHaveText('Нет движения на участке: Almendrales — Legazpi');
   await chip.click();await expect(page.locator('.incident')).toContainText(bus);await page.keyboard.press('Escape');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
@@ -227,6 +227,17 @@ test('one chip prioritizes a closure over a line change and keeps both details',
  await expect(page.locator('.incident-warning')).toHaveText(['Station closed']);
  await page.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toHaveText(['C5 · Closure','C5 · Service changes']);
+});
+test('Baunatal: missing ETA is separate from L10 closure further ahead',async({page})=>{
+ const station={id:'445',name:'Baunatal',lines:['10']};
+ await page.addInitScript(s=>localStorage.setItem('anden-station',JSON.stringify(s)),station);
+ await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[{line:'10',destination:'Puerta del Sur',minutes:null},{line:'10',destination:'Hospital Infanta Sofía',minutes:4}],fetchedAt:new Date().toISOString()}}));
+ await page.route('**/api/incidents?network=metro',r=>r.fulfill({json:{stale:false,updatedAt:new Date().toISOString(),alerts:[{...alert,lines:['10'],stations:['621'],segment:['562','477']}]}}));
+ await page.goto(base+'/');
+ const chip=page.locator('.incident-warning');
+ await expect(chip).toHaveText('Section closed ahead: Cuzco — Nuevos Ministerios');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await chip.click();await expect(page.locator('#incidents-dialog')).toBeVisible();
 });
 const event=(kind,id,props={})=>({...lineAlert,kind,id:kind+id,affected:[id],...props});
 test('boarding change, pass through and new terminus',async({page})=>{
