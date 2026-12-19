@@ -8,7 +8,10 @@ test.beforeEach(async({context})=>{
  }
 });
 test('no admin control or unsigned management access for visitors',async({page})=>{
- await page.goto(base);await expect(page.locator('#admin-open')).toHaveCount(0);
+ // Admin visibility does not depend on third-party web fonts finishing.
+ await page.goto(base,{waitUntil:'domcontentloaded'});
+ await expect(page.locator('html')).toHaveAttribute('data-started','true');
+ await expect(page.locator('#admin-open')).toHaveCount(0);
  const res=await page.request.post(base+'/api/admin',{headers:{Origin:new URL(base).origin},data:{action:'status'}});
  expect(res.status()).toBe(403);
  await page.goto(base+'/admin/');

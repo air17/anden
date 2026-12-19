@@ -1,0 +1,94 @@
+import asyncio, time, unittest, tempfile, sqlite3, threading
+from pathlib import Path
+from aiohttp.test_utils import TestClient, TestServer
+from async_api import create_app, Limiter
+from server import UpstreamError, services
+from usage_log import UsageLog, UsageWriter
+
+class API(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.http=services()
+        self.service=self.http.arrival_service
+        self.client=TestClient(TestServer(create_app(self.http)))
+        await self.client.start_server()
+        self.url='/api/arrivals?station=410'
+    async def asyncTearDown(self):
+        await self.client.close()
+
+    async def test_merge_and_stale(self):
+        calls=[]
+        def fetch(station):
+            calls.append(1)
+            time.sleep(.04)
+            if len(calls)>1: raise UpstreamError('offline')
+            return {'fetchedAt':'original','arrivals':[]}
+        self.service.fetcher=fetch
+        results=await asyncio.gather(*(self.client.get(self.url) for _ in range(20)))
+        self.assertTrue(all(r.status==200 for r in results))
+        self.assertEqual(len(calls),1)
+        for age,expected in [(15,200),(125,502)]:
+            self.service.cache['410']=(time.monotonic()-age,{'fetchedAt':'original','arrivals':[]})
+            r=await self.client.get(self.url)
+            self.assertEqual(r.status,expected)
+            if expected==200:
+                data=await r.json();self.assertTrue(data['stale']);self.assertEqual(data['fetchedAt'],'original')
+        self.assertEqual(len(calls),2)  # next caller shares the failure cooldown
+
+    async def test_limits(self):
+        for _ in range(30):
+            r=await self.client.get('/api/arrivals?station=x');self.assertEqual(r.status,400)
+        r=await self.client.get(self.url);self.assertEqual(r.status,429);self.assertIn('Retry-After',r.headers)
+        self.assertEqual((await self.client.post('/api/admin',json={})).status,403)
+        self.assertEqual((await self.client.get('/api/admin')).status,404)
+
+    async def test_overload_does_not_block_catalogue(self):
+        gate=threading.Event()
+        self.service.fetcher=lambda s: (gate.wait(4), {'arrivals':[]})[1]
+        ids=list(self.service.stations)[:20]
+        tasks=[asyncio.create_task(self.client.get('/api/arrivals',params={'station':k})) for k in ids]
+        try:
+            r=await asyncio.wait_for(self.client.get('/api/stations'),1.5)
+            self.assertEqual(r.status,200)
+            done,_=await asyncio.wait(tasks,timeout=2.5,return_when=asyncio.FIRST_COMPLETED)
+            self.assertTrue(done)
+            failure=next(iter(done)).result()
+            self.assertEqual(failure.status,503)
+            self.assertEqual(failure.headers['Retry-After'],'2')
+        finally:
+            gate.set()
+            await asyncio.gather(*tasks)
+
+    async def test_signed_admin(self):
+        import test_control
+        from operations import Control
+        user=test_control.ControlTest()
+        user.setUp();self.addCleanup(user.doCleanups)
+        origin=str(self.client.make_url('/')).rstrip('/')
+        self.http.control=Control(self.http,user.path,origin)
+        async def submit(action,token=''):
+            return await self.client.post('/api/admin',headers={'Origin':origin},json=user.signed(action,token))
+        self.assertEqual((await submit('status')).status,403)
+        self.assertEqual((await submit('enroll',user.token)).status,200)
+        r=await submit('status');self.assertEqual(r.status,200)
+        self.assertFalse((await r.json())['ai']['configured'])
+
+    async def test_nonblocking(self):
+        gate=threading.Event()
+        self.service.fetcher=lambda s: (gate.wait(2), {'arrivals':[]})[1]
+        job=asyncio.create_task(self.client.get(self.url));await asyncio.sleep(.02)
+        try:
+            r=await asyncio.wait_for(self.client.get('/api/stations'),1)
+            self.assertEqual(r.status,200);self.assertFalse(job.done())
+        finally:gate.set();await job
+
+class Stats(unittest.TestCase):
+    def test_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db=UsageLog(Path(tmp)/'stats.db');writer=UsageWriter(db)
+            for i in range(250):writer.record('ip','browser',metadata={'station_id':str(i)})
+            writer.close()
+            c=sqlite3.connect(db.path)
+            self.assertEqual(c.execute('select request_count,station_id from sessions').fetchall(),[(250,'249')]);c.close()
+    def test_bucket(self):
+        b=Limiter(2,1);self.assertTrue(b.allow('a',1));self.assertTrue(b.allow('a',1))
+        self.assertFalse(b.allow('a',1));self.assertTrue(b.allow('a',2));self.assertTrue(b.allow('b',2))

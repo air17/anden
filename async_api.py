@@ -1,0 +1,257 @@
+"""Async HTTP, with bounded pools for the existing blocking operator clients."""
+import asyncio
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+import ipaddress
+import io
+import logging
+import re
+import time
+from types import SimpleNamespace
+from pathlib import Path
+
+from aiohttp import web
+
+from admin_control import handle as admin_request
+from line_outages import annotate
+import renfe_provider
+from server import ROOT, UpstreamError, fetch_arrivals, log_usage
+from usage_log import UsageWriter
+
+
+class Limiter:
+    def __init__(self, burst, rate, capacity=4096):
+        self.burst, self.rate, self.capacity = burst, rate, capacity
+        self.buckets = OrderedDict()
+
+    def allow(self, key, now):
+        tokens, last = self.buckets.pop(key, (self.burst, now))
+        tokens = min(self.burst, tokens + max(0, now-last)*self.rate)
+        allowed = tokens >= 1
+        self.buckets[key] = (tokens - int(allowed), now)
+        if len(self.buckets) > self.capacity:
+            self.buckets.popitem(last=False)
+        return allowed
+
+
+class Busy(Exception):
+    pass
+
+
+class Boards:
+    def __init__(self):
+        self.pool = ThreadPoolExecutor(8, thread_name_prefix='boards')
+        self.slots = asyncio.Semaphore(8)
+        self.jobs = {}
+        self.failures = {}
+
+    async def get(self, service, station):
+        key = (service, station)
+        with service.lock:
+            cached = service.cache.get(station)
+        now = time.monotonic()
+        if cached and now-cached[0] < service.ttl:
+            return cached[1]
+        job = self.jobs.get(key)
+        if job is not None:
+            return await asyncio.shield(job)
+        # A hot-swapped catalogue starts with its own station cache.
+        if self.failures and next(iter(self.failures))[0] is not service:
+            self.failures.clear()
+        until, attempts = self.failures.get(key, (0, 0))
+        if now < until:
+            return self.fallback(cached, 'source')
+        if len(self.jobs) >= 16:
+            return self.fallback(cached, 'busy')
+        job = self.jobs[key] = asyncio.create_task(self.fetch(service,station,key,cached,attempts))
+        job.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+        return await asyncio.shield(job)
+
+    @staticmethod
+    def fallback(cached, reason):
+        if cached and time.monotonic()-cached[0] < 120:
+            # Keep source, fetchedAt, and individual prediction times unchanged.
+            return dict(cached[1], stale=True, staleReason=reason)
+        if reason == 'busy':
+            raise Busy()
+        raise UpstreamError('Metro Madrid is temporarily unavailable; no predictions were invented.')
+
+    async def fetch(self, service, station, key, cached, attempts):
+        try:
+            try:
+                await asyncio.wait_for(self.slots.acquire(), 1.5)
+            except TimeoutError:
+                return self.fallback(cached, 'busy')
+            try:
+                data = await asyncio.get_running_loop().run_in_executor(
+                    self.pool, service.fetcher or fetch_arrivals, service.stations[station])
+            except (UpstreamError, renfe_provider.RenfeUpstreamError):
+                self.failures[key] = (time.monotonic()+min(30, 2**min(5, attempts+1)), attempts+1)
+                return self.fallback(cached, 'source')
+            finally:
+                self.slots.release()
+            self.failures.pop(key,None)
+            with service.lock:
+                service.cache[station] = (time.monotonic(), data)
+            return data
+        finally:
+            self.jobs.pop(key,None)
+
+
+def client_ip(request):
+    peer = request.remote or '127.0.0.1'
+    forwarded = request.headers.get('X-Anden-Client-IP')
+    if forwarded and ipaddress.ip_address(peer).is_loopback:
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError:
+            pass
+    return peer
+
+
+def response(status, data, **headers):
+    return web.json_response(data,status=status,headers={'Cache-Control':'no-store',**headers})
+
+
+def create_app(http):
+    boards = {n: Boards() for n in ('metro','renfe')}
+    meta = ThreadPoolExecutor(4,thread_name_prefix='metadata')
+    admin_pool = ThreadPoolExecutor(2,thread_name_prefix='admin')
+    public_limit, admin_limit = Limiter(30,2), Limiter(24,2)
+    admin_slots = asyncio.Semaphore(2)
+    active = 0
+
+    @web.middleware
+    async def protect(request, handler):
+        nonlocal active
+        if request.path.startswith('/api/') or request.path=='/api':
+            admin = request.path=='/api/admin'
+            if not (admin_limit if admin else public_limit).allow(client_ip(request),time.monotonic()):
+                return response(429,{'error':'Too many requests'},**{'Retry-After':'2'})
+            if not admin and active >= 384:
+                return response(503,{'error':'Server busy'},**{'Retry-After':'2'})
+            active += int(not admin)
+            try:
+                return await handler(request)
+            finally:
+                active -= int(not admin)
+        return await handler(request)
+
+    def metadata(network, incidents):
+        control = getattr(http,'control',None)
+        if control:
+            control.reload()
+        if incidents:
+            result = control.analysis.public(network) if control else {'alerts':[], 'stale':True, 'updatedAt':None}
+            if control and result['alerts'] and not result.get('stale'):
+                lines = control.stations('metro').get('lines',{}) if network=='metro' else {}
+                return annotate(result,network,lines)
+            return result
+        if control:
+            return control.stations(network)
+        service = http.renfe_service if network=='renfe' else http.arrival_service
+        return {'stations':list(service.stations.values())}
+
+    async def api(request):
+        path = request.path
+        is_incidents = path=='/api/incidents'
+        network = 'renfe' if '/renfe/' in path else 'metro'
+        if is_incidents:
+            networks = request.query.getall('network',[])
+            if networks not in (['metro'],['renfe']):
+                return response(400,{'error':'Unknown network'})
+            network = networks[0]
+        else:
+            log_usage(http,request.method,request.path_qs,request.headers,client_ip(request))
+        if is_incidents or path.endswith('/stations'):
+            data = await asyncio.get_running_loop().run_in_executor(meta,metadata,network,is_incidents)
+            return response(200,data)
+        service = http.renfe_service if network=='renfe' else http.arrival_service
+        ids = request.query.getall('station',[])
+        pattern = r'[0-9]{5}' if network=='renfe' else r'[0-9]{1,8}'
+        if len(ids)!=1 or not re.fullmatch(pattern,ids[0]):
+            error = 'Supply one valid Renfe station ID' if network=='renfe' else 'Supply one valid station ID'
+            return response(400,{'error':error})
+        if ids[0] not in service.stations:
+            return response(400,{'error':'Unknown station ID'})
+        try:
+            return response(200,await boards[network].get(service,ids[0]))
+        except Busy:
+            return response(503,{'error':'Server busy; please retry shortly'},**{'Retry-After':'2'})
+        except UpstreamError as exc:
+            if network=='renfe':
+                return response(502,{'error':'Renfe is temporarily unavailable.','code':'RENFE_UPSTREAM_UNAVAILABLE'})
+            return response(502,{'error':str(exc)})
+
+    async def admin(request):
+        # The existing authorization and allowed actions remain the single authority.
+        control = getattr(http,'control',None)
+        forbidden = response(403,{'error':'Forbidden'})
+        if (not control or request.headers.get('Origin')!=control.origin
+                or request.headers.get('Content-Type')!='application/json'
+                or request.headers.get('Transfer-Encoding') or not 0<(request.content_length or 0)<=2048):
+            return forbidden
+        if admin_slots.locked():
+            return response(503,{'error':'Server busy'},**{'Retry-After':'2'})
+        async with admin_slots:
+            try:
+                body = await asyncio.wait_for(request.read(),5)
+            except (TimeoutError,ConnectionError,web.HTTPRequestEntityTooLarge):
+                return forbidden
+            adapter = SimpleNamespace(server=http,path=request.path_qs,headers=request.headers,
+                                      connection=SimpleNamespace(settimeout=lambda _:None),
+                                      rfile=io.BytesIO(body),json_response=response)
+            return await asyncio.get_running_loop().run_in_executor(admin_pool,admin_request,adapter)
+
+    async def unknown(request):
+        return response(404,{'error':'Unknown endpoint'})
+
+    async def static(request):
+        # Local development fallback. Public files are served directly by Caddy.
+        public = (ROOT/'public').resolve()
+        decoded = request.path
+        if '\\' in decoded or '\x00' in decoded or '..' in Path(decoded).parts:
+            raise web.HTTPForbidden()
+        target = (public/decoded.lstrip('/')).resolve()
+        if not target.is_relative_to(public):
+            raise web.HTTPForbidden()
+        if target.is_dir():
+            if not decoded.endswith('/'):
+                raise web.HTTPPermanentRedirect(request.rel_url.with_path(decoded+'/',keep_query=True))
+            target = target/'index.html'
+        if not target.is_file():
+            raise web.HTTPNotFound()
+        headers = {'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+                   'Content-Security-Policy':"frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}
+        if decoded.startswith('/admin/'):
+            headers.update({'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"})
+        if target.suffix=='.mjs':
+            headers['Content-Type']='text/javascript; charset=utf-8'
+        return web.FileResponse(target,headers=headers)
+
+    async def lifecycle(_):
+        writer = None
+        if http.usage_log is not None:
+            writer = http.usage_log = UsageWriter(http.usage_log)
+        yield
+        for board in boards.values():
+            pending = list(board.jobs.values())
+            if pending:
+                await asyncio.gather(*pending,return_exceptions=True)
+            board.pool.shutdown()
+        meta.shutdown()
+        admin_pool.shutdown()
+        if writer:
+            await asyncio.to_thread(writer.close)
+            if writer.dropped:
+                logging.warning('Usage events dropped: %s',writer.dropped)
+
+    app = web.Application(middlewares=[protect],client_max_size=2048)
+    app.cleanup_ctx.append(lifecycle)
+    for path in ('/api/incidents','/api/stations','/api/renfe/stations','/api/arrivals','/api/renfe/arrivals'):
+        app.router.add_get(path,api)
+    app.router.add_post('/api/admin',admin)
+    app.router.add_route('*','/api',unknown)
+    app.router.add_route('*','/api/{tail:.*}',unknown)
+    app.router.add_get('/{path:.*}',static)
+    return app

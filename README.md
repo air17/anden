@@ -48,7 +48,7 @@ Public requests and the admin list read only the last successful LLM snapshot. N
 - **Every direction has its next train.** Metro shows all available forecasts without a time cap. Cercanías groups by line and destination, keeping its nearest train regardless of waiting time; the following train is shown only within 30 minutes. Tracks belong to each departure rather than creating duplicate direction cards.
 - **Fewer probable branch duplicates.** In Cercanías, a timetable-only row is hidden if a future live departure on another branch of the same line family has the same destination and an absolute time difference of at most five minutes. This heuristic runs after line selection and before grouping; it does not remove source data, merge live trains, or affect Metro.
 - **Compact boards at major stations.** Cercanías initially shows the six directions with the nearest departures. A “More N directions” button reveals the rest, with a summary of the nearest hidden departure. Line filters reset this expansion. Timetable-only departures remain available and explicitly marked, never removed just for lacking real-time data.
-- **Automatic updates.** Visible, online tabs poll every 15 seconds. The backend caches each station for 12 seconds and coalesces concurrent requests. Manual refresh is available too.
+- **Automatic updates.** Visible, online tabs poll roughly every 15 seconds with a per-tab timing offset. The backend caches each station on demand for 12 seconds and coalesces concurrent requests. If refresh fails, it can return a cached board younger than two minutes, explicitly marked stale and with its original timestamps. Manual refresh is available too.
 - **Honest freshness.** Tap a card to see when its forecast was formed. Timetable-only departures are explicitly marked; fetching old source data does not turn it into a new prediction.
 - **Installable and offline-capable.** Add the PWA to your home screen. Without connectivity, the last saved board is clearly identified as a snapshot, never LIVE.
 - **Share the app.** The Share button opens the device’s share sheet where supported, otherwise copies the current network’s link. If clipboard access is blocked, it shows a selectable link. Shared links exclude query parameters and local preferences.
@@ -80,10 +80,10 @@ Browser / installed PWA
   ├─ /             Metro
   ├─ /renfe/       Cercanías
   └─ shared vanilla JavaScript, CSS, localStorage and service worker
-          │ JSON requests every 15 s while visible and online
+          │ JSON requests every ~15 s while visible and online
           ▼
-Python HTTP server
-  ├─ independent station caches, 12 s TTL
+Caddy (static files and TLS) → aiohttp (API only)
+  ├─ independent on-demand station caches, 12 s TTL
   ├─ request coalescing and bounded upstream concurrency
   ├─ Metro XML → official website fallback
   └─ Cercanías official station departure board
@@ -92,7 +92,8 @@ Python HTTP server
 ### Project layout
 
 ```text
-server.py                 HTTP routes, station catalogues, caching and Metro website parser
+server.py                 Entry point, station catalogues and Metro website parser
+async_api.py              Async HTTP API, station caches and admission limits
 app_provider.py           Metro app XML provider
 renfe_provider.py         Cercanías station-board provider
 public/                   PWA shells, shared UI, translations and assets
@@ -186,9 +187,9 @@ The suite covers both networks, line solo/add/reset behaviour, translated empty 
 Example configuration lives in [`deploy/`](deploy/):
 
 - `anden.service` runs the backend on loopback with a dynamic service user, filesystem restrictions, and resource limits.
-- `Caddyfile` provides HTTPS and proxies to the backend while allowing same-origin geolocation.
+- `Caddyfile` terminates HTTPS, serves `public/` directly, and proxies only `/api` and `/api/*` to the loopback backend. It allows same-origin geolocation.
 
-Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The bundled Python server is intended for modest deployments. For public traffic, add appropriate rate limiting and monitoring at your reverse proxy.
+Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The API limits bursts per client IP and caps outstanding work; overload returns `429` or `503` with `Retry-After`. Usage events go through a bounded in-memory queue into batched SQLite transactions. Run `python bench_async_api.py` to exercise local HTTP and SQLite with simulated operator latency and no real operator calls.
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 

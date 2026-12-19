@@ -213,7 +213,7 @@ function updateCardAges(){
 function status(updateAges=true){
  // The feed badge describes the last fetch, not the age of any single direction.
  const offline=navigator.onLine===false;
- const stale=offline||loadError!==null||!current||isStale(current.fetchedAt)||(renfe&&isRenfeSourceStale(current.generatedAt));
+ const stale=offline||loadError!==null||!current||current.stale===true||isStale(current.fetchedAt)||(renfe&&isRenfeSourceStale(current.generatedAt));
  const label=t(stale?'notLive':'live'),indicator=$('live-status');indicator.classList.toggle('stale',stale);
  if(indicator.textContent.trim()!==label)indicator.replaceChildren(el('i'),document.createTextNode(label));
  if(updateAges)updateCardAges();
@@ -222,7 +222,7 @@ function status(updateAges=true){
  const hasSaved=current&&visibleArrivals(current.arrivals||[]).length>0;
  let key;
  if(offline)key=hasSaved?'offline':'offlineEmpty';
- else if(loadError==='source')key=hasSaved?'sourceFailedSaved':'sourceFailed';
+ else if(loadError==='source'||(!loadError&&current?.stale===true&&current.staleReason==='source'))key=hasSaved?'sourceFailedSaved':'sourceFailed';
  else if(loadError==='server')key=hasSaved?'serverFailedSaved':'serverFailed';
  else if(current&&stale)key=renfe&&isRenfeSourceStale(current.generatedAt)?'renfeStale':'stale';
  if(key){
@@ -447,7 +447,10 @@ document.addEventListener('visibilitychange',()=>{
  status();
  if(loadError||!current||!(Date.now()-Date.parse(current.fetchedAt)<POLL_MS))pollIfVisible();
 });
-setInterval(()=>{if(!document.hidden)notices?.tick();status();pollIfVisible();},POLL_MS);
+setInterval(()=>{if(!document.hidden)notices?.tick();status();},POLL_MS);
+// Per-tab 14–16 s cadence spreads automatic requests after a common page load.
+// The manual refresh, reconnect and tab-return paths stay immediate.
+setInterval(pollIfVisible,POLL_MS+Math.floor((Math.random()-.5)*2000));
 function locationMessage(message,error=false){$('location-status').hidden=!message;$('location-status').textContent=message;$('location-status').classList.toggle('error',error);}
 async function locateStation(){
  const button=$('locate');if(button.disabled)return;

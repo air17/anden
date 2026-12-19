@@ -1,4 +1,6 @@
 const {test,expect}=require('@playwright/test');
+// Pin the automatic poll interval while advancing the fake clock.
+test.beforeEach(async({page})=>page.addInitScript(()=>{Math.random=()=>.5;}));
 const base=process.env.APP_URL||'http://127.0.0.1:8789';
 const station={id:'410',name:'Almendrales',lines:['3']};
 const api='**/api/arrivals?station=*';

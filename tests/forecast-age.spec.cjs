@@ -1,4 +1,6 @@
 const {test,expect}=require('@playwright/test');
+// Pin the automatic poll interval while advancing the fake clock.
+test.beforeEach(async({page})=>page.addInitScript(()=>{Math.random=()=>.5;}));
 const base=process.env.APP_URL||'http://127.0.0.1:8789';
 test.use({locale:'ru-RU',serviceWorkers:'block'});
 test('stale platform counts down from original provider time, expires and promotes following train',async({page})=>{

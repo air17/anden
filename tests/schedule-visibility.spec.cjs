@@ -1,4 +1,6 @@
 const {test,expect}=require('@playwright/test');
+// Pin the automatic poll interval while advancing the fake clock.
+test.beforeEach(async({page})=>page.addInitScript(()=>{Math.random=()=>.5;}));
 const base=process.env.APP_URL||'http://127.0.0.1:8793';
 test.use({locale:'en-GB',serviceWorkers:'block'});
 test('Cercanías never suppresses timetable-only directions on a crowded board or after filtering',async({page})=>{

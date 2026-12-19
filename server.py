@@ -274,42 +274,46 @@ class ArrivalService:
                 self.inflight.pop(station_id, None)
 
 
+def log_usage(http, method, path, headers, peer):
+    if http.usage_log is None:
+        return
+    parsed = urlsplit(path)
+    language = headers.get('X-Anden-Language')
+    mode = headers.get('X-Anden-Language-Mode')
+    # Only actual app API calls extend usage sessions, not page loads,
+    # assets, generic crawlers, unknown endpoints or HEAD probes.
+    if (method != 'GET'
+            or parsed.path not in ('/api/stations', '/api/arrivals', '/api/renfe/stations', '/api/renfe/arrivals')
+            or language not in ('es', 'en', 'fr', 'uk', 'ru', 'zh')
+            or mode not in ('auto', 'manual')):
+        return
+    ip = peer
+    if ipaddress.ip_address(ip).is_loopback:
+        forwarded = headers.get('X-Anden-Client-IP')
+        if forwarded:
+            try:
+                ip = str(ipaddress.ip_address(forwarded))
+            except ValueError:
+                pass
+    metadata = {'language': language, 'language_mode': mode}
+    network = 'renfe' if parsed.path.startswith('/api/renfe/') else 'metro'
+    service = http.renfe_service if network == 'renfe' else http.arrival_service
+    ids = parse_qs(parsed.query).get('station', [])
+    station_id = ids[0] if len(ids) == 1 else headers.get('X-Anden-Station-Id')
+    station = service.stations.get(station_id)
+    if station:
+        metadata.update(station_id=str(station['id']), station_name=station['name'], network=network)
+    http.usage_log.record(ip, headers.get('User-Agent', '')[:2048], metadata=metadata)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT / 'public'), **kwargs)
 
     def log_request(self, code='-', size='-'):
-        # Store only sliding sessions, not an additional per-request text log.
-        logger = getattr(self.server, 'usage_log', None)
-        if logger is None:
-            return
         try:
-            parsed = urlsplit(self.path)
-            language = self.headers.get('X-Anden-Language')
-            mode = self.headers.get('X-Anden-Language-Mode')
-            # Only actual app API calls extend usage sessions, not page loads,
-            # assets, generic crawlers, unknown endpoints or HEAD probes.
-            if (self.command != 'GET'
-                    or parsed.path not in ('/api/stations', '/api/arrivals', '/api/renfe/stations', '/api/renfe/arrivals')
-                    or language not in ('es', 'en', 'fr', 'uk', 'ru', 'zh')
-                    or mode not in ('auto', 'manual')):
-                return
-            ip = self.client_address[0]
-            if ipaddress.ip_address(ip).is_loopback:
-                forwarded = self.headers.get('X-Anden-Client-IP')
-                if forwarded:
-                    ip = str(ipaddress.ip_address(forwarded))
-            metadata = {'language': language, 'language_mode': mode}
-            network = 'renfe' if parsed.path.startswith('/api/renfe/') else 'metro'
-            service = self.server.renfe_service if network == 'renfe' else self.server.arrival_service
-            ids = parse_qs(parsed.query).get('station', [])
-            station_id = ids[0] if len(ids) == 1 else self.headers.get('X-Anden-Station-Id')
-            station = service.stations.get(station_id)
-            if station:
-                metadata.update(station_id=str(station['id']), station_name=station['name'], network=network)
-            logger.record(ip, self.headers.get('User-Agent', '')[:2048], metadata=metadata)
+            log_usage(self.server, self.command, self.path, self.headers, self.client_address[0])
         except Exception as exc:
-            # Logging must not prevent a response during a disk/database failure.
             self.log_error('Usage logging failed: %s', type(exc).__name__)
 
     def json_response(self, status, data):
@@ -401,15 +405,22 @@ class Handler(SimpleHTTPRequestHandler):
         self.do_GET()
 
 
-def make_server(host='127.0.0.1', port=8787, usage_db=None):
+def services(usage_db=None, http=None):
+    from types import SimpleNamespace
+    if http is None:
+        http = SimpleNamespace()
     catalogue = json.loads(CATALOGUE.read_text(encoding='utf-8'))
-    http = ThreadingHTTPServer((host, port), Handler)
-    http.daemon_threads = True
     http.arrival_service = ArrivalService(catalogue['stations'])
     renfe_catalogue = json.loads(RENFE_CATALOGUE.read_text(encoding='utf-8'))
     http.renfe_service = ArrivalService(renfe_catalogue['stations'], fetcher=renfe_provider.fetch_arrivals)
     http.usage_log = UsageLog(usage_db) if usage_db else None
     return http
+
+
+def make_server(host='127.0.0.1', port=8787, usage_db=None):
+    http = ThreadingHTTPServer((host, port), Handler)
+    http.daemon_threads = True
+    return services(usage_db, http)
 
 
 def main():
@@ -422,7 +433,7 @@ def main():
         catalogue = discover_stations()
         print(json.dumps({'stations': len(catalogue['stations']), 'sources': catalogue['sources']}, ensure_ascii=False))
         return
-    http = make_server(args.host, args.port, usage_db=os.environ.get('ANDEN_USAGE_DB'))
+    http = services(usage_db=os.environ.get('ANDEN_USAGE_DB'))
     state = os.getenv('ANDEN_STATE')
     if state:
         from operations import Control
@@ -433,12 +444,9 @@ def main():
             from scheduled_analysis import listen
             listen(http,int(os.environ['ANDEN_SCHEDULER_UID']))
     print(f'Madrid Metro PWA: http://{args.host}:{args.port}', flush=True)
-    try:
-        http.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        http.server_close()
+    from aiohttp import web
+    from async_api import create_app
+    web.run_app(create_app(http),host=args.host,port=args.port,access_log=None,print=None)
 
 
 if __name__ == '__main__':

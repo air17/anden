@@ -76,41 +76,98 @@ class UsageLog:
         move last_seen backwards. Metadata values are text, None, or empty;
         only nonempty values in the explicit allowlist are saved.
         """
+        with closing(self._connect()) as connection, connection:
+            connection.execute('BEGIN IMMEDIATE')
+            return self._record(connection, ip, user_agent, metadata, now)
+
+    def record_batch(self, events):
+        with closing(self._connect()) as connection, connection:
+            connection.execute('BEGIN IMMEDIATE')
+            for event in events:
+                self._record(connection,*event)
+
+    def _record(self, connection, ip, user_agent, metadata, now):
         metadata = metadata or {}
         values = [metadata.get(field) for field in _METADATA_FIELDS]
         if any(value is not None and not isinstance(value, str) for value in values):
             raise TypeError('metadata values must be strings or None')
         values = [value if value else None for value in values]
-        with closing(self._connect()) as connection:
-            with connection:
-                connection.execute('BEGIN IMMEDIATE')
-                timestamp = float(time.time() if now is None else now)
-                if not math.isfinite(timestamp):
-                    raise ValueError('now must be a finite Unix timestamp')
-                previous = connection.execute('''
-                    SELECT id, last_seen FROM sessions
-                    WHERE ip = ? AND user_agent = ?
-                    ORDER BY last_seen DESC, id DESC LIMIT 1
-                ''', (ip, user_agent)).fetchone()
-                if previous is not None and timestamp - previous[1] < self.window_seconds:
-                    session_id = previous[0]
-                    connection.execute('''
-                        UPDATE sessions SET
-                            last_seen = MAX(last_seen, ?),
-                            request_count = request_count + 1,
-                            language = COALESCE(?, language),
-                            language_mode = COALESCE(?, language_mode),
-                            station_id = COALESCE(?, station_id),
-                            station_name = COALESCE(?, station_name),
-                            network = COALESCE(?, network)
-                        WHERE id = ?
-                    ''', (timestamp, *values, session_id))
-                else:
-                    cursor = connection.execute('''
-                        INSERT INTO sessions
-                            (ip, user_agent, first_seen, last_seen, request_count,
-                             language, language_mode, station_id, station_name, network)
-                        VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
-                    ''', (ip, user_agent, timestamp, timestamp, *values))
-                    session_id = cursor.lastrowid
-            return session_id
+        timestamp = float(time.time() if now is None else now)
+        if not math.isfinite(timestamp):
+            raise ValueError('now must be a finite Unix timestamp')
+        previous = connection.execute('''
+            SELECT id, last_seen FROM sessions
+            WHERE ip = ? AND user_agent = ?
+            ORDER BY last_seen DESC, id DESC LIMIT 1
+        ''', (ip, user_agent)).fetchone()
+        if previous is not None and timestamp - previous[1] < self.window_seconds:
+            session_id = previous[0]
+            connection.execute('''
+                UPDATE sessions SET
+                    last_seen = MAX(last_seen, ?),
+                    request_count = request_count + 1,
+                    language = COALESCE(?, language),
+                    language_mode = COALESCE(?, language_mode),
+                    station_id = COALESCE(?, station_id),
+                    station_name = COALESCE(?, station_name),
+                    network = COALESCE(?, network)
+                WHERE id = ?
+            ''', (timestamp, *values, session_id))
+        else:
+            cursor = connection.execute('''
+                INSERT INTO sessions
+                    (ip, user_agent, first_seen, last_seen, request_count,
+                     language, language_mode, station_id, station_name, network)
+                VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+            ''', (ip, user_agent, timestamp, timestamp, *values))
+            session_id = cursor.lastrowid
+        return session_id
+
+
+class UsageWriter:
+    """Best-effort bounded buffer; one writer, no SQLite in the request path."""
+
+    def __init__(self, db, capacity=4096):
+        from queue import Queue
+        from threading import Thread
+        self.db = db
+        self.queue = Queue(capacity)
+        self.dropped = 0
+        self.worker = Thread(target=self._run, name='usage-writer', daemon=True)
+        self.worker.start()
+
+    def record(self, ip, user_agent, metadata=None):
+        from queue import Full
+        try:
+            self.queue.put_nowait((ip,user_agent,metadata,time.time()))
+        except Full:
+            self.dropped += 1
+
+    def _run(self):
+        import logging
+        from queue import Empty
+        from time import monotonic
+        while (item := self.queue.get()) is not None:
+            batch = [item]
+            deadline = monotonic() + .25
+            stop = False
+            while len(batch) < 256 and monotonic() < deadline:
+                try:
+                    item = self.queue.get(timeout=max(0,deadline-monotonic()))
+                except Empty:
+                    break
+                if item is None:
+                    stop = True
+                    break
+                batch.append(item)
+            try:
+                self.db.record_batch(batch)
+            except Exception as exc:
+                self.dropped += len(batch)
+                logging.warning('Usage batch failed (%s): %s',len(batch),type(exc).__name__)
+            if stop:
+                break
+
+    def close(self):
+        self.queue.put(None)
+        self.worker.join()
