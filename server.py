@@ -211,18 +211,44 @@ def parse_arrivals(commands, station, source):
             'arrivals': arrivals, 'source': source}
 
 
-def fetch_arrivals(station):
+def metro_failure(exc):
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f'HTTP {exc.response.status_code}'
+    if isinstance(exc, requests.Timeout):
+        return 'timeout'
+    if isinstance(exc, requests.exceptions.SSLError):
+        return 'tls'
+    if isinstance(exc, requests.ConnectionError):
+        return 'connection'
+    if isinstance(exc, ValueError) and str(exc)=='No Metro app forecasts':
+        return 'empty'
+    return 'invalid'
+
+
+def fetch_arrivals(station, monitor=None):
+    def attempt(source, read):
+        started = time.monotonic()
+        try:
+            data = read()
+        except (requests.RequestException, ValueError, UpstreamError) as exc:
+            if monitor:
+                monitor.source(source,time.monotonic()-started,metro_failure(exc))
+            raise
+        if monitor:
+            monitor.source(source,time.monotonic()-started,None)
+        return data
+
     error = None
     if station.get('appId'):
         from app_provider import fetch_app_arrivals
         try:
-            return fetch_app_arrivals(station)
+            return attempt('xml',lambda: fetch_app_arrivals(station))
         except (requests.RequestException, ValueError) as exc:
             error = exc
     for lang in ('en', 'es'):
         path = '/' + lang + '/metro_next_trains/modal/' + station['id']
         try:
-            return parse_arrivals(official_get(path).json(), station, ORIGIN + path)
+            return attempt(lang,lambda: parse_arrivals(official_get(path).json(), station, ORIGIN + path))
         except (requests.RequestException, ValueError, UpstreamError) as exc:
             error = exc
     raise UpstreamError('Metro Madrid is temporarily unavailable; no predictions were invented.') from error

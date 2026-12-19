@@ -15,6 +15,30 @@ class API(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.close()
 
+    async def test_sources(self):
+        from unittest.mock import patch, Mock
+        import requests
+        self.service.stations['410']['appId']='351'
+        denied=requests.Response();denied.status_code=429
+        with patch('app_provider.fetch_app_arrivals',side_effect=requests.ConnectionError('private')), \
+             patch('server.official_get',side_effect=[requests.HTTPError(response=denied),Mock()]), \
+             patch('server.parse_arrivals',return_value={'arrivals':[]}):
+            for _ in range(2):
+                self.assertEqual((await self.client.get(self.url)).status,200)
+        stats=self.http.monitor.snapshot()['windows']['15']['metro']
+        self.assertEqual((stats['failed'],stats['hits']),(0,1))
+        sources=stats['sources']
+        self.assertEqual(sources['xml']['errors'],{'connection':1})
+        self.assertEqual(sources['en']['errors'],{'HTTP 429':1})
+        self.assertEqual(sources['es']['success'],1)
+        self.assertNotIn('private',str(stats))
+        self.service.cache.clear()
+        with patch('app_provider.fetch_app_arrivals',return_value={'arrivals':[]}):
+            await self.client.get(self.url)
+        sources=self.http.monitor.snapshot()['windows']['15']['metro']['sources']
+        self.assertEqual(sources['xml']['success'],1)
+        self.assertEqual(sources['en']['attempts'],1)
+
     async def test_merge_and_stale(self):
         calls=[]
         def fetch(station):

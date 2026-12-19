@@ -11,6 +11,7 @@ class Monitor:
         self.started = int(time.time())
         self.minutes = {}
         self.active = 0
+        self.last_source = {}
 
     def _bucket(self):
         minute = int(time.time() // 60)
@@ -26,6 +27,18 @@ class Monitor:
     def count(self, network, key):
         with self.lock:
             self._bucket()[network, key] += 1
+
+    def source(self, name, seconds, error):
+        # One observation per actual provider attempt; never count a cache hit.
+        with self.lock:
+            c = self._bucket()
+            c[name,'attempts'] += 1
+            c[name,'ms'] += round(seconds*1000)
+            if error:
+                c[name,'error',error] += 1
+            else:
+                c[name,'success'] += 1
+            self.last_source[name] = (int(time.time()),error)
 
     def request(self, status, seconds, network, stale):
         with self.lock:
@@ -51,6 +64,7 @@ class Monitor:
             last = now // 60
             minutes = [self.minutes.get(i, Counter()).copy() for i in range(last-59, last+1)]
             active = self.active
+            latest = self.last_source.copy()
         windows = {}
         for size in (15, 60):
             c = Counter()
@@ -67,6 +81,13 @@ class Monitor:
                     break
             for net in ('metro','renfe'):
                 w[net] = {k:c[net,k] for k in ('total','hits','joined','calls','failed','stale','errors')}
+            sources = w['metro']['sources'] = {}
+            for name in ('xml','en','es'):
+                attempts = c[name,'attempts']
+                errors = {k[2]:v for k,v in c.items() if isinstance(k,tuple) and k[:2]==(name,'error')}
+                sources[name] = dict(attempts=attempts, success=c[name,'success'],errors=errors,
+                                     avgMs=round(c[name,'ms']/attempts) if attempts else None,
+                                     last=latest.get(name) if attempts else None)
             windows[str(size)] = w
         queue = getattr(writer,'queue',None)
         return dict(now=now, started=self.started, active=active, windows=windows,

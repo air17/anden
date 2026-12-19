@@ -1,6 +1,7 @@
 """Async HTTP, with bounded pools for the existing blocking operator clients."""
 import asyncio
 from collections import OrderedDict
+from functools import partial
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import io
@@ -93,7 +94,8 @@ class Boards:
             try:
                 self.monitor.count(self.network,'calls')
                 data = await asyncio.get_running_loop().run_in_executor(
-                    self.pool, service.fetcher or fetch_arrivals, service.stations[station])
+                    self.pool, service.fetcher or partial(fetch_arrivals,monitor=self.monitor),
+                    service.stations[station])
             except (UpstreamError, renfe_provider.RenfeUpstreamError):
                 self.monitor.count(self.network,'failed')
                 self.failures[key] = (time.monotonic()+min(30, 2**min(5, attempts+1)), attempts+1)

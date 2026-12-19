@@ -19,8 +19,10 @@ function drawMonitor(data){
  const series=data.series.slice(-size),max=Math.max(...series.map(r=>r[0]));
  const state=$('#monitor-state'),metrics=$('#monitor-metrics'),nets=$('#monitor-nets');
  const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale;
- state.textContent=trouble?'Есть сбои':w.total?'Без сбоев':'Нет запросов';
- state.dataset.warn=String(!!trouble);
+ const sources=w.metro.sources||{};
+ const fallback=Object.values(sources).some(s=>s.attempts>s.success);
+ state.textContent=trouble?'Есть сбои':fallback?'Сбои Metro':w.total?'Без сбоев':'Нет запросов';
+ state.dataset.warn=String(!!trouble||fallback);
  $('#monitor-stamp').textContent=`${madrid(data.now,true)} · Мадрид · ${size===60?'1 ч':'15 мин'}`;
  $('#monitor-data').hidden=false;
  metrics.replaceChildren();nets.replaceChildren();
@@ -50,13 +52,30 @@ function drawMonitor(data){
   pair(box,'Запросы табло',metricNumber(n.total));
   pair(box,'Из свежего кеша',percent(n.hits,n.total));
   pair(box,'Объединено',metricNumber(n.joined));
-  pair(box,'К оператору',metricNumber(n.calls));
-  pair(box,'Сбои источника',metricNumber(n.failed));
+  pair(box,'Обновления табло',metricNumber(n.calls));
+  pair(box,'Не удалось обновить',metricNumber(n.failed));
   pair(box,'Устаревшие ответы',metricNumber(n.stale));
   pair(box,'Ошибки 5xx',metricNumber(n.errors));
  }
+ const providers=$('#metro-sources');providers.replaceChildren();
+ const errors={connection:'Обрыв или ошибка соединения',timeout:'Тайм-аут',tls:'Ошибка TLS',invalid:'Некорректный ответ',empty:'Нет прогнозов'};
+ for(const [key,title] of [['xml','Приложение · XML'],['en','Сайт · EN'],['es','Сайт · ES']]){
+  const s=sources[key],card=document.createElement('article');
+  const line=document.createElement('div'),label=document.createElement('strong'),result=document.createElement('span');
+  line.className='line';label.textContent=title;
+  result.textContent=s?.attempts?percent(s.success,s.attempts):'Нет запросов';
+  line.append(label,result);card.append(line);providers.append(card);
+  if(!s?.attempts)continue;
+  const note=text=>{const el=document.createElement('small');el.textContent=text;card.append(el);};
+  note(`Успешно: ${metricNumber(s.success)} из ${metricNumber(s.attempts)} · В среднем ${metricNumber(s.avgMs)} мс`);
+  if(s.last)note(`${madrid(s.last[0],true)} · ${errors[s.last[1]]||s.last[1]||'Успешно'}`);
+  if(s.attempts>s.success){
+   card.className='degraded';
+   if(s.attempts-s.success>1)note(Object.entries(s.errors).map(([reason,n])=>`${errors[reason]||reason}: ${metricNumber(n)}`).join(' · '));
+  }
+ }
  $('#monitor-queue').textContent=`Сейчас в обработке: ${data.active}`+(data.queue===null?'':` · Очередь статистики: ${data.queue} · Потеряно с запуска: ${data.dropped}`);
- $('#monitor-note').textContent=`Обновление каждые 15 с. Данные с ${clock(new Date(data.started*1000))} по Мадриду, до перезапуска. p95 — за это время API обработал 95% запросов. Статика и админка исключены. Оранжевый — 5xx или 429.`;
+ $('#monitor-note').textContent=`Обновление каждые 15 с. Данные с ${clock(new Date(data.started*1000))} по Мадриду, до перезапуска. p95 — за это время API обработал 95% запросов. Статика и админка исключены. Оранжевый на графике — 5xx или 429.`;
 }
 function startMonitor(panel){
  let data,pending=false;
@@ -97,6 +116,9 @@ function mount(){
      <div class="line"><small id="monitor-from"></small><small>Сейчас</small></div>
      <p id="monitor-errors"></p>
      <div id="monitor-nets"></div>
+     <strong>Источники Metro</strong>
+     <small>Приложение → сайт EN → сайт ES. Резерв используется только при сбое предыдущего источника.</small>
+     <div id="metro-sources"></div>
      <p id="monitor-queue"></p>
      <small id="monitor-note"></small>
     </div>
