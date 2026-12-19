@@ -10,12 +10,98 @@ const labels={
 const clock=value=>value?new Intl.DateTimeFormat('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value)):'';
 let invitation=takeInvitation(),send,busy=false,timer,latest;
 
+const metricNumber=n=>n.toLocaleString('ru-RU');
+const percent=(n,total)=>total?(100*n/total).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'—';
+const madrid=(seconds,detail=false)=>new Date(seconds*1000).toLocaleTimeString('ru-RU',{
+ timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(detail?{second:'2-digit'}:{})});
+function drawMonitor(data){
+ const size=Number($('#monitor-window').value),w=data.windows[size];
+ const series=data.series.slice(-size),max=Math.max(...series.map(r=>r[0]));
+ const state=$('#monitor-state'),metrics=$('#monitor-metrics'),nets=$('#monitor-nets');
+ const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale;
+ state.textContent=trouble?'Есть сбои':w.total?'Без сбоев':'Нет запросов';
+ state.dataset.warn=String(!!trouble);
+ $('#monitor-stamp').textContent=`${madrid(data.now,true)} · Мадрид · ${size===60?'1 ч':'15 мин'}`;
+ $('#monitor-data').hidden=false;
+ metrics.replaceChildren();nets.replaceChildren();
+ function pair(parent,label,value){
+  const box=document.createElement('div'),key=document.createElement('span'),val=document.createElement('strong');
+  key.textContent=label;val.textContent=value;box.append(key,val);parent.append(box);
+ }
+ pair(metrics,'Запросы',metricNumber(w.total));
+ pair(metrics,'В секунду',(w.total/w.seconds).toLocaleString('ru-RU',{maximumFractionDigits:2}));
+ pair(metrics,'Ответ · p95',w.p95===null?'—':metricNumber(w.p95)+' мс');
+ pair(metrics,'Ошибки 5xx',percent(w.errors,w.total));
+ const chart=$('#monitor-chart');chart.replaceChildren();
+ const start=(Math.floor(data.now/60)-size+1)*60;
+ series.forEach(([total,errors,limited],i)=>{
+  const bar=document.createElement('i');bar.style.height=(max?100*total/max:0)+'%';
+  if(errors||limited)bar.className='warn';
+  bar.title=`${madrid(start+60*i)} · ${total} запросов · ${errors} ошибок 5xx · ${limited} ограничено`;
+  chart.append(bar);
+ });
+ $('#monitor-from').textContent=madrid(start);
+ $('#monitor-peak').textContent=`Пик: ${metricNumber(max)}`;
+ chart.setAttribute('aria-label',`Запросы по минутам, пик ${max}, за текущую минуту ${series.at(-1)[0]}`);
+ $('#monitor-errors').textContent=`5xx: ${w.errors} (из них 503: ${w.busy}) · Лимит 429: ${w.limited} · Другие 4xx: ${w.bad}`;
+ for(const [key,name] of [['metro','Metro'],['renfe','Cercanías']]){
+  const n=w[key],box=document.createElement('div'),title=document.createElement('strong');
+  title.textContent=name;box.append(title);nets.append(box);
+  pair(box,'Запросы табло',metricNumber(n.total));
+  pair(box,'Из свежего кеша',percent(n.hits,n.total));
+  pair(box,'Объединено',metricNumber(n.joined));
+  pair(box,'К оператору',metricNumber(n.calls));
+  pair(box,'Сбои источника',metricNumber(n.failed));
+  pair(box,'Устаревшие ответы',metricNumber(n.stale));
+  pair(box,'Ошибки 5xx',metricNumber(n.errors));
+ }
+ $('#monitor-queue').textContent=`Сейчас в обработке: ${data.active}`+(data.queue===null?'':` · Очередь статистики: ${data.queue} · Потеряно с запуска: ${data.dropped}`);
+ $('#monitor-note').textContent=`Обновление каждые 15 с. Данные с ${clock(new Date(data.started*1000))} по Мадриду, до перезапуска. p95 — за это время API обработал 95% запросов. Статика и админка исключены. Оранжевый — 5xx или 429.`;
+}
+function startMonitor(panel){
+ let data,pending=false;
+ const tick=async()=>{
+  if(!panel.isConnected||pending||document.hidden)return;
+  pending=true;
+  try{
+   const next=await send('monitor');
+   if(panel.isConnected){data=next;$('#monitor-window').disabled=false;drawMonitor(data);}
+  }catch(error){
+   if(!panel.isConnected)return;
+   if(error.message==='403'){panel.remove();latest=null;notice.textContent='Нет доступа.';return;}
+   $('#monitor-state').textContent='Нет связи';$('#monitor-state').dataset.warn='true';
+   $('#monitor-stamp').textContent=data?'Последние данные: '+madrid(data.now,true)+' · Мадрид':'Повтор через 15 с';
+   $('#monitor-window').disabled=true;
+  }finally{pending=false;}
+ };
+ $('#monitor-window').onchange=()=>{if(data)drawMonitor(data);else tick();};
+ const id=setInterval(()=>{if(!panel.isConnected)clearInterval(id);else tick();},15000);
+ document.addEventListener('visibilitychange',tick);
+ tick();
+}
+
 function mount(){
  const panel=document.createElement('div');
  panel.id='anden-admin';
  // Only static markup here. All API text is assigned via textContent.
  panel.innerHTML=`
   <div id="networks"></div>
+  <details id="monitor">
+   <summary><span>Мониторинг API<small id="monitor-stamp">Загрузка…</small></span><strong id="monitor-state"></strong></summary>
+   <div id="monitor-body">
+    <div class="line"><label for="monitor-window">Публичный API</label><select id="monitor-window"><option value="15">15 минут</option><option value="60">1 час</option></select></div>
+    <div id="monitor-data" hidden>
+     <div id="monitor-metrics"></div>
+     <div class="line"><small>Запросы в минуту</small><small id="monitor-peak"></small></div>
+     <div id="monitor-chart" role="img"></div>
+     <div class="line"><small id="monitor-from"></small><small>Сейчас</small></div>
+     <p id="monitor-errors"></p>
+     <div id="monitor-nets"></div>
+     <p id="monitor-queue"></p>
+     <small id="monitor-note"></small>
+    </div>
+   </div>
+  </details>
   <div class="columns">
    <section id="analysis">
     <div class="eyebrow">Metro · Cercanías</div>
@@ -50,6 +136,7 @@ function mount(){
    <ol aria-label="Этапы анализа"><li>Сбор</li><li>DeepSeek</li><li>Проверка</li><li>Сохранение</li></ol>
   </aside>`;
  $('main').append(panel);
+ startMonitor(panel);
  for(const [key,[title,hint]] of Object.entries(labels)){
   const row=document.createElement('div');row.className='job line';
   row.innerHTML='<div><strong></strong><small></small><span></span></div><button class="outline" type="button">↻</button>';

@@ -92,3 +92,24 @@ html{scroll-padding-bottom:150px}
 #changes article>div,#changes details{border-top:1px solid var(--border);margin-top:9px;padding-top:8px;font-size:13px}
 #changes .before{color:#94372d}#changes .after{color:var(--green)}
 body:has(#changes[open]){overflow:hidden}
+#monitor{background:#fff;border:1px solid var(--border);border-radius:20px;margin-bottom:18px}
+#monitor summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:16px clamp(14px,3vw,24px);font-size:17px;font-weight:750}
+#monitor summary::-webkit-details-marker{display:none}
+#monitor summary small{font-weight:450;font-size:12px}
+#monitor summary:after{content:'›';font:22px system-ui;color:var(--muted)}
+#monitor[open] summary:after{transform:rotate(90deg)}
+#monitor-state{margin-left:auto;background:#e6f4ee;color:#176153;padding:4px 8px;border-radius:20px;font-size:12px;white-space:nowrap}
+#monitor-state[data-warn=true]{color:#923e1c;background:#fff0e7}
+#monitor-body{border-top:1px solid var(--border);padding:16px clamp(14px,3vw,24px)}
+#monitor-window{font:inherit;border:1px solid var(--border);border-radius:9px;color:inherit;background:#fff;padding:6px}
+#monitor-metrics,#monitor-nets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+#monitor-metrics>div,#monitor-nets>div{border-radius:12px;background:#f3f6f5;padding:12px}
+#monitor-metrics span,#monitor-nets span{font-size:13px;color:var(--muted)}
+#monitor-metrics strong{display:block;font-size:20px;letter-spacing:-.03em}
+#monitor-nets>div>div{display:flex;justify-content:space-between;align-items:baseline;gap:5px;margin-top:5px}
+#monitor-chart{height:74px;display:flex;gap:2px;align-items:end;margin:8px 0 2px;background:linear-gradient(#ecf0ee 1px,transparent 1px) 0 0/100% 50%}
+#monitor-chart i{flex:1;background:#328375;border-radius:3px 3px 0 0;min-height:1px}
+#monitor-chart i.warn{background:#d76832}
+#monitor-errors,#monitor-note{margin-top:9px;font-size:12px}
+@media(min-width:660px){#monitor-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:540px){#monitor-nets{grid-template-columns:1fr}#monitor summary{font-size:15px}#monitor summary small{font-size:11px}#monitor-state{font-size:11px}}

@@ -33,6 +33,9 @@ class API(unittest.IsolatedAsyncioTestCase):
             if expected==200:
                 data=await r.json();self.assertTrue(data['stale']);self.assertEqual(data['fetchedAt'],'original')
         self.assertEqual(len(calls),2)  # next caller shares the failure cooldown
+        w=self.http.monitor.snapshot()['windows']['15']
+        self.assertEqual(w['metro']['joined']+w['metro']['hits'],19)
+        self.assertEqual((w['errors'],w['metro']['stale'],w['metro']['failed']),(1,1,1))
 
     async def test_limits(self):
         for _ in range(30):
@@ -71,6 +74,14 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await submit('enroll',user.token)).status,200)
         r=await submit('status');self.assertEqual(r.status,200)
         self.assertFalse((await r.json())['ai']['configured'])
+        self.service.fetcher=lambda s: {'arrivals':[]}
+        await self.client.get(self.url);await self.client.get(self.url)
+        r=await submit('monitor');self.assertEqual(r.status,200)
+        window=(await r.json())['windows']['15']
+        self.assertEqual(window['total'],2)
+        self.assertEqual(window['metro']['hits'],1)
+        self.assertEqual(window['metro']['calls'],1)
+        self.assertEqual((await self.client.get('/api/monitor')).status,404)
 
     async def test_nonblocking(self):
         gate=threading.Event()

@@ -25,6 +25,14 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.getByText('Привязать этот браузер').click();
  const panel=page.locator('#anden-admin');await expect(panel).toContainText('Обновить всё');
  expect(new URL(page.url()).hash).toBe('');
+ await expect(page.locator('#monitor-stamp')).toContainText('Мадрид');
+ await page.locator('#monitor summary').click();
+ await expect(page.locator('#monitor-body')).toContainText('Cercanías');
+ await page.locator('#monitor-window').selectOption('60');
+ await expect(page.locator('#monitor-chart i')).toHaveCount(60);
+ expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
+ if(process.env.ANDEN_PREVIEW)await page.locator('#monitor').screenshot({path:process.env.ANDEN_PREVIEW});
+ await page.locator('#monitor summary').click();
  expect(await page.evaluate(()=>new Promise(resolve=>{const db=indexedDB.open('anden-device');db.onsuccess=()=>{const req=db.result.transaction('keys').objectStore('keys').get('owner');req.onsuccess=()=>resolve(req.result.privateKey.extractable);};}))).toBe(false);
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  await expect(page).toHaveURL(base+'/admin/');

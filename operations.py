@@ -20,6 +20,9 @@ def iso(ts):
 class Control:
     def __init__(self, http, state, origin):
         self.http = http
+        if not hasattr(http,'monitor'):
+            from monitoring import Monitor
+            http.monitor = Monitor()
         self.directory = Path(state)
         self.device = Device(self.directory)
         self.analysis = Analysis(self.directory)
@@ -83,6 +86,8 @@ class Control:
                 job['state']='error'
 
     def run(self,action,value=''):
+        if action=='monitor':
+            return self.http.monitor.snapshot(self.http.usage_log)
         with self.lock:
             self.reload()
             if action in ('saveKey','deleteKey'):

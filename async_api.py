@@ -17,6 +17,11 @@ from line_outages import annotate
 import renfe_provider
 from server import ROOT, UpstreamError, fetch_arrivals, log_usage
 from usage_log import UsageWriter
+from monitoring import Monitor
+
+
+BOARD = web.RequestKey('board',str) if hasattr(web,'RequestKey') else 'board'
+STALE = web.RequestKey('stale',bool) if hasattr(web,'RequestKey') else 'stale'
 
 
 class Limiter:
@@ -39,7 +44,8 @@ class Busy(Exception):
 
 
 class Boards:
-    def __init__(self):
+    def __init__(self, monitor, network):
+        self.monitor, self.network = monitor, network
         self.pool = ThreadPoolExecutor(8, thread_name_prefix='boards')
         self.slots = asyncio.Semaphore(8)
         self.jobs = {}
@@ -51,9 +57,11 @@ class Boards:
             cached = service.cache.get(station)
         now = time.monotonic()
         if cached and now-cached[0] < service.ttl:
+            self.monitor.count(self.network,'hits')
             return cached[1]
         job = self.jobs.get(key)
         if job is not None:
+            self.monitor.count(self.network,'joined')
             return await asyncio.shield(job)
         # A hot-swapped catalogue starts with its own station cache.
         if self.failures and next(iter(self.failures))[0] is not service:
@@ -83,9 +91,11 @@ class Boards:
             except TimeoutError:
                 return self.fallback(cached, 'busy')
             try:
+                self.monitor.count(self.network,'calls')
                 data = await asyncio.get_running_loop().run_in_executor(
                     self.pool, service.fetcher or fetch_arrivals, service.stations[station])
             except (UpstreamError, renfe_provider.RenfeUpstreamError):
+                self.monitor.count(self.network,'failed')
                 self.failures[key] = (time.monotonic()+min(30, 2**min(5, attempts+1)), attempts+1)
                 return self.fallback(cached, 'source')
             finally:
@@ -114,12 +124,32 @@ def response(status, data, **headers):
 
 
 def create_app(http):
-    boards = {n: Boards() for n in ('metro','renfe')}
+    if not hasattr(http,'monitor'):
+        http.monitor = Monitor()
+    monitor = http.monitor
+    boards = {n: Boards(monitor,n) for n in ('metro','renfe')}
     meta = ThreadPoolExecutor(4,thread_name_prefix='metadata')
     admin_pool = ThreadPoolExecutor(2,thread_name_prefix='admin')
     public_limit, admin_limit = Limiter(30,2), Limiter(24,2)
     admin_slots = asyncio.Semaphore(2)
     active = 0
+
+    @web.middleware
+    async def measure(request, handler):
+        if not request.path.startswith('/api/') or request.path=='/api/admin':
+            return await handler(request)
+        start = time.monotonic()
+        monitor.begin()
+        status = 500
+        try:
+            result = await handler(request)
+            status = result.status
+            return result
+        except web.HTTPException as exc:
+            status = exc.status
+            raise
+        finally:
+            monitor.request(status, time.monotonic()-start, request.get(BOARD), request.get(STALE))
 
     @web.middleware
     async def protect(request, handler):
@@ -175,7 +205,10 @@ def create_app(http):
         if ids[0] not in service.stations:
             return response(400,{'error':'Unknown station ID'})
         try:
-            return response(200,await boards[network].get(service,ids[0]))
+            request[BOARD] = network
+            data = await boards[network].get(service,ids[0])
+            request[STALE] = bool(data.get('stale'))
+            return response(200,data)
         except Busy:
             return response(503,{'error':'Server busy; please retry shortly'},**{'Retry-After':'2'})
         except UpstreamError as exc:
@@ -246,7 +279,7 @@ def create_app(http):
             if writer.dropped:
                 logging.warning('Usage events dropped: %s',writer.dropped)
 
-    app = web.Application(middlewares=[protect],client_max_size=2048)
+    app = web.Application(middlewares=[measure,protect],client_max_size=2048)
     app.cleanup_ctx.append(lifecycle)
     for path in ('/api/incidents','/api/stations','/api/renfe/stations','/api/arrivals','/api/renfe/arrivals'):
         app.router.add_get(path,api)
