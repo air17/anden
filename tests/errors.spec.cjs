@@ -17,7 +17,7 @@ test('Plaza Elíptica: L6 platform, L11 without forecast and static diagrams on 
  await page.goto(base);
  await expect(page.locator('.static-diagram')).toHaveCount(2);
  await expect(page.locator('.static-diagram .route-name').first()).toHaveText('Plaza Elíptica');
- await page.locator('#lines [data-line="11"]').click();
+ await page.locator('#lines [data-line="6"]').click();
  await expect(page.locator('.static-diagram')).toHaveCount(1);
  await expect(page.locator('.static-diagram .route-name').last()).toHaveText('La Fortuna');
  await page.locator('.line-filter-reset').click();

@@ -177,7 +177,7 @@ function stationHeading(){
   button.setAttribute('aria-pressed',String(enabled));button.setAttribute('aria-label',t('filterLine',{line}));
   button.addEventListener('click',()=>{
    const next=new Set(active),key=String(line).toUpperCase();
-   if(allSelected){next.clear();next.add(key);}
+   if(allSelected&&lines.length!==2){next.clear();next.add(key);}
    else if(next.has(key))next.delete(key);else next.add(key);
    directionsExpanded=false;selectedLines=lines.filter(value=>next.has(String(value).toUpperCase()));save(`${storagePrefix}-line-filters-${selected.id}`,selectedLines);
    stationHeading();$('lines').querySelector(`[data-line="${CSS.escape(String(line))}"]`)?.focus({preventScroll:true});

@@ -19,21 +19,22 @@ for(const network of ['renfe','metro'])test(`${network}: operator logos, persist
  await expect(page.locator('.arrival')).toHaveCount(3);
  await expect(page.locator('.next-train')).toHaveCount(renfe?0:1);
  const button=page.locator(`#lines [data-line="${a}"]`);
- await expect(button).toHaveAttribute('aria-pressed','true');await button.click();
+ const other=page.locator(`#lines [data-line="${b}"]`);
+ await expect(button).toHaveAttribute('aria-pressed','true');await other.click();
+ await expect(other).toHaveAttribute('aria-pressed','false');
  await expect(page.locator('.arrival')).toHaveCount(1);await expect(page.locator('.arrival .line-badge')).toHaveText(a);
  await page.reload();await expect(button).toHaveAttribute('aria-pressed','true');await expect(page.locator('.arrival')).toHaveCount(1);
- const other=page.locator(`#lines [data-line="${b}"]`);
  await other.focus();await page.keyboard.press('Space');await expect(other).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('.arrival')).toHaveCount(3);
  // Even an explicitly selected full set must switch to one line on the next tap.
- await other.click();await expect(page.locator('.arrival')).toHaveCount(2);await expect(page.locator('.arrival .line-badge')).toHaveText([b,b]);
+ await button.click();await expect(page.locator('.arrival')).toHaveCount(2);await expect(page.locator('.arrival .line-badge')).toHaveText([b,b]);
  await expect(page.locator('.line-filter-reset')).toHaveAccessibleName('Reset: show all lines');
  await page.locator('.line-filter-reset').click();await expect(page.locator('.arrival')).toHaveCount(3);
  await expect(page.locator('.line-filter-reset')).toHaveCount(0);
  await page.reload();await expect(page.locator('.arrival')).toHaveCount(3);
- await button.click();await button.click();
+ await button.click();await other.click();
  await expect(page.locator('.arrival')).toHaveCount(0);await expect(page.locator('.loading-card')).toHaveText('Select at least one line.');
  await page.locator('.line-filter-reset').focus();await page.keyboard.press('Enter');
  await expect(page.locator('.arrival')).toHaveCount(3);
- await button.click();await page.clock.runFor(15000);await expect(page.locator('.arrival')).toHaveCount(1);
+ await other.click();await page.clock.runFor(15000);await expect(page.locator('.arrival')).toHaveCount(1);
 });

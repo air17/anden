@@ -71,7 +71,7 @@ test('line changes and reset collapse directions; polling and language changes p
  await expect(page.locator('.arrival')).toHaveCount(9);
  await expect(page.locator('#directions-toggle')).toHaveText('Voir moins de directions');
  await page.locator('#language-select').selectOption('en');
- await page.locator('#lines [data-line="C5"]').click();
+ await page.locator('#lines [data-line="C4"]').click();
  await expect(page.locator('.arrival')).toHaveCount(6);
  await expect(page.locator('#directions-toggle')).toHaveText('Show 2 more directions');
  await page.locator('#directions-toggle').click();await expect(page.locator('.arrival')).toHaveCount(8);

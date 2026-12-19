@@ -11,7 +11,7 @@ for(const network of ['renfe','metro'])for(const [lang,texts] of Object.entries(
  await page.route(`**${prefix}/arrivals?station=*`,r=>r.fulfill({json:{station,fetchedAt:new Date(now).toISOString(),generatedAt:new Date(now).toISOString(),arrivals:[]}}));
  await page.goto(base+(renfe?'/renfe/':'/'));await expect(page.locator('.loading-card')).toHaveText(text);
  await expect(page.locator('#arrivals')).not.toContainText('noFilteredArrivals');
- await page.locator('#lines [data-line]').first().click();await page.locator('#lines [data-line]').first().click();
+ await page.locator('#lines [data-line]').first().click();await page.locator('#lines [data-line]').last().click();
  await expect(page.locator('.loading-card')).not.toHaveText(text);
  await expect(page.locator('#arrivals')).not.toContainText('noSelectedLines');
  await expect(page.locator('.line-filter-reset')).not.toHaveAttribute('aria-label','resetLineFilters');

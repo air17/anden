@@ -11,7 +11,7 @@ test('Cercanías retains each direction regardless of horizon and promotes its n
  await expect(page.locator('.arrival .line-badge')).toHaveText(['C5','C4']);
  await expect(page.locator('.eta-number')).toHaveText(['2','35']);
  await expect(page.locator('.next-train')).toHaveCount(0);
- await page.locator('#lines [data-line="C4"]').click();
+ await page.locator('#lines [data-line="C5"]').click();
  await expect(page.locator('.arrival .line-badge')).toHaveText('C4');await expect(page.locator('.eta-number')).toHaveText('35');
  await expect(page.locator('.next-train')).toHaveCount(0);
  await page.locator('.line-filter-reset').click();await expect(page.locator('.arrival .line-badge')).toHaveText(['C5','C4']);

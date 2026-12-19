@@ -251,7 +251,7 @@ for(const explicit of [true,false])test('partial outage at Méndez Álvaro, expl
  await expect(chip).toHaveText('C5 · No service at this station');
  await expect(page.locator('#incidents-banner')).toBeHidden();
  await chip.click();await expect(page.locator('#incidents-dialog')).toBeVisible();await page.keyboard.press('Escape');
- await page.locator('.line-filter[data-line="C10"]').click();await expect(chip).toHaveCount(0);
+ await page.locator('.line-filter[data-line="C5"]').click();await expect(chip).toHaveCount(0);
  await page.locator('.line-filter[data-line="C5"]').click();await expect(chip).toBeVisible();
  await expect(page.locator('#incidents-banner')).toBeHidden();
 });
@@ -274,6 +274,6 @@ test('transfer-only, distinct equipment icons and station hours respect line fil
  await expect(page.locator('.route-list')).toContainText('Transfers only');
  const paths=await page.locator('.incident-icon path').evaluateAll(nodes=>nodes.map(x=>x.getAttribute('d')));
  expect(new Set(paths).size).toBe(3);
- await page.locator('.line-filter[data-line="C1"]').click();
+ await page.locator('.line-filter[data-line="C5"]').click();
  await expect(page.locator('.service-hours button')).toHaveCount(0);
 });
