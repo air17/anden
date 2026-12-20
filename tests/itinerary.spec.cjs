@@ -21,7 +21,7 @@ for(const renfe of [true,false])test(`open full route ${renfe?'Cercanías':'Metr
  const names=card.locator('.route-name');await expect(names).toHaveCount(renfe?4:19);
  await expect(names.first()).toHaveText(renfe?stops[0]:'El Casar');await expect(names.last()).toHaveText(train.destination);
  await expect(card.locator('[aria-current="step"] .route-name')).toHaveText(station.name);
- await expect(card.locator('.forecast-hint')).toBeVisible();
+ await expect(card.locator('.forecast-hint')).toHaveCount(renfe?1:0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  if(renfe){
   const rows=card.locator('.route-stop');

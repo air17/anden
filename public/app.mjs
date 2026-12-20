@@ -317,7 +317,7 @@ function updateEstimate(card,a){
  if(next){if(next.textContent!==text)next.textContent=text;}
  else card.querySelector('.subline').after(el('span','next-train',text));
 }
-function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');openForecastCard.querySelector('.forecast-hint').hidden=true;openForecastCard.querySelector('.route-panel')?.remove();openForecastCard=null;}
+function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');const hint=openForecastCard.querySelector('.forecast-hint');if(hint)hint.hidden=true;openForecastCard.querySelector('.route-panel')?.remove();openForecastCard=null;}
 function render(data,{updateStatus=true}={}){
  const previousList=openForecastCard?.querySelector('.route-list');
  const previousScroll=previousList?.scrollTop,previousTrip=openForecastCard?.dataset.trip;
@@ -351,12 +351,18 @@ function render(data,{updateStatus=true}={}){
    direction.append(following);
   }
   if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
-  const hint=el('span','forecast-hint',forecastHint(a));hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');card.setAttribute('aria-describedby',hint.id);
-  card.append(direction,eta,hint);fragment.append(card);
+  card.append(direction,eta);
+  const hint=renfe?el('span','forecast-hint',forecastHint(a)):null;
+  if(hint){
+   hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');
+   card.setAttribute('aria-describedby',hint.id);card.append(hint);
+  }
+  fragment.append(card);
   const decorate=()=>notices?.decorate(card,a,data,path?.staticOnly?null:path);
   card.dataset.trip=String(a.tripId??'');
   function expand(scroll){
-   hint.hidden=false;card.setAttribute('aria-expanded','true');openForecastCard=card;
+   if(hint)hint.hidden=false;
+   card.setAttribute('aria-expanded','true');openForecastCard=card;
    const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);wireStops(panel,path,a.line);decorate();
    const list=panel.querySelector('.route-list');
    if(list)requestAnimationFrame(()=>{

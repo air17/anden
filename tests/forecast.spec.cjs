@@ -1,7 +1,7 @@
 const {test,expect}=require('@playwright/test');
 const base=process.env.APP_URL||'http://127.0.0.1:8789';
 test.use({timezoneId:'UTC'});
-test('real API forecast hints show provider timestamp and conditional second train',async({page})=>{
+test('real API Metro route opens without forecast hint and shows conditional second train',async({page})=>{
  const {displayArrivals}=await import('../public/utils.mjs');
  test.setTimeout(90000);
  const response=page.waitForResponse(r=>r.url().includes('/api/arrivals?station=410'),{timeout:65000});
@@ -14,13 +14,12 @@ test('real API forecast hints show provider timestamp and conditional second tra
  for(let i=0;i<arrivals.length;i++){
   const a=arrivals[i],card=cards.nth(i);
   if(typeof a.nextMinutes==='number')await expect(card.locator('.next-train')).toContainText(a.nextMinutes===0?'прибывает':String(a.nextMinutes));else await expect(card.locator('.next-train')).toHaveCount(0);
-  await card.click();await expect(card.locator('.forecast-hint')).toBeVisible();
-  if(a.generatedAt){const expected=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(a.generatedAt));await expect(card.locator('.forecast-hint')).toContainText(expected);}else await expect(card.locator('.forecast-hint')).toContainText('не указано');
-  await page.keyboard.press('Escape');await expect(card.locator('.forecast-hint')).not.toBeVisible();
+  await card.click();await expect(card.locator('.forecast-hint')).toHaveCount(0);await expect(card.locator('.route-panel')).toBeVisible();
+  await page.keyboard.press('Escape');await expect(card.locator('.route-panel')).not.toBeVisible();
  }
- await cards.first().click();await page.screenshot({path:'artifacts/forecast-hint.png',fullPage:true});
+ await cards.first().click();await page.screenshot({path:'artifacts/metro-route.png',fullPage:true});
 });
-test('fixture: second train 0 and 7 appear, null absent; hints tap toggle and keyboard',async({page})=>{
+test('fixture: second train 0 and 7 appear, null absent; routes tap toggle and keyboard',async({page})=>{
  await page.clock.setFixedTime(new Date('2026-12-01T22:17:58Z'));
  // Explicit test-only fixture. Never used by the backend or shipped app.
  await page.route('**/api/stations',r=>r.fulfill({json:{stations:[]}}));
@@ -29,10 +28,10 @@ test('fixture: second train 0 and 7 appear, null absent; hints tap toggle and ke
  {line:'3',destination:'Test direction B',minutes:0,nextMinutes:0,generatedAt:null},
  {line:'3',destination:'Test direction C',minutes:4,nextMinutes:null,generatedAt:null}]}}));
  await page.goto(base);const cards=page.locator('.arrival');await expect(cards).toHaveCount(3);await expect(cards.nth(0).locator('.next-train')).toHaveText('Следующий: через 7 мин');await expect(cards.nth(1).locator('.next-train')).toHaveText('Следующий: прибывает');await expect(cards.nth(2).locator('.next-train')).toHaveCount(0);
- await cards.nth(0).click();await expect(cards.nth(0).locator('.forecast-hint')).toContainText('23:17:58');await cards.nth(0).locator('.destination').click();await expect(cards.nth(0).locator('.forecast-hint')).not.toBeVisible();
- await cards.nth(1).focus();await page.keyboard.press('Enter');await expect(cards.nth(1).locator('.forecast-hint')).toContainText('не указано');await cards.nth(2).click();await expect(cards.nth(1).locator('.forecast-hint')).not.toBeVisible();await page.locator('h1').click();await expect(cards.nth(2).locator('.forecast-hint')).not.toBeVisible();
+ await cards.nth(0).click();await expect(cards.nth(0).locator('.route-panel')).toBeVisible();await cards.nth(0).locator('.destination').click();await expect(cards.nth(0).locator('.route-panel')).not.toBeVisible();
+ await cards.nth(1).focus();await page.keyboard.press('Enter');await expect(cards.nth(1).locator('.route-panel')).toBeVisible();await cards.nth(2).click();await expect(cards.nth(1).locator('.route-panel')).not.toBeVisible();await page.locator('h1').click();await expect(cards.nth(2).locator('.route-panel')).not.toBeVisible();
 });
-test('fixture: missing primary promotes second once; forecast times omit a city label',async({page})=>{
+test('fixture: missing primary promotes second once; route opens',async({page})=>{
  await page.route('**/api/stations',r=>r.fulfill({json:{stations:[]}}));
  await page.clock.setFixedTime(new Date('2026-07-12T10:00:00Z'));
  await page.route('**/api/arrivals?station=*',r=>r.fulfill({json:{station:{id:'410',name:'Almendrales'},updatedAt:'12:00:00',fetchedAt:'2026-07-12T10:00:00Z',arrivals:[
@@ -54,6 +53,5 @@ test('fixture: missing primary promotes second once; forecast times omit a city 
  await expect(direct.locator('.forecast-old')).toContainText('11:52:17');
  await expect(direct.locator('.forecast-old')).not.toContainText(/Madrid|Мадрид/i);
  await direct.click();
- await expect(direct.locator('.forecast-hint')).toContainText('11:52:17');
- await expect(direct.locator('.forecast-hint')).not.toContainText(/Madrid|Мадрид/i);
+ await expect(direct.locator('.route-panel')).toBeVisible();
 });

@@ -5,11 +5,11 @@ const city=/madrid|мадрид/iu;
 const stationTitles={es:'ESTACIÓN DE METRO',en:'METRO STATION',fr:'STATION DE MÉTRO',uk:'СТАНЦІЯ МЕТРО',ru:'СТАНЦИЯ МЕТРО'};
 const dialogTitles={es:'Estación de metro',en:'Metro station',fr:'Station de métro',uk:'Станція метро',ru:'Станция метро'};
 const copy={
- fr:{refresh:'Actualiser',heading:'Prochains métros',direction:'DIRECTION',hint:'Prévision émise',empty:'Station introuvable',updated:'MIS À JOUR'},
- en:{refresh:'Refresh',heading:'Next trains',direction:'TOWARDS',hint:'Prediction issued',empty:'Station not found',updated:'UPDATED'},
- uk:{refresh:'Оновити',heading:'Найближчі поїзди',direction:'НАПРЯМОК',hint:'Прогноз сформовано',empty:'Такої станції немає',updated:'ОНОВЛЕНО'},
- es:{refresh:'Actualizar',heading:'Próximos trenes',direction:'DIRECCIÓN',hint:'Previsión emitida',empty:'No se encontró',updated:'ACTUALIZADO'},
- ru:{refresh:'Обновить',heading:'Ближайшие поезда',direction:'НАПРАВЛЕНИЕ',hint:'Прогноз сформирован',empty:'Такой станции нет',updated:'ОБНОВЛЕНО'}
+ fr:{refresh:'Actualiser',heading:'Prochains métros',direction:'DIRECTION',empty:'Station introuvable',updated:'MIS À JOUR'},
+ en:{refresh:'Refresh',heading:'Next trains',direction:'TOWARDS',empty:'Station not found',updated:'UPDATED'},
+ uk:{refresh:'Оновити',heading:'Найближчі поїзди',direction:'НАПРЯМОК',empty:'Такої станції немає',updated:'ОНОВЛЕНО'},
+ es:{refresh:'Actualizar',heading:'Próximos trenes',direction:'DIRECCIÓN',empty:'No se encontró',updated:'ACTUALIZADO'},
+ ru:{refresh:'Обновить',heading:'Ближайшие поезда',direction:'НАПРАВЛЕНИЕ',empty:'Такой станции нет',updated:'ОБНОВЛЕНО'}
 };
 const cases=[
  {languages:['de-DE','fr-CA','en-US'],lang:'fr'},
@@ -53,10 +53,8 @@ for(const {languages,lang} of cases)test(`locale list ${languages.join(',')} sel
   await expect(card.locator('.forecast-old')).toContainText('14:34:56');
   await expect(card.locator('.forecast-old')).not.toContainText(city);
   await card.click();
-  const hint=card.locator('.forecast-hint');
-  await expect(hint).toContainText(c.hint);
-  await expect(hint).toContainText('14:34:56');
-  await expect(hint).not.toContainText(city);
+  await expect(card.locator('.forecast-hint')).toHaveCount(0);
+  await expect(card.locator('.route-panel')).toBeVisible();
   await page.locator('#station-button').click();
   await expect(page.getByRole('dialog',{name:dialogTitles[lang],exact:true})).toBeVisible();
   await page.locator('#search').fill('zzzzdoesnotexist');
