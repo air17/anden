@@ -326,7 +326,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    bind(warning,relevant);
    const row=el('span','incident-row');
    row.append(warning);
-   card.querySelector('.forecast-hint').before(row);
+   card.insertBefore(row,card.querySelector(':scope > .forecast-hint, :scope > .route-panel'));
   }
   if(!routed||stale||!rows.length||ids.length!==rows.length)return;
   // Only explicit station IDs imply closure. A line-specific closure can

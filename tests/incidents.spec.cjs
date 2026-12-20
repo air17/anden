@@ -228,6 +228,26 @@ test('one chip prioritizes a closure over a line change and keeps both details',
  await page.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toHaveText(['C5 · Closure','C5 · Service changes']);
 });
+test('Alonso Martínez: L10 warning survives refresh without a Metro forecast hint',async({page})=>{
+ const station={id:'413',name:'Alonso Martínez',lines:['4','5','10']};
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(s=>localStorage.setItem('anden-station',JSON.stringify(s)),station);
+ let minutes=6;
+ await page.route('**/arrivals?*',r=>r.fulfill({json:{station,arrivals:[{line:'10',destination:'Hospital Infanta Sofía',minutes}],fetchedAt:new Date().toISOString()}}));
+ await page.route('**/api/incidents?network=metro',r=>r.fulfill({json:{stale:false,updatedAt:new Date().toISOString(),alerts:[{...alert,lines:['10'],stations:['621'],segment:['562','477']}]}}));
+ await page.goto(base+'/');
+ const card=page.locator('.arrival');
+ await expect(card.locator('.incident-warning')).toBeVisible();
+ await expect(card.locator('.forecast-hint')).toHaveCount(0);
+ await card.locator('.destination').click();
+ await expect(card.locator('.route-panel')).toBeVisible();
+ minutes=5;await page.locator('#refresh').click(); // Outside tap closes the route.
+ await expect(card.locator('.eta-number')).toHaveText('5');
+ await expect(card.locator('.route-panel')).toHaveCount(0);
+ await expect(card.locator('.incident-warning')).toHaveCount(1);
+ await expect(page.locator('#live-status')).toHaveClass(/live/);
+ expect(errors).toEqual([]);
+});
 test('Baunatal: missing ETA is separate from L10 closure further ahead',async({page})=>{
  const station={id:'445',name:'Baunatal',lines:['10']};
  await page.addInitScript(s=>localStorage.setItem('anden-station',JSON.stringify(s)),station);
