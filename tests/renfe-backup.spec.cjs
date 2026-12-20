@@ -22,19 +22,21 @@ test('live position holds a departed row only until the observation expires',asy
  const card=page.locator('.arrival').first();
  await expect(card.locator('.eta')).toHaveText('На станции');
  await expect(card.locator('.renfe-departure,.schedule-icon')).toHaveCount(0);
- await card.click();await expect(card.locator('.train-marker')).toHaveText('На станции');
+ await card.click();await expect(card.locator('[aria-current] svg.train-marker')).toBeVisible();
+ await expect(card.locator('.forecast-hint,.train-source')).toHaveCount(0);
  movement.status='INCOMING_AT';await page.clock.runFor(16000);
  await expect(card.locator('.eta')).toHaveText('Подъезжает');
  await page.clock.runFor(27000);await expect(card).toHaveAttribute('data-trip','next',{timeout:1000});
  await expect(card.locator('.train-marker')).toHaveCount(0);
 });
-test('train is shown on its route with distance; GTFS loss leaves Renfe intact',async({page})=>{
+test('train is shown only on its route; GTFS loss leaves Renfe intact',async({page})=>{
  const movement={status:'IN_TRANSIT_TO',here:false,remaining:2,stopId:'a',name:'Sol',measuredAt:iso(0),expiresAt:iso(1)};
  const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
  const first={...train('Humanes',6,'realtime'),tripId:'live',movement,routeIndex:0};
  await openBoard(page,{arrivals:[first],routes:[route]});
- const card=page.locator('.arrival').first();await expect(card.locator('.train-progress')).toContainText('До вас: 2');
- await card.click();await expect(card.locator('.route-stop').first().locator('.train-marker')).toHaveText('В пути к станции');
+ const card=page.locator('.arrival').first();await expect(card.locator('.train-progress')).toHaveCount(0);await expect(card).not.toContainText('Sol');
+ await card.click();await expect(card.locator('.route-stop').first().locator('svg.train-marker')).toBeVisible();
+ await expect(card.locator('.forecast-hint,.train-source')).toHaveCount(0);
  delete first.movement;await page.clock.runFor(16000);
  await expect(card.locator('.train-progress,.train-marker')).toHaveCount(0);await expect(card).toHaveAttribute('data-trip','live');
 });

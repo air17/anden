@@ -1,5 +1,5 @@
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=64';
-import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=75';
+import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
@@ -87,7 +87,6 @@ try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en'
 let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
 const t=(key,values)=>translateNetwork(lang,key,values,network);
 const timeLabel=minutes=>baseTimeLabel(minutes,lang);
-const forecastHint=arrival=>baseForecastHint(arrival,lang);
 const $=id=>document.getElementById(id);
 function localizeStatic(){
 document.documentElement.lang=lang;
@@ -247,7 +246,7 @@ function status(updateAges=true){
  }
  else if(kind==='auto')notice('');
 }
-let openForecastCard=null;
+let openRouteCard=null;
 const jumpCopy={
  ru:['Перейти на станцию?','Открыть табло','Отмена'],es:['¿Cambiar de estación?','Ver panel','Cancelar'],
  en:['Switch stations?','Open board','Cancel'],fr:['Changer de station ?','Voir les horaires','Annuler'],
@@ -259,7 +258,7 @@ function jumpButton(id,dialog,withName=true){
  const button=el('button','jump-go',jumpCopy[lang][1]+(withName?' · '+dest.name:''));
  if(withName)tagged(button,dest.id);
  button.type='button';button.onclick=()=>{
-  dialog.close();closeForecastHint();selectStation(dest);
+  dialog.close();closeRoute();selectStation(dest);
   $('station-button').focus({preventScroll:true});window.scrollTo(0,0);
  };
  return button;
@@ -292,19 +291,25 @@ function wireStops(panel,path,line){
  });
 }
 const trainWords={
- ru:['На станции','Подъезжает','В пути к станции','До вас','На станции','Подъезжает к станции','Положение поезда'],
- en:['At station','Arriving','En route to','Stops to you','At','Approaching','Train position'],
- es:['En estación','Entrando','En camino a','Paradas hasta aquí','En','Llegando a','Posición del tren'],
- fr:['En gare','En approche','En route vers','Arrêts avant vous','À','À l’approche de','Position du train'],
- uk:['На станції','Під’їжджає','У дорозі до станції','До вас','На станції','Під’їжджає до станції','Положення поїзда'],
- zh:['已到站','正在进站','正在驶往','剩余站数','停靠','即将到达','列车位置']
+ ru:['На станции','Подъезжает','В пути к станции'],
+ en:['At station','Arriving','En route to'],
+ es:['En estación','Entrando','En camino a'],
+ fr:['En gare','En approche','En route vers'],
+ uk:['На станції','Під’їжджає','У дорозі до станції'],
+ zh:['已到站','正在进站','正在驶往']
 };
-function movementText(m,full=false){
+function movementText(m){
  const words=trainWords[lang]??trainWords.en;
- const index=m.status==='STOPPED_AT'?0:m.status==='INCOMING_AT'?1:2;
- if(!full)return words[index];
- const label=words[index===2?2:index+4];
- return `${label} ${m.name} · ${words[3]}: ${m.remaining}`;
+ return words[m.status==='STOPPED_AT'?0:m.status==='INCOMING_AT'?1:2];
+}
+function trainMarker(m){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('class','train-marker');svg.setAttribute('viewBox','0 0 20 20');
+ svg.setAttribute('role','img');svg.setAttribute('aria-label',movementText(m));
+ svg.innerHTML=`<rect x="3" y="1" width="14" height="15" rx="4" fill="currentColor"/>
+  <path d="M6 4h8v5H6z" fill="white"/><path d="M10 4v5M7 15l-3 4m9-4 3 4M6 18h8" stroke="currentColor" stroke-width="1.7"/>
+  <circle cx="6.5" cy="12.5" r="1.2" fill="white"/><circle cx="13.5" cy="12.5" r="1.2" fill="white"/>`;
+ return svg;
 }
 function renderEta(eta,a){
  if(renfe&&a.movement?.here){
@@ -335,15 +340,15 @@ function updateEstimate(card,a){
  if(next){if(next.textContent!==text)next.textContent=text;}
  else card.querySelector('.subline').after(el('span','next-train',text));
 }
-function closeForecastHint(){if(!openForecastCard)return;openForecastCard.setAttribute('aria-expanded','false');const hint=openForecastCard.querySelector('.forecast-hint');if(hint)hint.hidden=true;openForecastCard.querySelector('.route-panel')?.remove();openForecastCard=null;}
+function closeRoute(){if(!openRouteCard)return;openRouteCard.setAttribute('aria-expanded','false');openRouteCard.querySelector('.route-panel')?.remove();openRouteCard=null;}
 function render(data,{updateStatus=true}={}){
- const previousList=openForecastCard?.querySelector('.route-list');
- const previousScroll=previousList?.scrollTop,previousTrip=openForecastCard?.dataset.trip;
- const expanded=openForecastCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
- closeForecastHint();current=data;const fragment=document.createDocumentFragment();
+ const previousList=openRouteCard?.querySelector('.route-list');
+ const previousScroll=previousList?.scrollTop,previousTrip=openRouteCard?.dataset.trip;
+ const expanded=openRouteCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
+ closeRoute();current=data;const fragment=document.createDocumentFragment();
  const rows=visibleArrivals(data.arrivals||[]);
  const board=renfe?renfeBoardPage(rows,directionsExpanded):{visible:rows};
- for(const [index,a] of board.visible.entries()){
+ for(const a of board.visible){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
   const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||path?.terminus||t('unknownDirection')));
@@ -354,7 +359,6 @@ function render(data,{updateStatus=true}={}){
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
    if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
-   if(a.movement&&!a.movement.here)direction.append(el('span','train-progress',movementText(a.movement,true)));
    if(!a.positionOnly&&(!a.movement?.here||Date.parse(a.departureAt)>Date.now())){
     direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
     if(a.prediction==='estimated')direction.append(el('span','renfe-estimated',t('renfeEstimated')));
@@ -375,22 +379,11 @@ function render(data,{updateStatus=true}={}){
   const baseline=a.generatedAt??a.boardUpdatedAt;
   if(!renfe&&baseline){const age=el('span','forecast-old');age.dataset.generatedAt=baseline;age.hidden=true;direction.append(age);}
   card.append(direction,eta);
-  const hint=renfe?el('span','forecast-hint',forecastHint(a)):null;
-  if(hint){
-   if(a.movement){
-    const measured=new Date(a.movement.measuredAt).toLocaleTimeString(lang,{timeZone:'Europe/Madrid',hour12:false});
-    if(a.positionOnly)hint.textContent='';
-    hint.append(el('span','train-source',`${(trainWords[lang]??trainWords.en)[6]} · GTFS · ${measured}`));
-   }
-   hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');
-   card.setAttribute('aria-describedby',hint.id);card.append(hint);
-  }
   fragment.append(card);
   const decorate=()=>notices?.decorate(card,a,data,path?.staticOnly?null:path);
   card.dataset.trip=String(a.tripId??'');
   function expand(scroll){
-   if(hint)hint.hidden=false;
-   card.setAttribute('aria-expanded','true');openForecastCard=card;
+   card.setAttribute('aria-expanded','true');openRouteCard=card;
    const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);wireStops(panel,path,a.line);decorate();
    const list=panel.querySelector('.route-list');
    if(renfe&&a.movement&&list){
@@ -398,7 +391,7 @@ function render(data,{updateStatus=true}={}){
     const stop=list.querySelectorAll('.route-stop')[i];
     if(stop){
      stop.classList.add('train-location',a.movement.status);
-     stop.append(el('span','train-marker',movementText(a.movement)));
+     stop.append(trainMarker(a.movement));
     }
    }
    if(list)requestAnimationFrame(()=>{
@@ -408,11 +401,11 @@ function render(data,{updateStatus=true}={}){
    });
   }
   card.addEventListener('click',()=>{
-   const wasOpen=openForecastCard===card;closeForecastHint();
+   const wasOpen=openRouteCard===card;closeRoute();
    if(!wasOpen)expand();
   });
   card.addEventListener('keydown',event=>{
-   if(openForecastCard!==card)return;
+   if(openRouteCard!==card)return;
    const list=card.querySelector('.route-list');
    if(!list)return;
    const offsets={ArrowDown:40,ArrowUp:-40,Home:-list.scrollHeight,End:list.scrollHeight};
@@ -436,8 +429,8 @@ function render(data,{updateStatus=true}={}){
  $('arrivals').replaceChildren(fragment);if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
  $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
 }
- document.addEventListener('click',event=>{if(openForecastCard&&!event.composedPath().includes(openForecastCard))closeForecastHint();});
- document.addEventListener('keydown',event=>{if(event.key==='Escape')closeForecastHint();});
+ document.addEventListener('click',event=>{if(openRouteCard&&!event.composedPath().includes(openRouteCard))closeRoute();});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeRoute();});
 class MetroSourceError extends Error {}
 // Match only the upstream errors returned by /api/arrivals, not arbitrary text.
 const upstreamErrors=new Set([

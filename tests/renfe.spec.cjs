@@ -34,7 +34,7 @@ test('default, search, separate station state and shared language preference',as
  await expect(page.locator('#language-select')).toHaveValue('fr');
  await page.goto(`${base}/renfe/`);await expect(page.locator('#station-name')).toHaveText('Atocha');
 });
-test('absolute first two merge platforms, preserve schedule markers, countdown and hint focus on promotion',async({page})=>{
+test('absolute first two merge platforms, preserve schedule markers, countdown and route focus on promotion',async({page})=>{
  await fixture(page,[train(600),train(-1),train(15),train(300,{platform:'2',realtime:false}),train(240,{platform:'1',realtime:false}),train(480,{platform:'3'})]);
  await page.goto(`${base}/renfe/`);
  const cards=page.locator('.arrival'),primary=cards.first();
@@ -44,7 +44,7 @@ test('absolute first two merge platforms, preserve schedule markers, countdown a
  await expect(primary.locator('.next-train')).toContainText('Timetable only');
  await expect(primary.locator('.renfe-scheduled')).toHaveCount(0);
  await expect(primary.locator('.next-train')).toContainText('Track 1');
- await primary.click();await expect(primary.locator('.forecast-hint')).toBeVisible();
+ await primary.click();await expect(primary.locator('.route-panel')).toBeVisible();
  await page.clock.runFor(30000);
  await expect(primary.locator('.eta-number')).toHaveText('4');
  await expect(primary.locator('.next-train')).toContainText('Next train: 12:05');
@@ -52,9 +52,9 @@ test('absolute first two merge platforms, preserve schedule markers, countdown a
  await expect(primary.locator('.next-train')).toContainText('Timetable only');
  await expect(primary.locator('.renfe-scheduled')).toHaveText('Timetable only');
  await expect(primary.locator('.renfe-departure')).toHaveText('Departure: 12:04');
- await expect(primary.locator('.forecast-hint')).toBeVisible();await expect(primary).toBeFocused();
- await expect(primary.locator('.forecast-hint')).not.toContainText(/Madrid/);
- await page.keyboard.press('Escape');await expect(primary.locator('.forecast-hint')).not.toBeVisible();
+ await expect(primary.locator('.route-panel')).toBeVisible();await expect(primary).toBeFocused();
+ await expect(primary.locator('.forecast-hint')).toHaveCount(0);
+ await page.keyboard.press('Escape');await expect(primary.locator('.route-panel')).not.toBeVisible();
 });
 test('15 second silent poll fetches once and keeps manual button stable',async({page})=>{
  const count=await fixture(page);await page.goto(`${base}/renfe/`);await expect(page.locator('.arrival')).toHaveCount(1);
