@@ -129,17 +129,31 @@ def _renfe_board(station):
 
 
 def fetch_arrivals(station, monitor=None):
+    import rail_backup
+    start = time.monotonic()
+    primary = None
+    try:
+        primary, had_predictions = _renfe_board(station)
+        stale = had_predictions and time.time() - datetime.fromisoformat(primary['generatedAt']).timestamp() > 300
+        reason = 'outdated' if stale else None
+    except RenfeUpstreamError:
+        reason = 'unavailable'
+    if monitor:
+        monitor.source('renfe_board', time.monotonic()-start, reason)
+    if not reason:
+        return primary
     start = time.monotonic()
     try:
-        board, had_predictions = _renfe_board(station)
-    except RenfeUpstreamError:
+        backup = rail_backup.fetch(station)
+    except rail_backup.Unavailable as exc:
         if monitor:
-            monitor.source('renfe_board', time.monotonic()-start, 'unavailable')
-        raise
+            monitor.source('renfe_gtfs', time.monotonic()-start, 'unavailable')
+        if primary is not None:
+            return primary
+        raise RenfeUpstreamError('No departure board available') from exc
     if monitor:
-        stale = had_predictions and time.time() - datetime.fromisoformat(board['generatedAt']).timestamp() > 300
-        monitor.source('renfe_board', time.monotonic()-start, 'outdated' if stale else None)
-    return board
+        monitor.source('renfe_gtfs', time.monotonic()-start, None)
+    return dict(backup, backupReason=reason)
 
 
 def parse_catalogue(data):

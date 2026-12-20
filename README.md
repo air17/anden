@@ -147,6 +147,10 @@ The backend reads the official station departure board, for example:
 https://tiempo-real.renfe.com/renfe-json-cutter/write/salidas/estacion/35702.json
 ```
 
+When the operator request fails or a nonempty feed is over five minutes old, the backup uses the Madrid GTFS calendar and stop times (`renfe_directions.py`) plus shared Renfe `trip_updates.json` and `vehicle_positions.json` snapshots. A valid empty operator board stays empty. The next refresh always tries the operator again.
+
+The backup shows a two-hour window. A direct update to the selected stop’s **departure** is `realtime`; a delay carried from the same train at an earlier stop, or inferred from arrival versus scheduled arrival, is `estimated`. With no usable update, `schedule` is timetable only. GPS indicates activity, never a departure time or a track. A predicted departure is not proof of actual departure. The fallback needs a current timetable index; rebuild it before deploying a schema change.
+
 Countdowns use absolute departure timestamps. A revised departure time is a prediction, not proof that the train has departed. Trains without real-time information are marked as timetable-only. LIVE requires a fresh successful fetch and a source board no older than five minutes.
 
 ### Limitations and attribution

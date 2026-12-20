@@ -4,6 +4,10 @@ import {filterBoard} from './public/board-filters.mjs';
 const now=Date.parse('2026-07-12T10:00:00Z');
 const row=(line,seconds,realtime=false,destination='Chamartín')=>({line,destination,realtime,departureAt:new Date(now+seconds*1000).toISOString()});
 const lines=(rows,selected=null,time=now)=>filterBoard(rows,'renfe',selected,time).map(a=>a.line);
+test('estimated departures are neither suppressed nor used as live anchors',()=>{
+ const estimate={...row('C4a',650),prediction:'estimated'};
+ assert.deepEqual(lines([row('C4',600,true),estimate,row('C4b',940)]),['C4','C4a','C4b']);
+});
 test('hide timetable records on different branches within five actual minutes inclusive',()=>{
  for(const line of ['C4','C4a','C4b'])for(const other of ['C4','C4a','C4b'])if(line!==other){
   assert.deepEqual(lines([row(line,600,true),row(other,900)]),[line]);

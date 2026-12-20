@@ -16,7 +16,7 @@ function suppressFamilyDuplicates(arrivals,now){
   if(!live.has(group))live.set(group,[]);
   live.get(group).push({line:line(a),time});
  }
- return arrivals.filter(a=>a.realtime===true||!(live.get(key(a))??[]).some(b=>b.line!==line(a)&&Math.abs(b.time-Date.parse(a.departureAt))<=300_000));
+ return arrivals.filter(a=>a.realtime===true||a.prediction==='estimated'||!(live.get(key(a))??[]).some(b=>b.line!==line(a)&&Math.abs(b.time-Date.parse(a.departureAt))<=300_000));
 }
 
 export function filterBoard(arrivals,network,lines=null,now=Date.now()){

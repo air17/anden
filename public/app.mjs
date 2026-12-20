@@ -2,9 +2,9 @@ import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=64';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=41';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
-import {translateNetwork} from './renfe-i18n.mjs?v=43';
+import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=41';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=41';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=72';
 import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
@@ -210,7 +210,22 @@ function updateCardAges(){
   if(stale){const time=forecastAsOf(row.dataset.generatedAt,lang);const text=time?t('oldForecastAt',{time}):t('oldForecast');if(row.textContent!==text)row.textContent=text;}
  }
 }
+if(renfe){
+ const dialog=$('backup-dialog');
+ $('backup-source').addEventListener('click',()=>dialog.showModal());
+ dialog.addEventListener('click',event=>{
+  if(event.target!==dialog)return;
+  const r=dialog.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
+ });
+}
 function status(updateAges=true){
+ if(renfe){
+  const backup=current?.backup===true;
+  $('backup-source').hidden=!backup;
+  if(backup)$('backup-reason').textContent=t(current.backupReason==='outdated'?'backupOutdated':'backupUnavailable');
+  else if($('backup-dialog').open)$('backup-dialog').close();
+ }
  // The feed badge describes the last fetch, not the age of any single direction.
  const offline=navigator.onLine===false;
  const stale=offline||loadError!==null||!current||current.stale===true||isStale(current.fetchedAt)||(renfe&&isRenfeSourceStale(current.generatedAt));
@@ -224,6 +239,7 @@ function status(updateAges=true){
  if(offline)key=hasSaved?'offline':'offlineEmpty';
  else if(loadError==='source'||(!loadError&&current?.stale===true&&current.staleReason==='source'))key=hasSaved?'sourceFailedSaved':'sourceFailed';
  else if(loadError==='server')key=hasSaved?'serverFailedSaved':'serverFailed';
+ else if(renfe&&current?.backup===true&&current.generatedAt===null)key='backupTimetable';
  else if(current&&stale)key=renfe&&isRenfeSourceStale(current.generatedAt)?'renfeStale':'stale';
  if(key){
   const closureHint=!renfe&&(key==='sourceFailed'||key==='sourceFailedSaved')&&isLikelyMetroClosed();
@@ -321,7 +337,8 @@ function render(data,{updateStatus=true}={}){
   if(renfe){
    if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
-   if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
+   if(a.prediction==='estimated')direction.append(el('span','renfe-estimated',t('renfeEstimated')));
+   else if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
   }
   if(typeof a.nextMinutes==='number'){
    const nextText=renfe?t('renfeNextAt',{time:departureClock(a.nextArrival.departureAt,lang)}):a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
@@ -329,7 +346,7 @@ function render(data,{updateStatus=true}={}){
    if(renfe){
     const track=a.nextArrival?.platform;
     if(track!==a.platform||(track&&a.nextArrival?.direction!==a.direction))following.append(' · ',track?trackLabel(track,a.nextArrival?.direction):t('unknownPlatform'));
-    if(a.nextArrival?.realtime!==true)following.append(` · ${t('renfeScheduled')}`);
+    if(a.nextArrival.realtime!==true)following.append(` · ${t(a.nextArrival.prediction==='estimated'?'renfeEstimated':'renfeScheduled')}`);
    }
    direction.append(following);
   }

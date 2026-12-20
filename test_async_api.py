@@ -47,15 +47,25 @@ class API(unittest.IsolatedAsyncioTestCase):
     async def test_renfe_sources(self):
         from unittest.mock import patch
         from renfe_provider import RenfeUpstreamError
+        url='/api/renfe/arrivals?station=18000'
         with patch('renfe_provider.official_json',side_effect=RenfeUpstreamError('private')), \
+             patch('rail_backup.fetch',return_value={'backup':True,'arrivals':[]}) as reserve, \
              patch('requests.get') as other_request:
             for _ in range(2):
-                self.assertEqual((await self.client.get('/api/renfe/arrivals?station=18000')).status,502)
-        other_request.assert_not_called()
+                result=await self.client.get(url)
+                self.assertEqual(result.status,200)
+                self.assertEqual((await result.json())['backupReason'],'unavailable')
+            reserve.assert_called_once()
+            other_request.assert_not_called()
         stats=self.http.monitor.snapshot()['windows']['15']['renfe']
         self.assertEqual(stats['sources']['renfe_board']['errors'],{'unavailable':1})
-        self.assertEqual(set(stats['sources']),{'renfe_board'})
-        self.assertEqual((stats['calls'],stats['hits'],stats['failed']),(1,0,1))
+        self.assertEqual(stats['sources']['renfe_gtfs']['success'],1)
+        self.assertEqual((stats['calls'],stats['hits'],stats['failed']),(1,1,0))
+        self.http.renfe_service.cache.clear()
+        with patch('renfe_provider._renfe_board',return_value=({'arrivals':[]},False)), \
+             patch('rail_backup.fetch') as reserve:
+            self.assertNotIn('backup',await (await self.client.get(url)).json())
+            reserve.assert_not_called()
 
     async def test_merge_and_stale(self):
         calls=[]

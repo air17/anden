@@ -81,6 +81,10 @@ def itinerary(stops, station, destination):
 
 
 def create_index(db):
+    db.execute('CREATE TABLE timetable(trip TEXT,day TEXT,station TEXT,seq INTEGER,'
+               'arrival INTEGER,departure INTEGER,boarding INTEGER,route TEXT,line TEXT,'
+               'PRIMARY KEY(trip,day,seq)) WITHOUT ROWID')
+    db.execute('CREATE INDEX by_stop ON timetable(station,boarding,departure)')
     db.execute('CREATE TABLE runs(trip TEXT PRIMARY KEY, stops TEXT NOT NULL)')
     db.execute('CREATE TABLE legs(trip,route,line,station,scheduled,side,following,'
                'PRIMARY KEY(trip,station,scheduled)) WITHOUT ROWID')
@@ -132,6 +136,12 @@ def rows(archive, name):
                 yield dict(zip(header, (value.strip() for value in values)))
 
 
+def epoch(midnight, clock):
+    hours, minutes, seconds = map(int, clock.split(':'))
+    wall = midnight + timedelta(hours=hours, minutes=minutes, seconds=seconds)
+    return int(wall.replace(tzinfo=ZoneInfo('Europe/Madrid')).timestamp())
+
+
 def build(archive, db, today):
     create_index(db)
     services = defaultdict(list)
@@ -141,14 +151,25 @@ def build(archive, db, today):
             if (row['start_date'] <= day.strftime('%Y%m%d') <= row['end_date']
                     and row[day.strftime('%A').lower()] == '1'):
                 services[row['service_id']].append(day)
+    if 'calendar_dates.txt' in archive.namelist():
+        for row in rows(archive, 'calendar_dates'):
+            day = datetime.strptime(row['date'], '%Y%m%d').date()
+            if -1 <= (day-today).days <= 3:
+                dates = services[row['service_id']]
+                if row['exception_type'] == '1' and day not in dates:
+                    dates.append(day)
+                if row['exception_type'] == '2' and day in dates:
+                    dates.remove(day)
     routes = {r['route_id']:r['route_short_name'] for r in rows(archive,'routes')
               if r['route_id'].startswith('10T')}
     trips = {t['trip_id']:(t['route_id'], t['service_id'], t.get('block_id') or t['trip_id']) for t in rows(archive,'trips')
              if t['route_id'] in routes and t['service_id'] in services}
     names = {r['stop_id']:r['stop_name'] for r in rows(archive,'stops')}
+    events = {}
     sequences = defaultdict(list)
     for r in rows(archive,'stop_times'):
         if r['trip_id'] in trips:
+            events[r['trip_id'], int(r['stop_sequence'])] = (r.get('arrival_time') or r['departure_time'], r.get('pickup_type') != '1')
             sequences[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],r['departure_time']))
     blocks = defaultdict(list)
     for trip, sequence in sequences.items():
@@ -160,6 +181,17 @@ def build(archive, db, today):
         side = orientation(line, [s[1] for s in sequence])
         if len(set(s[0] for s in sequence)) != len(sequence):
             continue
+        # Keep terminal arrivals for matching, but never board a terminating
+        # segment twice at a timed through-service handover.
+        for day in services[service]:
+            midnight = datetime.combine(day, datetime.min.time())
+            for seq, stop, clock in sequence:
+                arrival, pickup = events[trip, seq]
+                if not clock or not arrival:
+                    continue
+                db.execute('INSERT INTO timetable VALUES (?,?,?,?,?,?,?,?,?)',
+                           (trip, day.strftime('%Y%m%d'), stop, seq, epoch(midnight, arrival),
+                            epoch(midnight, clock), pickup and seq != sequence[-1][0], route, line))
         full = through_run(sequence, blocks[service,block])
         db.execute('INSERT INTO runs VALUES (?,?)', (trip,json.dumps([(s,names.get(s)) for _,s,_ in full],ensure_ascii=False)))
         # The handover stop is also a departure under the first line's trip ID.

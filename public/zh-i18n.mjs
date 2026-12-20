@@ -31,6 +31,17 @@ export const zhMessages={
 };
 
 export const zhRenfeMessages={
+  renfeEstimated:'预计发车时间',
+  backupTimetable:'仅显示时刻表，暂无实时预测。',
+  backupSource:'备用数据源',
+  backupUnavailable:'Renfe 主发车信息暂时不可用。',
+  backupOutdated:'Renfe 主发车信息已过期。',
+  backupBase:'我们以 Renfe 时刻表（GTFS）为基础。',
+  backupDirect:'Renfe 实时预测',
+  backupDirectInfo:'如果 Renfe 提供本站的发车预测，我们会直接显示该时间，不另加标记。',
+  backupEstimatedInfo:'根据同一列车在其他车站的晚点情况或到达本站时的延误调整发车时间。',
+  backupScheduledInfo:'发车时间尚未得到实时数据确认。',
+  backupLimits:'GPS 只能确认列车正在运营，不用于预测到站时间。我们只显示已确认的站台。',
  moreDirections:'再显示 {count} 个方向',fewerDirections:'收起更多方向',hiddenNearest:'隐藏方向中最近的列车将在 {minutes} 分钟后发车',unknownPlatform:'站台尚未公布',
  subtitle:'马德里 Cercanías 近郊列车的发车时间。',stationTitle:'Cercanías 车站',dialogTitle:'Cercanías 车站',
  credit:'数据来源：Renfe',disclaimer:'发车时间可能变更。没有实时预测的列车会标注“按时刻表”。',

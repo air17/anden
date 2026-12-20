@@ -1,0 +1,73 @@
+const {test,expect}=require('@playwright/test');
+const base=process.env.APP_URL||'http://127.0.0.1:8793';
+const now=Date.parse('2026-07-12T10:00:00Z');
+const iso=minutes=>new Date(now+minutes*60000).toISOString();
+const station={id:'35702',name:'Doce de Octubre',lines:['C5']};
+const train=(destination,minutes,prediction)=>({line:'C5',destination,departureAt:iso(minutes),prediction,realtime:prediction==='realtime'});
+async function openBoard(page,board){
+ await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now));
+ await page.addInitScript(()=>Math.random=()=>.5);
+ await page.route('**/api/renfe/stations',r=>r.fulfill({json:{stations:[station]}}));
+ await page.route('**/api/renfe/arrivals?station=*',r=>r.fulfill({json:{station,generatedAt:iso(-1),fetchedAt:iso(0),...board}}));
+ await page.goto(base+'/renfe/');
+ await expect(page.locator('.arrival').first()).toBeVisible();
+}
+
+test('estimates are distinct from scheduled trains before and after promotion',async({page})=>{
+ await openBoard(page,{backup:true,backupReason:'unavailable',arrivals:[
+  train('Humanes',1,'estimated'),train('Humanes',6,'schedule'),
+  train('Móstoles',1,'realtime'),train('Móstoles',5,'estimated')]});
+ const first=page.locator('.arrival').filter({hasText:'Humanes'}),other=page.locator('.arrival').filter({hasText:'Móstoles'});
+ await expect(first.locator('.renfe-estimated')).toHaveText('Расчётное время');
+ await expect(first.locator('.next-train')).toContainText('По расписанию');
+ await expect(other.locator('.next-train')).toContainText('Расчётное время');
+ await expect(page.locator('.schedule-icon,.renfe-scheduled,.track-chip')).toHaveCount(0);
+ await page.clock.runFor(75000);
+ await expect(first.locator('.schedule-icon')).toHaveCount(1);
+ await expect(other.locator('.renfe-estimated')).toHaveText('Расчётное время');
+});
+test('keyboard dialog explains the fallback and closes when the primary board recovers',async({page})=>{
+ const board={backup:true,backupReason:'outdated',arrivals:[train('Humanes',5,'realtime')]};
+ await openBoard(page,board);
+ const button=page.getByRole('button',{name:'Резервный источник'}),dialog=page.getByRole('dialog',{name:'Резервный источник'});
+ await expect(button).toBeVisible();await button.press('Enter');
+ await expect(dialog).toContainText('устарели');
+ await expect(dialog).toContainText('GTFS');await expect(dialog).toContainText('GPS');
+ await page.keyboard.press('Escape');await expect(button).toBeFocused();
+ await button.click();delete board.backup;delete board.backupReason;
+ board.arrivals=[train('Móstoles',6,'realtime')];await page.clock.runFor(15000);
+ await expect(page.locator('.arrival')).toContainText('Móstoles');
+ await expect(dialog).toBeHidden();await expect(button).toBeHidden();
+});
+
+test.describe('small touch screen',()=>{
+ test.use({hasTouch:true,viewport:{width:320,height:540}});
+ test('fallback dialog and row labels fit in all six languages',async({page})=>{
+  await openBoard(page,{backup:true,backupReason:'unavailable',arrivals:[train('Humanes',6,'estimated')]});
+  for(const [lang,name] of Object.entries({ru:'Резервный источник',es:'Fuente alternativa',en:'Backup source',fr:'Source de secours',uk:'Резервне джерело',zh:'备用数据源'})){
+   await page.locator('#language-select').selectOption(lang);
+   const chip=page.getByRole('button',{name}),dialog=page.getByRole('dialog',{name});
+   await expect(chip).toBeVisible();expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(44);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   await chip.tap();await expect(dialog).toContainText('GTFS');await expect(dialog).toContainText('GPS');
+   await expect(dialog).toContainText(await page.locator('.renfe-estimated').innerText());
+   if(lang==='ru')await expect(dialog).toContainText('недоступно');
+   expect(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().bottom<=innerHeight)).toBe(true);
+   await dialog.getByRole('button').tap();await expect(dialog).toBeHidden();
+  }
+ });
+});
+
+test('timetable only is not live or a frozen feed; the saved board works offline',async({page,context})=>{
+ await openBoard(page,{backup:true,backupReason:'unavailable',generatedAt:null,arrivals:[train('Humanes',8,'schedule')]});
+ await expect(page.locator('#live-status')).toHaveClass(/stale/);
+ await expect(page.locator('#notice')).toContainText('Только расписание');
+ await expect(page.locator('.renfe-scheduled')).toHaveText('По расписанию');
+ await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+ await page.unrouteAll();await context.setOffline(true);await page.reload();
+ await expect(page.locator('#live-status')).toHaveClass(/stale/);
+ await expect(page.locator('#notice')).not.toContainText('Только расписание');
+ await expect(page.locator('.renfe-scheduled')).toHaveText('По расписанию');
+ await page.getByRole('button',{name:'Резервный источник'}).click();
+ await expect(page.getByRole('dialog')).toContainText('GTFS');
+});
