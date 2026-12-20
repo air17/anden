@@ -53,7 +53,7 @@ export function renfeTransfers(lines=[],current){
 }
 export function routeView(a,data,renfe,lang,el,badge,stations){
  const labels=copy[lang]||copy.en;
- const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
+ const path=renfe?(a.pinnedPath??data.routes?.[a.routeIndex]):metroRoute(a,data.station?.id);
  const panel=el('span','route-panel');
  if(!Array.isArray(path?.stops)||!Number.isInteger(path.current)||!path.stops[path.current]){
   panel.textContent=labels[3];return panel;

@@ -1,4 +1,4 @@
-import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=64';
+import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
@@ -258,7 +258,7 @@ function jumpButton(id,dialog,withName=true){
  const button=el('button','jump-go',jumpCopy[lang][1]+(withName?' · '+dest.name:''));
  if(withName)tagged(button,dest.id);
  button.type='button';button.onclick=()=>{
-  dialog.close();closeRoute();selectStation(dest);
+  dialog.close();selectStation(dest);
   $('station-button').focus({preventScroll:true});window.scrollTo(0,0);
  };
  return button;
@@ -320,7 +320,11 @@ function trainMarker(m){
   <circle cx="6.5" cy="12.5" r="1.2" fill="white"/><circle cx="13.5" cy="12.5" r="1.2" fill="white"/>`;
  return svg;
 }
+const departedText={ru:'Уехал',en:'Departed',es:'Ha salido',fr:'Parti',uk:'Поїхав',zh:'已发车'};
 function renderEta(eta,a){
+ if(a.pinnedMissing){
+  eta.append(el('span','eta-word',a.departed?(departedText[lang]??departedText.en):'—'));return;
+ }
  if(renfe&&a.movement?.here){
   eta.replaceChildren(el('span','train-here '+a.movement.status,movementText(a.movement)));return;
  }
@@ -349,26 +353,55 @@ function updateEstimate(card,a){
  if(next){if(next.textContent!==text)next.textContent=text;}
  else card.querySelector('.subline').after(el('span','next-train',text));
 }
-function closeRoute(){if(!openRouteCard)return;openRouteCard.setAttribute('aria-expanded','false');openRouteCard.querySelector('.route-panel')?.remove();openRouteCard=null;}
+function closeRoute(resort=true){
+ if(!openRouteCard)return;
+ const card=openRouteCard;openRouteCard=null;
+ card.setAttribute('aria-expanded','false');card.querySelector('.route-panel')?.remove();
+ if(resort&&card.pin&&current)render(current,{updateStatus:false});
+}
+const directionKey=(data,a)=>JSON.stringify([data.station?.id,a.line,a.destination]);
+function pinnedRows(data,rows,pin){
+ // Keep this exact trip even when another train becomes first in its direction.
+ const old=pin.train,key=directionKey(data,old);
+ const live=visibleArrivals((data.arrivals??[]).filter(a=>a.tripId===old.tripId))[0];
+ const group=rows.find(a=>directionKey(data,a)===key);
+ let selectedTrain;
+ if(live){
+  selectedTrain=group?.tripId===old.tripId?group:live;
+ }else{
+  const departed=old.departed||(old.movement?.here&&old.movement.status==='STOPPED_AT')||Date.parse(old.departureAt)<=Date.now();
+  selectedTrain={...old,pinnedMissing:true,departed,movement:null,nextMinutes:null,nextArrival:null,platform:null};
+ }
+ const path=live&&data.routes?.[live.routeIndex]?.stops?.length?data.routes[live.routeIndex]:pin.path;
+ const kept=rows.filter(a=>directionKey(data,a)!==key&&a.tripId!==old.tripId);
+ kept.push({...selectedTrain,pinnedPath:path});
+ const rank=new Map(pin.order.map((k,i)=>[k,i]));
+ const index=a=>rank.get(directionKey(data,a))??rank.size;
+ return kept.sort((a,b)=>index(a)-index(b));
+}
 function render(data,{updateStatus=true}={}){
  const previousList=openRouteCard?.querySelector('.route-list');
  const previousScroll=previousList?.scrollTop,previousTrip=openRouteCard?.dataset.trip;
  const expanded=openRouteCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
- closeRoute();current=data;const fragment=document.createDocumentFragment();
- const rows=visibleArrivals(data.arrivals||[]);
+ const pin=openRouteCard?.pin;
+ const keep=pin&&pin.station===data.station?.id&&(!selectedLines||selectedLines.some(line=>line.toUpperCase()===pin.train.line.toUpperCase()));
+ const oldTop=keep?previousList?.getBoundingClientRect().top:undefined;
+ closeRoute(false);current=data;const fragment=document.createDocumentFragment();
+ let rows=visibleArrivals(data.arrivals||[]);
+ if(keep)rows=pinnedRows(data,rows,pin);
  const board=renfe?renfeBoardPage(rows,directionsExpanded):{visible:rows};
  for(const a of board.visible){
   const card=el('button','arrival');card.type='button';card.dataset.rowKey=JSON.stringify(renfe?[data.station?.id,a.line,a.destination]:[data.station?.id,a.line,a.destination,a.platform]);applyLineColor(card,a.line);card.setAttribute('aria-expanded','false');
-  const path=renfe?data.routes?.[a.routeIndex]:metroRoute(a,data.station?.id);
+  const path=renfe?(a.pinnedPath??data.routes?.[a.routeIndex]):metroRoute(a,data.station?.id);
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||path?.terminus||t('unknownDirection')));
   const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));
   if(a.platform)sub.append(trackLabel(a.platform,a.direction));
-  else if(renfe)sub.append(t('firstTrain'));
+  else if(renfe&&!a.pinnedMissing)sub.append(t('firstTrain'));
   if(sub.hasChildNodes())direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
-   if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
-   if(!a.positionOnly&&(!a.movement?.here||Date.parse(a.departureAt)>Date.now())){
+   if(!a.pinnedMissing&&a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
+   if(!a.pinnedMissing&&!a.positionOnly&&(!a.movement?.here||Date.parse(a.departureAt)>Date.now())){
     direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
     if(a.prediction==='estimated')direction.append(el('span','renfe-estimated',t('renfeEstimated')));
     else if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
@@ -393,6 +426,9 @@ function render(data,{updateStatus=true}={}){
   card.dataset.trip=String(a.tripId??'');
   function expand(scroll){
    card.setAttribute('aria-expanded','true');openRouteCard=card;
+   if(renfe&&a.tripId&&path?.stops?.length){
+    card.pin={station:data.station.id,train:a,path,order:rows.map(r=>directionKey(data,r))};
+   }
    const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);wireStops(panel,path,a.line);decorate();
    const list=panel.querySelector('.route-list');
    if(renfe&&a.movement&&list){
@@ -416,7 +452,7 @@ function render(data,{updateStatus=true}={}){
    });
   }
   card.addEventListener('click',()=>{
-   const wasOpen=openRouteCard===card;closeRoute();
+   const wasOpen=openRouteCard===card;closeRoute(wasOpen);
    if(!wasOpen)expand();
   });
   card.addEventListener('keydown',event=>{
@@ -426,7 +462,7 @@ function render(data,{updateStatus=true}={}){
    const offsets={ArrowDown:40,ArrowUp:-40,Home:-list.scrollHeight,End:list.scrollHeight};
    if(Object.hasOwn(offsets,event.key)){event.preventDefault();list.scrollTop+=offsets[event.key];}
   });
-  if(expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
+  if(keep?a.pinnedPath:expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
   else decorate();
  }
  if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));
@@ -442,9 +478,15 @@ function render(data,{updateStatus=true}={}){
   fragment.append(controls);
  }
  $('arrivals').replaceChildren(fragment);if(renfe&&openRouteCard)placeTrain(openRouteCard.querySelector('.route-list'));if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
+ const list=openRouteCard?.querySelector('.route-list');
+ if(keep&&list&&oldTop!==undefined){
+  list.scrollTop=previousScroll;
+  const delta=list.getBoundingClientRect().top-oldTop;
+  if(delta)window.scrollBy({top:delta,behavior:'instant'});
+ }
  $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
 }
- document.addEventListener('click',event=>{if(openRouteCard&&!event.composedPath().includes(openRouteCard))closeRoute();});
+ document.addEventListener('click',event=>{if(openRouteCard&&!event.composedPath().includes(openRouteCard)&&!event.composedPath().includes($('refresh')))closeRoute();});
  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeRoute();});
 class MetroSourceError extends Error {}
 // Match only the upstream errors returned by /api/arrivals, not arbitrary text.
@@ -501,7 +543,7 @@ async function loadStations(){try{const data=await getJSON(`${apiPrefix}/station
  const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
  if(current)render(current);
  const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();if(!current&&loadError)emptyBoard('failed');}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
-function selectStation(station){selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
+function selectStation(station){closeRoute(false);selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
 // Background refresh: a visible tab asks for new data every 15 s without

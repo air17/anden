@@ -13,7 +13,7 @@ async function openBoard(page,board){
  await expect(page.locator('.arrival').first()).toBeVisible();
 }
 
-test('live position holds a departed row only until the observation expires',async({page})=>{
+test('open trip stays marked departed after observation expiry until the card closes',async({page})=>{
  const movement={source:'coordinates',status:'STOPPED_AT',here:true,remaining:0,stopId:station.id,name:station.name,measuredAt:iso(0),expiresAt:iso(.7)};
  const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
  const first={...train('Humanes',-1,'schedule'),tripId:'held',movement,routeIndex:0,positionOnly:true};
@@ -26,8 +26,31 @@ test('live position holds a departed row only until the observation expires',asy
  await expect(card.locator('.forecast-hint,.train-source')).toHaveCount(0);
  movement.status='INCOMING_AT';await page.clock.runFor(16000);
  await expect(card.locator('.eta')).toHaveText('Подъезжает');
- await page.clock.runFor(27000);await expect(card).toHaveAttribute('data-trip','next',{timeout:1000});
- await expect(card.locator('.train-marker')).toHaveCount(0);
+ await page.clock.runFor(31000);
+ await expect(card).toHaveAttribute('data-trip','held',{timeout:1000});
+ await expect(card.locator('.eta')).toHaveText('Уехал');
+ await expect(card.locator('.route-list')).toBeVisible();
+ await expect(card.locator('.train-marker,.next-train,.renfe-departure')).toHaveCount(0);
+ await card.click();await expect(card).toHaveAttribute('data-trip','next');
+});
+test('open trip stays in place across changed times, cutoff and removal until Escape',async({page})=>{
+ const stops=Array.from({length:24},(_,i)=>`Stop ${i}`);
+ const route={stopIds:stops.map((_,i)=>String(i)),stops,current:8};
+ const arrivals=Array.from({length:8},(_,i)=>({...train(`Dir ${i}`,i+2,'realtime'),tripId:`t${i}`,routeIndex:0}));
+ const board={arrivals,routes:[route]};await openBoard(page,board);
+ const card=page.locator('[data-trip=t2]');await card.click();await page.clock.runFor(50);
+ const list=card.locator('.route-list');await list.evaluate(l=>l.scrollTop=135);
+ const order=()=>page.locator('.arrival').evaluateAll(cs=>cs.map(c=>c.dataset.trip));
+ const before=await order();arrivals[2].departureAt=iso(30);arrivals[2].platform='9';arrivals[7].departureAt=iso(1);
+ await page.clock.runFor(16000);await expect(card.locator('.track-chip')).toContainText('9');
+ expect(await order()).toEqual(before);
+ expect(await list.evaluate(l=>l.scrollTop)).toBe(135);
+ board.arrivals=arrivals.filter(a=>a.tripId!=='t2');board.routes=[];
+ await page.clock.runFor(16000);await expect(card.locator('.eta')).toHaveText('—');
+ await expect(list).toBeVisible();
+ await expect(card.locator('.eta')).not.toHaveText('Уехал');
+ await page.keyboard.press('Escape');await expect(card).toHaveCount(0);
+ expect((await order())[0]).toBe('t7');
 });
 test('train is shown only on its route; GTFS loss leaves Renfe intact',async({page})=>{
  const movement={status:'IN_TRANSIT_TO',source:'coordinates',fromStopId:'z',progress:.75,here:false,remaining:2,stopId:'a',name:'Sol',measuredAt:iso(0),expiresAt:iso(1)};
