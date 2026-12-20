@@ -13,6 +13,32 @@ async function openBoard(page,board){
  await expect(page.locator('.arrival').first()).toBeVisible();
 }
 
+test('live position holds a departed row only until the observation expires',async({page})=>{
+ const movement={status:'STOPPED_AT',here:true,remaining:0,stopId:station.id,name:station.name,measuredAt:iso(0),expiresAt:iso(.7)};
+ const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
+ const first={...train('Humanes',-1,'schedule'),tripId:'held',movement,routeIndex:0,positionOnly:true};
+ const next={...train('Humanes',6,'realtime'),tripId:'next'};
+ await openBoard(page,{arrivals:[first,next],routes:[route]});
+ const card=page.locator('.arrival').first();
+ await expect(card.locator('.eta')).toHaveText('На станции');
+ await expect(card.locator('.renfe-departure,.schedule-icon')).toHaveCount(0);
+ await card.click();await expect(card.locator('.train-marker')).toHaveText('На станции');
+ movement.status='INCOMING_AT';await page.clock.runFor(16000);
+ await expect(card.locator('.eta')).toHaveText('Подъезжает');
+ await page.clock.runFor(27000);await expect(card).toHaveAttribute('data-trip','next',{timeout:1000});
+ await expect(card.locator('.train-marker')).toHaveCount(0);
+});
+test('train is shown on its route with distance; GTFS loss leaves Renfe intact',async({page})=>{
+ const movement={status:'IN_TRANSIT_TO',here:false,remaining:2,stopId:'a',name:'Sol',measuredAt:iso(0),expiresAt:iso(1)};
+ const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
+ const first={...train('Humanes',6,'realtime'),tripId:'live',movement,routeIndex:0};
+ await openBoard(page,{arrivals:[first],routes:[route]});
+ const card=page.locator('.arrival').first();await expect(card.locator('.train-progress')).toContainText('До вас: 2');
+ await card.click();await expect(card.locator('.route-stop').first().locator('.train-marker')).toHaveText('В пути к станции');
+ delete first.movement;await page.clock.runFor(16000);
+ await expect(card.locator('.train-progress,.train-marker')).toHaveCount(0);await expect(card).toHaveAttribute('data-trip','live');
+});
+
 test('estimates are distinct from scheduled trains before and after promotion',async({page})=>{
  await openBoard(page,{backup:true,backupReason:'unavailable',arrivals:[
   train('Humanes',1,'estimated'),train('Humanes',6,'schedule'),

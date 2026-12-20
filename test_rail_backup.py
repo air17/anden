@@ -83,7 +83,8 @@ class Fallback(unittest.TestCase):
                 list(pool.map(lambda _:rb.feeds(),range(10)))
             self.assertEqual(fetch.call_count,2)
 
-    def test_failover(self):
+    @patch('rail_backup.warm')
+    def test_failover(self, _warm):
         with patch.object(rp,'_renfe_board',side_effect=rp.RenfeUpstreamError()), \
                 patch('rail_backup.fetch',return_value={'backup':True}):
             self.assertEqual(rp.fetch_arrivals(self.station)['backupReason'],'unavailable')

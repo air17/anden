@@ -3,8 +3,8 @@ import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
-import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=41';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=75';
+import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=80';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=80';
 import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
@@ -291,7 +291,25 @@ function wireStops(panel,path,line){
   row.onkeydown=e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();askStation(id,line);}};
  });
 }
+const trainWords={
+ ru:['На станции','Подъезжает','В пути к станции','До вас','На станции','Подъезжает к станции','Положение поезда'],
+ en:['At station','Arriving','En route to','Stops to you','At','Approaching','Train position'],
+ es:['En estación','Entrando','En camino a','Paradas hasta aquí','En','Llegando a','Posición del tren'],
+ fr:['En gare','En approche','En route vers','Arrêts avant vous','À','À l’approche de','Position du train'],
+ uk:['На станції','Під’їжджає','У дорозі до станції','До вас','На станції','Під’їжджає до станції','Положення поїзда'],
+ zh:['已到站','正在进站','正在驶往','剩余站数','停靠','即将到达','列车位置']
+};
+function movementText(m,full=false){
+ const words=trainWords[lang]??trainWords.en;
+ const index=m.status==='STOPPED_AT'?0:m.status==='INCOMING_AT'?1:2;
+ if(!full)return words[index];
+ const label=words[index===2?2:index+4];
+ return `${label} ${m.name} · ${words[3]}: ${m.remaining}`;
+}
 function renderEta(eta,a){
+ if(renfe&&a.movement?.here){
+  eta.replaceChildren(el('span','train-here '+a.movement.status,movementText(a.movement)));return;
+ }
  const numeric=typeof a.minutes==='number'&&a.minutes>0;
  const label=timeLabel(a.minutes),cls=numeric?'eta-number':'eta-word';
  if(eta.firstElementChild?.className!==cls||eta.firstElementChild?.textContent!==label){
@@ -336,14 +354,18 @@ function render(data,{updateStatus=true}={}){
   const eta=el('span','eta');renderEta(eta,a);
   if(renfe){
    if(a.nextStop)direction.append(el('span','next-stop',t('nextStop',{stop:a.nextStop})));
-   direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
-   if(a.prediction==='estimated')direction.append(el('span','renfe-estimated',t('renfeEstimated')));
-   else if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
+   if(a.movement&&!a.movement.here)direction.append(el('span','train-progress',movementText(a.movement,true)));
+   if(!a.positionOnly&&(!a.movement?.here||Date.parse(a.departureAt)>Date.now())){
+    direction.append(el('span','renfe-departure',t('renfeDepartureAt',{time:departureClock(a.departureAt,lang)})));
+    if(a.prediction==='estimated')direction.append(el('span','renfe-estimated',t('renfeEstimated')));
+    else if(a.realtime!==true){card.classList.add('timetable-card');card.append(scheduleIcon());direction.append(el('span','renfe-scheduled',t('renfeScheduled')));}
+   }
   }
   if(typeof a.nextMinutes==='number'){
    const nextText=renfe?t('renfeNextAt',{time:departureClock(a.nextArrival.departureAt,lang)}):a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
    const following=el('span','next-train',nextText);
-   if(renfe){
+   if(renfe&&a.nextArrival?.movement?.here)following.textContent=movementText(a.nextArrival.movement);
+   else if(renfe){
     const track=a.nextArrival?.platform;
     if(track!==a.platform||(track&&a.nextArrival?.direction!==a.direction))following.append(' · ',track?trackLabel(track,a.nextArrival?.direction):t('unknownPlatform'));
     if(a.nextArrival.realtime!==true)following.append(` · ${t(a.nextArrival.prediction==='estimated'?'renfeEstimated':'renfeScheduled')}`);
@@ -355,6 +377,11 @@ function render(data,{updateStatus=true}={}){
   card.append(direction,eta);
   const hint=renfe?el('span','forecast-hint',forecastHint(a)):null;
   if(hint){
+   if(a.movement){
+    const measured=new Date(a.movement.measuredAt).toLocaleTimeString(lang,{timeZone:'Europe/Madrid',hour12:false});
+    if(a.positionOnly)hint.textContent='';
+    hint.append(el('span','train-source',`${(trainWords[lang]??trainWords.en)[6]} · GTFS · ${measured}`));
+   }
    hint.id=`forecast-hint-${index}`;hint.hidden=true;hint.setAttribute('role','tooltip');
    card.setAttribute('aria-describedby',hint.id);card.append(hint);
   }
@@ -366,9 +393,17 @@ function render(data,{updateStatus=true}={}){
    card.setAttribute('aria-expanded','true');openForecastCard=card;
    const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);wireStops(panel,path,a.line);decorate();
    const list=panel.querySelector('.route-list');
+   if(renfe&&a.movement&&list){
+    const i=path.stopIds?.indexOf(a.movement.stopId);
+    const stop=list.querySelectorAll('.route-stop')[i];
+    if(stop){
+     stop.classList.add('train-location',a.movement.status);
+     stop.append(el('span','train-marker',movementText(a.movement)));
+    }
+   }
    if(list)requestAnimationFrame(()=>{
     if(!list.isConnected)return;
-    const selectedStop=list.querySelector('[aria-current]');
+    const selectedStop=list.querySelector('.train-location')??list.querySelector('[aria-current]');
     list.scrollTop=scroll??Math.max(0,selectedStop.offsetTop-list.clientHeight*.28);
    });
   }

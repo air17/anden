@@ -126,7 +126,9 @@ class NetworkTests(unittest.TestCase):
                 renfe.official_json('https://evil.test')
             get.assert_not_called()
 
-    def test_fetch_cache_busting_and_source(self):
+    @patch('rail_backup.warm')
+    @patch('rail_backup.optional_feeds',return_value=((None,{}),(None,{})))
+    def test_fetch_cache_busting_and_source(self, _feeds, _warm):
         with patch.object(renfe, 'official_json', return_value=board([])) as get:
             result = renfe.fetch_arrivals(STATION)
         self.assertRegex(get.call_args.args[0], r'/35702.json\?v=\d+$')

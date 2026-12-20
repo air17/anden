@@ -1,5 +1,5 @@
 import {displayArrivals} from './utils.mjs?v=75';
-import {displayRenfeArrivals} from './renfe-utils.mjs?v=41';
+import {displayRenfeArrivals} from './renfe-utils.mjs?v=80';
 
 // Heuristic display suppression, not proof that two source rows are one train.
 function suppressFamilyDuplicates(arrivals,now){
@@ -16,7 +16,7 @@ function suppressFamilyDuplicates(arrivals,now){
   if(!live.has(group))live.set(group,[]);
   live.get(group).push({line:line(a),time});
  }
- return arrivals.filter(a=>a.realtime===true||a.prediction==='estimated'||!(live.get(key(a))??[]).some(b=>b.line!==line(a)&&Math.abs(b.time-Date.parse(a.departureAt))<=300_000));
+ return arrivals.filter(a=>a.movement?.here||a.realtime===true||a.prediction==='estimated'||!(live.get(key(a))??[]).some(b=>b.line!==line(a)&&Math.abs(b.time-Date.parse(a.departureAt))<=300_000));
 }
 
 export function filterBoard(arrivals,network,lines=null,now=Date.now()){

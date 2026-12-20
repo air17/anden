@@ -57,6 +57,7 @@ class API(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import patch
         from renfe_provider import RenfeUpstreamError
         url='/api/renfe/arrivals?station=18000'
+        self.enterContext(patch('rail_backup.warm'))
         with patch('renfe_provider.official_json',side_effect=RenfeUpstreamError('private')), \
              patch('rail_backup.fetch',return_value={'backup':True,'arrivals':[]}) as reserve, \
              patch('requests.get') as other_request:

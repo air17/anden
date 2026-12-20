@@ -147,7 +147,9 @@ The backend reads the official station departure board, for example:
 https://tiempo-real.renfe.com/renfe-json-cutter/write/salidas/estacion/35702.json
 ```
 
-When the operator request fails or a nonempty feed is over five minutes old, the backup uses the Madrid GTFS calendar and stop times (`renfe_directions.py`) plus shared Renfe `trip_updates.json` and `vehicle_positions.json` snapshots. A valid empty operator board stays empty. The next refresh always tries the operator again.
+When the operator request fails or a nonempty feed is over five minutes old, the backup uses the Madrid GTFS calendar and stop times (`renfe_directions.py`) plus shared Renfe `trip_updates.json` and `vehicle_positions.json` snapshots. A valid empty operator board never triggers timetable fallback. A fresh GTFS-RT vehicle entering or stopped at the exact station can still be displayed as a position-only row, without a guessed departure or platform.
+
+On normal boards, Renfe forecasts win. Optional GTFS-RT supplements timetable-only rows and shows progress along the ordered route. Positions expire after 60 seconds; matching requires a unique stop and trip on the appropriate service day. Position-only rows require a boardable stop, STOPPED_AT or INCOMING_AT and a predicted or planned departure between five minutes ago and two minutes ahead. Early origin assignments are hidden. The refresh is shared and asynchronous; a missing index or feed must not suppress the primary board. The next refresh always tries the operator again.
 
 The backup shows a two-hour window. A direct update to the selected stop’s **departure** is `realtime`; a delay carried from the same train at an earlier stop, or inferred from arrival versus scheduled arrival, is `estimated`. With no usable update, `schedule` is timetable only. GPS indicates activity, never a departure time or a track. A predicted departure is not proof of actual departure. The fallback needs a current timetable index; rebuild it before deploying a schema change.
 

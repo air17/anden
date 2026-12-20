@@ -132,6 +132,11 @@ def fetch_arrivals(station, monitor=None):
     import rail_backup
     start = time.monotonic()
     primary = None
+    station_id(station['id'])
+    try:
+        rail_backup.warm()
+    except RuntimeError:
+        pass  # The optional worker must not block the primary board.
     try:
         primary, had_predictions = _renfe_board(station)
         stale = had_predictions and time.time() - datetime.fromisoformat(primary['generatedAt']).timestamp() > 300
@@ -141,7 +146,7 @@ def fetch_arrivals(station, monitor=None):
     if monitor:
         monitor.source('renfe_board', time.monotonic()-start, reason)
     if not reason:
-        return primary
+        return rail_backup.supplement(primary) if 'station' in primary else primary
     start = time.monotonic()
     try:
         backup = rail_backup.fetch(station)

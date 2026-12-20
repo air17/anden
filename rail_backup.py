@@ -165,12 +165,61 @@ def continuation(db, trip, day, sid, seq, departure, updates):
                       (outgoing,day)).fetchone()[0]
 
 
-def build(db, station, now, feeds_data):
+def movement(gps, feed_stamp, path, sid, now, when):
+    status = gps.get('currentStatus')
+    measured = number(gps.get('timestamp',feed_stamp))
+    if status not in ('STOPPED_AT','INCOMING_AT','IN_TRANSIT_TO') or not measured or not feed_stamp:
+        return None
+    stamp = min(measured,feed_stamp)
+    if not -10 <= now-stamp < 60 or measured > now+10:
+        return None
+    ids = [stop for stop,_ in path]
+    stop = gps.get('stopId')
+    if ids.count(stop)!=1 or ids.count(sid)!=1:
+        return None
+    pos, target = ids.index(stop), ids.index(sid)
+    # Origin platforms can have several future trips pre-positioned in the feed.
+    if pos>target or (pos==target and not -300 <= when-now <= 120):
+        return None
+    at_board = pos==target and status!='IN_TRANSIT_TO'
+    return dict(stopId=stop, name=path[pos][1], status=status, here=at_board,
+                remaining=target-pos+int(status!='STOPPED_AT'), measuredAt=iso(stamp), expiresAt=iso(stamp+60))
+
+
+def combine(primary, extra):
+    rows = [dict(r) for r in primary['arrivals']]
+    paths = list(primary.get('routes',[]))
+    existing = {r['tripId']:r for r in rows}
+    for item in extra['arrivals']:
+        move = item.get('movement')
+        row = existing.get(item['tripId'])
+        if row is None:
+            if not move or not move['here']:
+                continue
+            row = dict(item,positionOnly=True)
+            if 'routeIndex' in row:
+                paths.append(extra['routes'][row['routeIndex']])
+                row['routeIndex'] = len(paths)-1
+            rows.append(row)
+        elif row['line']==item['line'] and row['scheduleAt']==item['scheduleAt']:
+            if not row['realtime'] and item['prediction']!='schedule' and not (move and move['here']):
+                row['originalTime'] = {key:row.get(key) for key in ('departureAt','generatedAt','minutes')}
+                for key in ('departureAt','prediction','realtime','generatedAt','minutes'):
+                    row[key] = item[key]
+            if move and (not move['here'] or not row['realtime'] or
+                         datetime.fromisoformat(row['departureAt']).timestamp() <=
+                         datetime.fromisoformat(move['measuredAt']).timestamp()+180):
+                row['movement'] = move
+    rows.sort(key=lambda r:datetime.fromisoformat(r['departureAt']).timestamp())
+    return dict(primary,arrivals=rows,routes=paths)
+
+
+def build(db, station, now, feeds_data, *, live=False):
     sid = station['id']
     today = datetime.fromtimestamp(now,MADRID).strftime('%Y%m%d')
     if not db.execute('SELECT 1 FROM timetable WHERE day=? LIMIT 1',(today,)).fetchone():
         raise Unavailable('No current service calendar')
-    (stamp, updates), (_, vehicles) = feeds_data
+    (stamp, updates), (gps_stamp, vehicles) = feeds_data
     arrivals, routes, destinations = [], {}, {}
     has_links = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='handovers'").fetchone()
     sql = ('SELECT t.trip,t.day,t.route,t.line,t.seq,r.stops,t.boarding,t.departure FROM timetable t '
@@ -198,9 +247,12 @@ def build(db, station, now, feeds_data):
         if forecast is None:
             continue
         when, kind = forecast
-        if not now <= when <= now+7200:
-            continue
         path = json.loads(path)
+        move = movement(gps,gps_stamp,path,sid,now,when) if live else None
+        if move and move['stopId']==stops[0][0] and stops[0][2]>now+120:
+            move = None  # Trips can be assigned at the origin well before service.
+        if not now <= when <= now+7200 and not (move and move['here']):
+            continue
         destination, name = path[-1]
         if onward:
             if index != len(events)-1:
@@ -214,9 +266,11 @@ def build(db, station, now, feeds_data):
         vehicle_id = vehicle.get('id') if isinstance(vehicle,dict) else None
         arrivals.append(dict(line=line, destination=name, platform=None, tripId=trip,
                              trainId=vehicle_id if isinstance(vehicle_id,str) else None,
-                             scheduleAt=iso(stops[index][2]), departureAt=iso(when), minutes=int((when-now)//60),
+                             scheduleAt=iso(stops[index][2]), departureAt=iso(when), minutes=max(0,int((when-now)//60)),
                              nextMinutes=None, prediction=kind, realtime=kind=='realtime', active=bool(update or gps),
                              generatedAt=iso(stamp) if kind!='schedule' else None))
+        if move:
+            arrivals[-1]['movement'] = move
     arrivals.sort(key=lambda r: datetime.fromisoformat(r['departureAt']).timestamp())
     paths = dirs.enrich(arrivals,sid,routes,destinations)
     return dict(station=dict(id=sid,name=station['name']), backup=True, arrivals=arrivals, routes=paths,
@@ -224,10 +278,49 @@ def build(db, station, now, feeds_data):
                 updatedAt=datetime.fromtimestamp(stamp,MADRID).strftime('%H:%M:%S') if stamp else '')
 
 
+_refresh = ThreadPoolExecutor(max_workers=1,thread_name_prefix='rail-refresh')
+_refresh_lock = threading.Lock()
+_pending = None
+
+
+def warm():
+    global _pending
+    with _refresh_lock:
+        if _pending is None or (_pending.done() and (_snapshot is None or time.monotonic()-_snapshot[0]>=20)):
+            _pending = _refresh.submit(feeds)
+        return _pending
+
+
+def optional_feeds():
+    # Never queue station requests behind a slow national feed. During a
+    # refresh reuse only recent observations, not the failed refresh result.
+    future = warm()
+    snapshot = _snapshot
+    if not future.done() and snapshot is not None:
+        data = snapshot[1:]
+    else:
+        data = future.result(timeout=.15)
+    now = time.time()
+    return tuple(pair if fresh(pair[0],now) else (None,{}) for pair in data)
+
+
+def supplement(primary):
+    try:
+        data = optional_feeds()
+        if not any(items for _,items in data):
+            return primary
+        with closing(sqlite3.connect(dirs.INDEX.as_uri()+'?mode=ro', uri=True, timeout=.05)) as db:
+            extra = build(db,primary['station'],time.time(),data,live=True)
+        return combine(primary,extra)
+    except Exception:
+        # Enrichment is optional even if the feed schema or local index breaks.
+        return primary
+
+
 def fetch(station):
     try:
         with closing(sqlite3.connect(dirs.INDEX.as_uri()+'?mode=ro', uri=True, timeout=.2)) as db:
             data = feeds()
-            return build(db,station,time.time(),data)
+            return build(db,station,time.time(),data,live=True)
     except (sqlite3.Error, ValueError, OSError) as exc:
         raise Unavailable('GTFS timetable unavailable') from exc
