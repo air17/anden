@@ -12,7 +12,7 @@ export function currentTrain(a,now){
  if(a.originalTime&&!(Date.parse(a.generatedAt)+120000>now)){
   row={...a,...a.originalTime,realtime:false,prediction:'schedule',originalTime:null};
  }
- if(row.movement&&!(Date.parse(row.movement.expiresAt)>now))row={...row,movement:null};
+ if(row.movement&&(row.movement.source!=='coordinates'||!(Date.parse(row.movement.expiresAt)>now)))row={...row,movement:null};
  return row;
 }
 export function displayRenfeArrivals(arrivals,now=Date.now()){

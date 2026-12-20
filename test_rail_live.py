@@ -15,7 +15,10 @@ class Live(unittest.TestCase):
         self.addCleanup(self.db.close)
         rb.dirs.create_index(self.db)
         self.station = dict(id='b',name='B')
-        self.vehicle = dict(timestamp=self.now,stopId='b',currentStatus='STOPPED_AT')
+        self.vehicle: dict = dict(timestamp=self.now,position=dict(latitude=40.44,longitude=-3.69))
+        points=[(40.46,-3.69),(40.44,-3.69),(40.42,-3.69)]
+        self.db.execute('INSERT INTO tracks VALUES (1,?)',(json.dumps(rb.dirs.track_geometry(points,points)),))
+        self.db.execute("INSERT INTO trip_track VALUES ('t',1)")
         self.change = {}
         self.db.execute('INSERT INTO runs VALUES (?,?)',('t',json.dumps(list(zip('abc','ABC')))))
         for seq,stop in enumerate('abc'):
@@ -28,22 +31,52 @@ class Live(unittest.TestCase):
         with patch.object(rb.dirs,'enrich',return_value=[]):
             return rb.build(self.db,self.station,self.now,data,live=True)
 
+    def test_coordinates_override_renfe_codes(self):
+        path = list(zip('abc','ABC'))
+        points = [(40.46,-3.69),(40.44,-3.69),(40.42,-3.69)]
+        track = rb.dirs.track_geometry(points,points)
+        def locate(lat,lon=-3.69):
+            v=dict(self.vehicle,position=dict(latitude=lat,longitude=lon))
+            return rb.movement(v,self.now,path,'b',self.now,self.now,track)
+        self.vehicle.update(stopId='c',currentStatus='STOPPED_AT')
+        m=locate(40.445)
+        self.assertEqual((m['stopId'],m['fromStopId'],m['status']),('b','a','IN_TRANSIT_TO'))
+        self.assertAlmostEqual(m['progress'],.75,places=2)
+        self.vehicle={'timestamp':self.now}
+        self.assertEqual(locate(40.445),m)
+        self.assertIsNone(locate(40.437))
+        self.assertIsNone(locate(40.445,-3.4))
+        self.assertIsNone(locate(float('nan')))
+        self.assertIsNone(locate(None))
+        self.assertEqual(locate(40.44)['status'],'STOPPED_AT')
+        self.assertEqual(locate(40.443)['status'],'INCOMING_AT')
+
+    def test_bend_and_reversed_shape(self):
+        stations=[(40.44,-3.69),(40.42,-3.69)]
+        curve=[stations[1],(40.43,-3.70),stations[0]]
+        track=rb.dirs.track_geometry(stations,curve)
+        position=dict(latitude=40.435,longitude=-3.695)
+        m=rb.movement(dict(position=position),self.now,[('a','A'),('b','B')],
+                      'b',self.now,self.now,track)
+        self.assertAlmostEqual(m['progress'],.25,places=2)
+        self.assertIsNone(rb.dirs.track_geometry(stations,[]))
+
     def test_priority_and_count(self):
-        self.vehicle.update(stopId='a',currentStatus='IN_TRANSIT_TO')
+        self.vehicle['position']['latitude']=40.45
         self.change['delay']=120
         train=dict(tripId='t',line='C1',platform='5',destination='Short',realtime=False,
                    scheduleAt=rb.iso(self.now-40),departureAt=rb.iso(self.now+30))
         def merged():
             return rb.combine(dict(arrivals=[train]),self.live())['arrivals'][0]
         row=merged()
-        self.assertEqual(row['movement']['remaining'],2)
+        self.assertEqual(row['movement']['remaining'],1)
         self.assertEqual(row['prediction'],'estimated')
         self.assertEqual(row['departureAt'],rb.iso(self.now+80))
         self.assertEqual(row['destination'],'Short')
         self.assertEqual(row['platform'],'5')
         train['realtime']=True
         self.assertEqual(merged()['departureAt'],train['departureAt'])
-        self.vehicle.update(stopId='b',currentStatus='STOPPED_AT')
+        self.vehicle['position']['latitude']=40.44
         self.change['delay']=900
         self.assertNotIn('movement',merged())
 
@@ -56,19 +89,19 @@ class Live(unittest.TestCase):
             feeds.assert_called_once()
 
     def test_origin_preassignment_is_not_progress(self):
-        self.vehicle.update(stopId='a',currentStatus='STOPPED_AT')
+        self.vehicle['position']['latitude']=40.46
         self.db.execute('UPDATE timetable SET arrival=arrival+1200,departure=departure+1200')
         self.assertNotIn('movement',self.live()['arrivals'][0])
 
     def test_only_confirmed_past_departure(self):
         for state in ('STOPPED_AT','INCOMING_AT'):
-            self.vehicle['currentStatus']=state
+            self.vehicle['position']['latitude']=40.44 if state=='STOPPED_AT' else 40.443
             rows=rb.combine({'arrivals':[],'routes':[]},self.live())['arrivals']
             self.assertEqual(len(rows),1)
             self.assertEqual(rows[0]['movement']['status'],state)
             self.assertTrue(rows[0]['positionOnly'])
             self.assertIsNone(rows[0]['platform'])
-        for change in (dict(stopId='c'),dict(timestamp=self.now-80),dict(currentStatus='IN_TRANSIT_TO'),
+        for change in (dict(position={}),dict(timestamp=self.now-80),dict(position=dict(latitude=40.45,longitude=-3.69)),
                        dict(trip={'startDate':'20261219'}),dict(trip={'routeId':'bad'})):
             with patch.dict(self.vehicle,change):
                 self.assertFalse(self.live()['arrivals'])
@@ -76,5 +109,5 @@ class Live(unittest.TestCase):
         self.assertFalse(self.live()['arrivals'])
         self.change.clear()
         self.station['id']='c'
-        self.vehicle['stopId']='c'
+        self.vehicle['position']['latitude']=40.42
         self.assertFalse(self.live()['arrivals'])

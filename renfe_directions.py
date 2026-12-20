@@ -1,4 +1,5 @@
 """Madrid GTFS: build separately, query read-only, never block the board on a download."""
+import math
 import csv
 import json
 import io
@@ -103,7 +104,52 @@ def handovers(sequences, trips, routes):
     return result
 
 
+def metres(lat, lon):
+    # Local metric plane for the Madrid network; coordinates in north/east metres.
+    return ((lat-40)*111100, (lon+4)*84600)
+
+
+def project(point, line):
+    """Cross-track error and distance along a polyline with cumulative metres."""
+    x,y = point
+    best = (math.inf,0.)
+    for (a,b,start),(c,d,end) in zip(line,line[1:]):
+        dx,dy = c-a,d-b
+        size = dx*dx+dy*dy
+        if not size:
+            continue
+        fraction = min(1.,max(0.,((x-a)*dx+(y-b)*dy)/size))
+        error = math.hypot(x-a-dx*fraction,y-b-dy*fraction)
+        best = min(best,(error,start+fraction*(end-start)))
+    return best
+
+
+def track_geometry(stations, shape):
+    if len(stations)<2 or not all(stations) or len(shape)<2:
+        return None
+    line = []
+    for lat,lon in shape:
+        x,y = metres(lat,lon)
+        length = line[-1][2]+math.dist(line[-1][:2],(x,y)) if line else 0.
+        line.append((x,y,length))
+    points = [metres(*s) for s in stations]
+    offsets = [project(p,line) for p in points]
+    if any(error>350 for error,_ in offsets):
+        return None
+    marks = [m for _,m in offsets]
+    # Some published shape IDs have the opposite orientation to the trip.
+    if marks[-1]<marks[0]:
+        length = line[-1][2]
+        line = [(x,y,length-m) for x,y,m in reversed(line)]
+        marks = [length-m for m in marks]
+    if any(b<=a for a,b in zip(marks,marks[1:])):
+        return None
+    return points,marks,line
+
+
 def create_index(db):
+    db.execute('CREATE TABLE tracks(id INTEGER PRIMARY KEY, geometry TEXT NOT NULL)')
+    db.execute('CREATE TABLE trip_track(trip TEXT PRIMARY KEY, track INTEGER NOT NULL)')
     db.execute('CREATE TABLE handovers(incoming TEXT PRIMARY KEY, outgoing TEXT UNIQUE NOT NULL)')
     db.execute('CREATE TABLE timetable(trip TEXT,day TEXT,station TEXT,seq INTEGER,'
                'arrival INTEGER,departure INTEGER,boarding INTEGER,route TEXT,line TEXT,'
@@ -186,9 +232,27 @@ def build(archive, db, today):
                     dates.remove(day)
     routes = {r['route_id']:r['route_short_name'] for r in rows(archive,'routes')
               if r['route_id'].startswith('10T')}
-    trips = {t['trip_id']:(t['route_id'], t['service_id'], t.get('block_id') or t['trip_id']) for t in rows(archive,'trips')
-             if t['route_id'] in routes and t['service_id'] in services}
-    names = {r['stop_id']:r['stop_name'] for r in rows(archive,'stops')}
+    trips, shape_ids, names, coords = {}, {}, {}, {}
+    for t in rows(archive,'trips'):
+        if t['route_id'] in routes and t['service_id'] in services:
+            trip = t['trip_id']
+            trips[trip] = t['route_id'],t['service_id'],t.get('block_id') or trip
+            shape_ids[trip] = t.get('shape_id')
+    for r in rows(archive,'stops'):
+        names[r['stop_id']] = r['stop_name']
+        try:
+            coords[r['stop_id']] = float(r['stop_lat']),float(r['stop_lon'])
+        except (KeyError,ValueError,TypeError):
+            continue
+    shapes, tracks = defaultdict(list), {}
+    needed = set(shape_ids.values())
+    if 'shapes.txt' in archive.namelist():
+        for r in rows(archive,'shapes'):
+            if r.get('shape_id') in needed:
+                try:
+                    shapes[r['shape_id']].append((int(r['shape_pt_sequence']),float(r['shape_pt_lat']),float(r['shape_pt_lon'])))
+                except (KeyError,ValueError,TypeError):
+                    continue
     events = {}
     sequences = defaultdict(list)
     for r in rows(archive,'stop_times'):
@@ -217,6 +281,15 @@ def build(archive, db, today):
                 db.execute('INSERT INTO timetable VALUES (?,?,?,?,?,?,?,?,?)',
                            (trip, day.strftime('%Y%m%d'), stop, seq, epoch(midnight, arrival),
                             epoch(midnight, clock), pickup and seq != sequence[-1][0], route, line))
+        shape = shape_ids[trip]
+        key = shape,tuple(s for _,s,_ in sequence)
+        if key not in tracks:
+            geometry = track_geometry([coords.get(s) for s in key[1]],
+                                      [(x,y) for _,x,y in sorted(shapes[shape])])
+            tracks[key] = (db.execute('INSERT INTO tracks(geometry) VALUES (?)',
+                                      (json.dumps(geometry),)).lastrowid if geometry else None)
+        if tracks[key]:
+            db.execute('INSERT INTO trip_track VALUES (?,?)',(trip,tracks[key]))
         full = through_run(sequence, blocks[service,block])
         db.execute('INSERT INTO runs VALUES (?,?)', (trip,json.dumps([(s,names.get(s)) for _,s,_ in full],ensure_ascii=False)))
         # The handover stop is also a departure under the first line's trip ID.

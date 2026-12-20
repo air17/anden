@@ -1,5 +1,5 @@
 import {displayArrivals} from './utils.mjs?v=75';
-import {displayRenfeArrivals} from './renfe-utils.mjs?v=80';
+import {displayRenfeArrivals} from './renfe-utils.mjs?v=83';
 
 // Heuristic display suppression, not proof that two source rows are one train.
 function suppressFamilyDuplicates(arrivals,now){

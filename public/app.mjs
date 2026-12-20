@@ -3,8 +3,8 @@ import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
-import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=80';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=80';
+import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=83';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=83';
 import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
@@ -302,6 +302,15 @@ function movementText(m){
  const words=trainWords[lang]??trainWords.en;
  return words[m.status==='STOPPED_AT'?0:m.status==='INCOMING_AT'?1:2];
 }
+function placeTrain(list){
+ const icon=list?.querySelector('.train-marker[data-progress]');
+ if(!icon)return;
+ const stop=icon.parentElement,prev=stop.previousElementSibling;
+ if(!prev)return;
+ const center=row=>row.offsetTop+row.offsetHeight/2;
+ const distance=center(stop)-center(prev);
+ icon.style.top=`${stop.offsetHeight/2-distance*(1-Number(icon.dataset.progress))}px`;
+}
 function trainMarker(m){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  svg.setAttribute('class','train-marker');svg.setAttribute('viewBox','0 0 20 20');
@@ -391,11 +400,17 @@ function render(data,{updateStatus=true}={}){
     const stop=list.querySelectorAll('.route-stop')[i];
     if(stop){
      stop.classList.add('train-location',a.movement.status);
-     stop.append(trainMarker(a.movement));
+     const marker=trainMarker(a.movement);
+     if(i>0&&path.stopIds[i-1]===a.movement.fromStopId&&Number.isFinite(a.movement.progress)){
+      marker.dataset.progress=String(a.movement.progress);
+     }
+     stop.append(marker);
+     if(list.isConnected)placeTrain(list);
     }
    }
    if(list)requestAnimationFrame(()=>{
     if(!list.isConnected)return;
+    placeTrain(list);
     const selectedStop=list.querySelector('.train-location')??list.querySelector('[aria-current]');
     list.scrollTop=scroll??Math.max(0,selectedStop.offsetTop-list.clientHeight*.28);
    });
@@ -426,7 +441,7 @@ function render(data,{updateStatus=true}={}){
   if(!directionsExpanded)controls.append(el('p','directions-summary',t('hiddenNearest',{minutes:waitValue(board.nextHidden.minutes,lang)})));
   fragment.append(controls);
  }
- $('arrivals').replaceChildren(fragment);if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
+ $('arrivals').replaceChildren(fragment);if(renfe&&openRouteCard)placeTrain(openRouteCard.querySelector('.route-list'));if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
  $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
 }
  document.addEventListener('click',event=>{if(openRouteCard&&!event.composedPath().includes(openRouteCard))closeRoute();});

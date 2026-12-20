@@ -14,7 +14,7 @@ async function openBoard(page,board){
 }
 
 test('live position holds a departed row only until the observation expires',async({page})=>{
- const movement={status:'STOPPED_AT',here:true,remaining:0,stopId:station.id,name:station.name,measuredAt:iso(0),expiresAt:iso(.7)};
+ const movement={source:'coordinates',status:'STOPPED_AT',here:true,remaining:0,stopId:station.id,name:station.name,measuredAt:iso(0),expiresAt:iso(.7)};
  const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
  const first={...train('Humanes',-1,'schedule'),tripId:'held',movement,routeIndex:0,positionOnly:true};
  const next={...train('Humanes',6,'realtime'),tripId:'next'};
@@ -30,19 +30,21 @@ test('live position holds a departed row only until the observation expires',asy
  await expect(card.locator('.train-marker')).toHaveCount(0);
 });
 test('train is shown only on its route; GTFS loss leaves Renfe intact',async({page})=>{
- const movement={status:'IN_TRANSIT_TO',here:false,remaining:2,stopId:'a',name:'Sol',measuredAt:iso(0),expiresAt:iso(1)};
- const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
+ const movement={status:'IN_TRANSIT_TO',source:'coordinates',fromStopId:'z',progress:.75,here:false,remaining:2,stopId:'a',name:'Sol',measuredAt:iso(0),expiresAt:iso(1)};
+ const route={stopIds:['z','a',station.id,'c'],stops:['Origin','Sol',station.name,'Humanes'],current:2};
  const first={...train('Humanes',6,'realtime'),tripId:'live',movement,routeIndex:0};
  await openBoard(page,{arrivals:[first],routes:[route]});
  const card=page.locator('.arrival').first();await expect(card.locator('.train-progress')).toHaveCount(0);await expect(card).not.toContainText('Sol');
- await card.click();await expect(card.locator('.route-stop').first().locator('svg.train-marker')).toBeVisible();
+ await card.click();await expect(card.locator('.route-stop').nth(1).locator('svg.train-marker')).toBeVisible();
  await expect(card.locator('.forecast-hint,.train-source')).toHaveCount(0);
  const dot=await card.locator('.train-location').evaluate(stop=>{
   const circle=getComputedStyle(stop,'::after');
   const marker=stop.querySelector('svg').getBoundingClientRect();
-  return {visible:circle.display!=='none'&&circle.content!=='none',above:marker.bottom<stop.getBoundingClientRect().top+parseFloat(circle.top)};
+  const center=el=>el.getBoundingClientRect().top+el.offsetHeight/2;
+  const ratio=(marker.top+marker.height/2-center(stop.previousElementSibling))/(center(stop)-center(stop.previousElementSibling));
+  return {ratio:Math.round(ratio*100),visible:circle.display!=='none'&&circle.content!=='none',above:marker.top+marker.height/2<center(stop)};
  });
- expect(dot).toEqual({visible:true,above:true});
+ expect(dot).toEqual({visible:true,above:true,ratio:75});
  delete first.movement;await page.clock.runFor(16000);
  await expect(card.locator('.train-progress,.train-marker')).toHaveCount(0);await expect(card).toHaveAttribute('data-trip','live');
 });

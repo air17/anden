@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime
+import math
 import json
 import re
 import sqlite3
@@ -165,25 +166,42 @@ def continuation(db, trip, day, sid, seq, departure, updates):
                       (outgoing,day)).fetchone()[0]
 
 
-def movement(gps, feed_stamp, path, sid, now, when):
-    status = gps.get('currentStatus')
+def movement(gps, feed_stamp, path, sid, now, when, track):
+    """Map only the measured coordinates onto this trip, never vehicle status/stopId."""
     measured = number(gps.get('timestamp',feed_stamp))
-    if status not in ('STOPPED_AT','INCOMING_AT','IN_TRANSIT_TO') or not measured or not feed_stamp:
+    point = gps.get('position')
+    if not track or not isinstance(point,dict) or not measured or not feed_stamp:
         return None
     stamp = min(measured,feed_stamp)
     if not -10 <= now-stamp < 60 or measured > now+10:
         return None
-    ids = [stop for stop,_ in path]
-    stop = gps.get('stopId')
-    if ids.count(stop)!=1 or ids.count(sid)!=1:
+    lat,lon = point.get('latitude'),point.get('longitude')
+    if type(lat) not in (float,int) or type(lon) not in (float,int) or not (39<lat<42 and -6<lon<-2):
         return None
-    pos, target = ids.index(stop), ids.index(sid)
-    # Origin platforms can have several future trips pre-positioned in the feed.
-    if pos>target or (pos==target and not -300 <= when-now <= 120):
+    ids = [item[0] for item in path]
+    points,marks,line = track
+    if len(points)!=len(ids) or ids.count(sid)!=1:
         return None
-    at_board = pos==target and status!='IN_TRANSIT_TO'
-    return dict(stopId=stop, name=path[pos][1], status=status, here=at_board,
-                remaining=target-pos+int(status!='STOPPED_AT'), measuredAt=iso(stamp), expiresAt=iso(stamp+60))
+    target = ids.index(sid)
+    xy = dirs.metres(lat,lon)
+    distance,pos = min((math.dist(xy,p),i) for i,p in enumerate(points))
+    # Status strings are compatibility labels computed locally, not GTFS input.
+    origin,progress = None,1.
+    if distance<=120:
+        status = 'STOPPED_AT'
+    else:
+        error,along = dirs.project(xy,line)
+        if error>250 or not marks[0]<along<marks[-1]:
+            return None
+        pos = next(i for i,m in enumerate(marks) if m>=along)
+        origin = ids[pos-1]
+        progress = (along-marks[pos-1])/(marks[pos]-marks[pos-1])
+        status = 'INCOMING_AT' if marks[pos]-along<=450 else 'IN_TRANSIT_TO'
+    if pos>target or (pos==target and status!='IN_TRANSIT_TO' and not -300<=when-now<=120):
+        return None
+    return dict(stopId=ids[pos],fromStopId=origin,progress=round(progress,4),
+                status=status,here=pos==target and status!='IN_TRANSIT_TO',source='coordinates',
+                remaining=target-pos+int(origin is not None),measuredAt=iso(stamp),expiresAt=iso(stamp+60))
 
 
 def combine(primary, extra):
@@ -221,6 +239,8 @@ def build(db, station, now, feeds_data, *, live=False):
         raise Unavailable('No current service calendar')
     (stamp, updates), (gps_stamp, vehicles) = feeds_data
     arrivals, routes, destinations = [], {}, {}
+    geometry = {}
+    has_tracks = live and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_track'").fetchone()
     has_links = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='handovers'").fetchone()
     sql = ('SELECT t.trip,t.day,t.route,t.line,t.seq,r.stops,t.boarding,t.departure FROM timetable t '
            'JOIN runs r ON r.trip=t.trip WHERE t.station=? AND t.boarding IN (0,1) '
@@ -248,7 +268,16 @@ def build(db, station, now, feeds_data, *, live=False):
             continue
         when, kind = forecast
         path = json.loads(path)
-        move = movement(gps,gps_stamp,path,sid,now,when) if live else None
+        move = None
+        if gps and has_tracks:
+            link = db.execute('SELECT track FROM trip_track WHERE trip=?',(trip,)).fetchone()
+            if link:
+                if link[0] not in geometry:
+                    shape = db.execute('SELECT geometry FROM tracks WHERE id=?',link).fetchone()
+                    geometry[link[0]] = json.loads(shape[0]) if shape else None
+                move = movement(gps,gps_stamp,stops,sid,now,when,geometry[link[0]])
+                if move:
+                    move['name'] = next((name for stop,name in path if stop==move['stopId']),None)
         if move and move['stopId']==stops[0][0] and stops[0][2]>now+120:
             move = None  # Trips can be assigned at the origin well before service.
         if not now <= when <= now+7200 and not (move and move['here']):
