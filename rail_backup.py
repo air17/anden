@@ -197,9 +197,12 @@ def movement(gps, feed_stamp, path, sid, now, when, track):
         origin = ids[pos-1]
         progress = (along-marks[pos-1])/(marks[pos]-marks[pos-1])
         status = 'INCOMING_AT' if marks[pos]-along<=450 else 'IN_TRANSIT_TO'
-    if pos>target or (pos==target and status!='IN_TRANSIT_TO' and not -300<=when-now<=120):
+    # A late train's update may already refer to the NEXT station. In that
+    # case predict() falls back to the old timetable, not proof of departure.
+    # Only an origin can be preassigned before the trip actually starts.
+    if pos>target or (pos==0 and when>now+120 and target==0):
         return None
-    return dict(stopId=ids[pos],fromStopId=origin,progress=round(progress,4),
+    return dict(stopId=ids[pos],atOrigin=pos==0,fromStopId=origin,progress=round(progress,4),
                 status=status,here=pos==target and status!='IN_TRANSIT_TO',source='coordinates',
                 remaining=target-pos+int(origin is not None),measuredAt=iso(stamp),expiresAt=iso(stamp+60))
 
@@ -224,7 +227,7 @@ def combine(primary, extra):
                 row['originalTime'] = {key:row.get(key) for key in ('departureAt','generatedAt','minutes')}
                 for key in ('departureAt','prediction','realtime','generatedAt','minutes'):
                     row[key] = item[key]
-            if move and (not move['here'] or not row['realtime'] or
+            if move and (not move['here'] or not move.get('atOrigin') or not row['realtime'] or
                          datetime.fromisoformat(row['departureAt']).timestamp() <=
                          datetime.fromisoformat(move['measuredAt']).timestamp()+180):
                 row['movement'] = move

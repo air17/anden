@@ -78,7 +78,8 @@ class Live(unittest.TestCase):
         self.assertEqual(merged()['departureAt'],train['departureAt'])
         self.vehicle['position']['latitude']=40.44
         self.change['delay']=900
-        self.assertNotIn('movement',merged())
+        self.assertTrue(merged()['movement']['here'])
+        self.assertEqual(merged()['departureAt'],train['departureAt'])
 
     @patch('rail_backup.warm')
     def test_optional_failure(self, _warm):
@@ -92,6 +93,24 @@ class Live(unittest.TestCase):
         self.vehicle['position']['latitude']=40.46
         self.db.execute('UPDATE timetable SET arrival=arrival+1200,departure=departure+1200')
         self.assertNotIn('movement',self.live()['arrivals'][0])
+
+    def test_late_approach_survives_clock_and_forecast_changes(self):
+        # Sol 27043: timetable 14:58, still 30m from the station at 15:04:46.
+        start = self.now
+        self.db.execute('UPDATE timetable SET arrival=arrival-255,departure=departure-255')
+        for elapsed,lat,delay,expected in [(0,40.443,0,'INCOMING_AT'),
+                                           (20,40.443,0,'INCOMING_AT'),
+                                           (40,40.443,540,'INCOMING_AT'),
+                                           (111,40.44027,0,'STOPPED_AT')]:
+            self.now=start+elapsed
+            self.vehicle.update(timestamp=self.now,position=dict(latitude=lat,longitude=-3.69))
+            self.change['delay']=delay
+            rows=rb.combine({'arrivals':[]},self.live())['arrivals']
+            self.assertEqual([(r['tripId'],r['movement']['status']) for r in rows],[('t',expected)])
+        self.now+=61
+        self.assertFalse(self.live()['arrivals'])
+        self.vehicle.update(timestamp=self.now,position=dict(latitude=40.437,longitude=-3.69))
+        self.assertFalse(self.live()['arrivals'])
 
     def test_only_confirmed_past_departure(self):
         for state in ('STOPPED_AT','INCOMING_AT'):
