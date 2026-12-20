@@ -121,6 +121,11 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   return join([a.lines.join(', '),copy[a.kind]||copy.notice,ends.length===2&&ends.every(Boolean)&&ends.join(' – '),
    affected.join(', '),closed.length&&`${a.kind==='closure'?'':copy.closure+': '}${closed.join(', ')}`,a.bus&&copy.bus]);
  }
+ function upcoming(a){
+  const at=new Intl.DateTimeFormat(lang(),{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Madrid'}).format(Date.parse(a.previewAt||a.start));
+  const type=a.kind==='suspension'?({ru:'Приостановка движения',en:'Service suspension',es:'Suspensión del servicio',fr:'Interruption du service',uk:'Призупинення руху',zh:'暂停运营'}[lang()]):copy[a.kind];
+  return join([`${copy.from} ${at}`,type||copy.change]);
+ }
  function time(value){
   return Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat(lang(),{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(value)):'';
  }
@@ -160,7 +165,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    }else if(number)section.append(' · '+number);
    row.append(section);
   }
-  const start=time(a.start),end=time(a.end);
+  const start=a.opening?'':time(a.start),end=a.opening?'':time(a.end);
   if(start||end)row.append(el('div','incident-time',join([start&&`${copy.from} ${start}`,end&&`${copy.until} ${end}`])));
   row.append(original(a));
   if(Array.isArray(a.sources))for(const source of a.sources){
@@ -179,9 +184,9 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   alerts=(feed?.alerts||[]).filter(a=>{
    if(!a.lines.length||Date.parse(a.end)<=now)return false;
    if(stale&&!a.end&&(!time(feed.updatedAt)||madridDay.format(Date.parse(feed.updatedAt))!==today))return false;
-   const start=Date.parse(a.start);
-   return Number.isFinite(start)?start<=now:!a.planned;
-  }).map(a=>({...a,planned:Date.parse(a.start)>now})).sort((a,b)=>a.planned-b.planned||priority.indexOf(a.kind)-priority.indexOf(b.kind));
+   const start=Date.parse(a.previewAt||a.start);
+   return Number.isFinite(start)?start<=now+1800000:!a.planned;
+  }).map(a=>({...a,planned:Date.parse(a.previewAt||a.start)>now})).sort((a,b)=>a.planned-b.planned||priority.indexOf(a.kind)-priority.indexOf(b.kind));
   const state=stale?copy.stale:'';
   const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
   const here=a=>a.affected.includes(String(selected?.id));
@@ -194,9 +199,17 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    const label=(hourLabels[lang()]||hourLabels.en)[a.closing?0:1];
    const scope=a.networkWide?(network==='metro'?'Metro':'Cercanías'):join([here(a)&&selected.name,here(a)&&fare(selected.id),visible(a).join(', ')]);
    chip.append(symbol('hours'),`${scope} · ${label} ${a.closing||a.opening}`);
+   chip.classList.toggle('is-planned',a.planned);
    bind(chip,[a]);hours.append(chip);
   }
   for(const a of alerts){
+   if(a.planned){
+    const lines=visible(a).filter(line=>here(a)||a.stations.includes(String(selected.id))||interrupted(a,String(selected.id),line)||a.segment.includes(String(selected.id))||(!a.stations.length&&!a.affected.length&&!a.segment.length));
+    if(stale||!lines.length)continue;
+    const chip=el('button','incidents-banner is-planned',join([lines.join(', '),upcoming(a)]));
+    chip.type='button';chip.prepend(symbol('hours'));bind(chip,[a]);hours.append(chip);
+    continue;
+   }
    if(stale||!here(a)||!visible(a).length||!['transferOnly','lift','escalator','skipStop'].includes(a.kind))continue;
    const chip=el('button','incidents-banner',join([visible(a).join(', '),copy[a.kind]]));
    chip.type='button';chip.prepend(symbol(a.kind));bind(chip,[a]);hours.append(chip);
@@ -209,7 +222,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    bind(banner,relevant);banner.replaceChildren(symbol('closure'),copy.closed);
   }else if(!stale){
    for(const line of selected?.lines||[]){
-    const group=alerts.filter(a=>matches(a.lines,line)&&(relevant.includes(a)||interrupted(a,String(selected.id),line)));
+    const group=alerts.filter(a=>!a.planned&&matches(a.lines,line)&&(relevant.includes(a)||interrupted(a,String(selected.id),line)));
     if(!group.length)continue;
     const label=network==='metro'&&/^\d+$/.test(line)?'L'+line:line;
     const chip=el('button','incidents-banner line-outage',join([label,lineOutage[lang()]||lineOutage.en]));
@@ -279,12 +292,12 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   const applicable=alerts.filter(a=>matches(a.lines,train.line)&&(!a.directionId||routed&&a.directionId===ids.at(-1)));
   let cut=Infinity;
   if(simple&&routed&&!stale)for(const a of applicable){
-   if(a.kind!=='shortTurn'||!a.directionId)continue;
+   if(a.planned||a.kind!=='shortTurn'||!a.directionId)continue;
    const end=ids.indexOf(a.affected[0]);
    if(end>current)cut=Math.min(cut,end);
   }
   for(const a of applicable){
-   if(a.kind==='platform'&&a.affected.includes(String(data.station?.id))&&!stale){
+   if(!a.planned&&a.kind==='platform'&&a.affected.includes(String(data.station?.id))&&!stale){
     if(train.platform&&![a.oldPlatform,a.newPlatform].includes(String(train.platform)))continue;
     const node=platformChange(a);bind(node,[a]);card.querySelector('.subline')?.append(node);
    }
@@ -303,6 +316,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    }
    if(!ahead.length)continue;
    relevant.push(a);
+   if(a.planned)continue;
    for(const i of ahead){
     if(!markers.has(i))markers.set(i,[]);
     markers.get(i).push(a);
@@ -311,7 +325,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   if(relevant.length){
    const warning=el('span','incident-warning');
    const {kind,planned}=relevant[0];
-   const text=stale?copy.stale:planned?copy.later:kind==='closure'?copy.closed:copy[kind];
+   const text=stale?copy.stale:planned?upcoming(relevant[0]):kind==='closure'?copy.closed:copy[kind];
    const chip=el('span',planned&&!stale?'is-planned':'',join([text,kind==='shortTurn'&&Number.isFinite(cut)&&join([path.stops[cut],fare(ids[cut])])]));
    if(kind==='suspension'&&!stale&&!planned){
     const alert=relevant[0],section=segments.get(alert);

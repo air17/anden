@@ -541,7 +541,7 @@ $('language-select').addEventListener('change',event=>{
 });
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=76').then(({initIncidents})=>{
+import('./incidents.mjs?v=79').then(({initIncidents})=>{
  notices=initIncidents({network,fare,jumpButton,lang:()=>lang,station:()=>({...selected,allLines:selected.lines,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});

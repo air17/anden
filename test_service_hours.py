@@ -3,6 +3,17 @@ from test_analysis import CAT,RESULT
 from service_hours import hours
 
 class ServiceHours(unittest.TestCase):
+    def test_public_hours_use_clock_not_service_day_midnight(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from incident_analysis import active_only
+        for key,clock,when,end in [('closing','23:00','24T23:00','25T01:30'),('closing','00:30','25T00:30','25T01:30'),('opening','08:00','24T08:00','24T08:00')]:
+            event=dict(start='2026-12-24T00:00:00+01:00',end='2026-12-'+end+':00+01:00',**{key:clock})
+            at=datetime.fromisoformat('2026-12-'+when+':00+01:00').timestamp()
+            for offset,expected in [(-1801,[]),(-1800,[True]),(0,[] if key=='opening' else [False])]:
+                with patch('time.time',return_value=at+offset):
+                    self.assertEqual([a['planned'] for a in active_only(dict(alerts=[event]))['alerts']],expected)
+
     def test_hours(self):
         now='2026-12-17T14:00:00+01:00'
         raw=dict(id='extra:h',network='metro',lines=[],text='El 24 de diciembre Metro de Madrid finalizará el servicio a las 23:00 horas.',url='https://www.metromadrid.es/')

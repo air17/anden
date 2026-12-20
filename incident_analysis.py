@@ -240,12 +240,29 @@ def active_only(feed):
             continue
         if end and end.timestamp()<=now:
             continue
-        if start and start.timestamp()>now:
-            delay=min(delay,start.timestamp()-now)
-            continue
+        # Special hours are stored against the service day, not the clock of the change.
+        if a.get('closing') and start:
+            try:
+                clock=datetime.strptime(a['closing'],'%H:%M').time()
+            except (TypeError,ValueError):
+                continue
+            day=start.date()+timedelta(days=int(clock.hour<5))
+            start=datetime.combine(day,clock,tzinfo=MADRID)
+            a=dict(a,start=start.isoformat())
+        elif a.get('opening') and end:
+            start=end
+            a=dict(a,previewAt=end.isoformat())
         if a.get('planned') and not start:
             continue
-        active.append(dict(a,planned=False))
+        remaining=start.timestamp()-now if start else 0
+        if remaining>1800:
+            delay=min(delay,remaining-1800)
+            continue
+        if remaining>0:
+            delay=min(delay,remaining)
+        if end:
+            delay=min(delay,end.timestamp()-now)
+        active.append(dict(a,planned=remaining>0))
     return dict(feed,alerts=active,refreshInMs=max(250,int(delay*1000)+1))
 
 

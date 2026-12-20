@@ -39,6 +39,29 @@ test('a later restriction today must stay off the board',async({page})=>{
  await expect(page.locator('.incident-warning,.incident-edge,.incident-icon')).toHaveCount(0);
 });
 
+test('30-minute notice is not an active closure or platform change',async({page})=>{
+ const zero=Date.parse('2026-12-17T12:00:00Z');
+ await page.clock.install({time:new Date(zero-1000)});await page.clock.pauseAt(new Date(zero));
+ const start=new Date(zero+1800000).toISOString();
+ const future={...alert,start,planned:true,stations:['35702','20'],lineStops:{C5:['35702']}};
+ await board(page,[future,{...future,id:'p',kind:'platform',affected:['35702'],stations:[],segment:[],oldPlatform:'2',newPlatform:'4'}]);
+ await expect(page.locator('#service-hours .is-planned').first()).toContainText('13:30');
+ await expect(page.locator('.incident-warning')).toContainText('13:30');
+ await page.locator('.destination').first().click();
+ await expect(page.locator('.incident-closed,.incident-edge,.platform-change,.line-outage,.route-bus')).toHaveCount(0);
+ await expect(page.locator('#incidents-banner')).toBeHidden();
+ await page.clock.fastForward(1800000);
+ await expect(page.locator('#incidents-banner')).toBeVisible();
+ await expect(page.locator('.incident-edge').first()).toBeVisible();
+ await expect(page.locator('#service-hours .is-planned')).toHaveCount(0);
+});
+test('Metro: a planned change is visible only on the selected line',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
+ await board(page,[{...alert,lines:['3'],kind:'change',stations:[],segment:[],affected:['410'],planned:true,start:'2026-12-17T12:15:00Z'}],'metro');
+ await expect(page.locator('#service-hours .is-planned')).toContainText('13:15');
+ await page.locator('#service-hours .is-planned').click();
+ await expect(page.locator('#incidents-dialog h3')).toHaveClass('is-planned');
+});
 test('special hours visible without opening a train',async({page})=>{
  await board(page,[{...alert,kind:'change',lines:['3'],stations:[],segment:[],networkWide:true,closing:'23:00',text:'Metro hasta las 23:00',bus:false}],'metro');
  const chip=page.locator('#service-hours button');await expect(chip).toContainText('23:00');

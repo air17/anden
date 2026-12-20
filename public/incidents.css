@@ -17,7 +17,7 @@
 .section-label{min-width:0}.section-ends{display:block;font-weight:600;margin-top:2px}
 .incident-section{margin-top:5px;font-weight:600;font-size:13px}
 .arrival [aria-haspopup=dialog]:focus-visible{outline:2px solid #176153;outline-offset:2px}
-.incident-warning>span.is-planned{background:#edf3f7;color:#31546c;border-color:#d4e1e9}
+.incidents-banner.is-planned,.incident-warning>span.is-planned{background:#edf3f7;color:#31546c;border-color:#d4e1e9}
 @media(min-width:700px){.incident-row{margin-top:14px}}
 .incidents-dialog{width:min(510px,calc(100% - 24px));max-height:85dvh;border:1px solid var(--border);border-radius:22px;padding:0 18px 18px;color:var(--ink);background:var(--bg);overscroll-behavior:contain;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
 .incidents-dialog::backdrop{background:#152c4266;backdrop-filter:blur(4px)}

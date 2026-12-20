@@ -40,6 +40,17 @@ class AnalysisTest(unittest.TestCase):
             self.assertEqual(len(Analysis(self.path).saved['rows']),1)
             manual.assert_not_called()
 
+    def test_preview_boundary(self):
+        from incident_analysis import active_only
+        start=timestamp(time.time()+7200)
+        feed=dict(alerts=[dict(ROW,start=start.isoformat(),planned=True)])
+        for offset,expected in [(-1801,None),(-1800,True),(-1,True),(0,False)]:
+            with patch('time.time',return_value=start.timestamp()+offset):
+                result=active_only(feed)
+                self.assertEqual([x['planned'] for x in result['alerts']],[] if expected is None else [expected])
+                if offset in (-1801,-1):self.assertLessEqual(result['refreshInMs'],1002)
+        self.assertTrue(feed['alerts'][0]['planned'])
+
     def test_timetable_both_modes(self):
         start=timestamp(time.time()+7200);end=timestamp(start.timestamp()+3600)
         data=[dict(ROW,start=start.isoformat(),end=end.isoformat(),planned=True)]
@@ -50,7 +61,7 @@ class AnalysisTest(unittest.TestCase):
             self.ai.start(feed);self.ai.worker.join(3)
             restored=Analysis(self.path)
             self.assertTrue(restored.apply('metro',feed.get('metro'))['alerts'][0]['planned'])
-            for offset,count in [(-1,0),(0,1),(3599,1),(3600,0)]:
+            for offset,count in [(-1801,0),(-1800,1),(-1,1),(0,1),(3599,1),(3600,0)]:
                 with patch('time.time',return_value=start.timestamp()+offset):
                     self.assertEqual(len(restored.public('metro')['alerts']),count)
             self.ai.scheduled(feed,lambda _: [RESULT])
