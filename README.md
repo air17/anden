@@ -151,6 +151,8 @@ When the operator request fails or a nonempty feed is over five minutes old, the
 
 The backup shows a two-hour window. A direct update to the selected stop’s **departure** is `realtime`; a delay carried from the same train at an earlier stop, or inferred from arrival versus scheduled arrival, is `estimated`. With no usable update, `schedule` is timetable only. GPS indicates activity, never a departure time or a track. A predicted departure is not proof of actual departure. The fallback needs a current timetable index; rebuild it before deploying a schema change.
 
+At a cross-line handover (e.g. C2/C8 at Chamartín), GTFS may split one train into two trip IDs. Keep both line entries only for a unique matching service, block, stop, sequence and scheduled departure with pickup on the outgoing leg. The incoming line uses the next segment’s destination. Its estimated handover time excludes station dwell; the outgoing line keeps its own departure. Neither GPS nor a matching minute alone establishes a connection. No operator board is used to calculate the backup.
+
 Countdowns use absolute departure timestamps. A revised departure time is a prediction, not proof that the train has departed. Trains without real-time information are marked as timetable-only. LIVE requires a fresh successful fetch and a source board no older than five minutes.
 
 ### Limitations and attribution

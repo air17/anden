@@ -80,7 +80,31 @@ def itinerary(stops, station, destination):
     return {'stops':[name for _, name in stops[:end+1]], 'stopIds':ids[:end+1], 'current':current}
 
 
+def handovers(sequences, trips, routes):
+    """One unique cross-line continuation in the same service and vehicle block.
+
+    Sharing a platform or departure minute alone is never sufficient. Include
+    the stop sequence in the key: a turnback restarts the numbering.
+    """
+    starts, ends = defaultdict(list), defaultdict(list)
+    for trip, stops in sequences.items():
+        _, service, block = trips[trip]
+        if not block or len(stops) < 2 or stops[0][0] >= stops[-1][0]:
+            continue
+        starts[service, block, stops[0]].append(trip)
+        ends[service, block, stops[-1]].append(trip)
+    result = {}
+    for key in ends.keys() & starts.keys():
+        if len(ends[key]) != 1 or len(starts[key]) != 1:
+            continue
+        first, second = ends[key][0], starts[key][0]
+        if routes[trips[first][0]] != routes[trips[second][0]]:
+            result[first] = second
+    return result
+
+
 def create_index(db):
+    db.execute('CREATE TABLE handovers(incoming TEXT PRIMARY KEY, outgoing TEXT UNIQUE NOT NULL)')
     db.execute('CREATE TABLE timetable(trip TEXT,day TEXT,station TEXT,seq INTEGER,'
                'arrival INTEGER,departure INTEGER,boarding INTEGER,route TEXT,line TEXT,'
                'PRIMARY KEY(trip,day,seq)) WITHOUT ROWID')
@@ -175,14 +199,15 @@ def build(archive, db, today):
     for trip, sequence in sequences.items():
         sequence.sort()
         blocks[trips[trip][1:]].append(sequence)
+    db.executemany('INSERT INTO handovers VALUES (?,?)', handovers(sequences, trips, routes).items())
     for trip, sequence in sequences.items():
         route, service, block = trips[trip]
         line = routes[route]
         side = orientation(line, [s[1] for s in sequence])
         if len(set(s[0] for s in sequence)) != len(sequence):
             continue
-        # Keep terminal arrivals for matching, but never board a terminating
-        # segment twice at a timed through-service handover.
+        # A terminal is not boardable by default. Only a verified continuation
+        # can expose its incoming line at the shared stop.
         for day in services[service]:
             midnight = datetime.combine(day, datetime.min.time())
             for seq, stop, clock in sequence:

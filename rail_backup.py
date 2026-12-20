@@ -91,15 +91,20 @@ def event_delay(event, planned):
     return None
 
 
-def predict(stops, index, update):
+def changes_by_stop(update):
+    changes = update.get('stopTimeUpdate')
+    if not isinstance(changes, list):
+        return {}
+    return {s['stopId']:s for s in changes if isinstance(s,dict) and isinstance(s.get('stopId'),str)}
+
+
+def predict(stops, index, update, handover=False):
     """Use only this trip, at or before this stop. Arrival != departure."""
     planned = stops[index][2]
     delay = number(update.get('delay'))
     if delay is not None and abs(delay)>7200:
         delay = None
-    changes = update.get('stopTimeUpdate')
-    changes = changes if isinstance(changes, list) else []
-    by_stop = {s['stopId']:s for s in changes if isinstance(s,dict) and isinstance(s.get('stopId'),str)}
+    by_stop = changes_by_stop(update)
     for pos,(sid,arrival,departure) in enumerate(stops[:index+1]):
         change = by_stop.get(sid, {})
         relation = change.get('scheduleRelationship')
@@ -118,6 +123,12 @@ def predict(stops, index, update):
         if delta is not None:
             delay = delta
     if delay is not None:
+        if handover:
+            # The incoming line ends here. Estimate its arrival, not a second
+            # dwell on top of it. Only explicit departure updates are live.
+            sid, arrival, _ = stops[index]
+            direct = event_delay(by_stop.get(sid, {}).get('arrival'), arrival)
+            return arrival + (direct if direct is not None else max(0,delay)), 'estimated'
         return planned+delay, 'estimated'
     return planned, 'schedule'
 
@@ -134,6 +145,26 @@ def matching(items, trip, day, route):
     return item
 
 
+def cancelled(update):
+    return update.get('trip',{}).get('scheduleRelationship') in ('CANCELED','CANCELLED','DELETED')
+
+
+def continuation(db, trip, day, sid, seq, departure, updates):
+    # The outgoing segment must allow pickup here. Its own trip remains on the
+    # board under its own line; never borrow its realtime status or platform.
+    row = db.execute('SELECT t.trip,t.route FROM handovers h JOIN timetable t ON t.trip=h.outgoing '
+                     'WHERE h.incoming=? AND t.day=? AND t.seq=? AND t.station=? '
+                     'AND t.departure=? AND t.boarding=1', (trip,day,seq,sid,departure)).fetchone()
+    if not row:
+        return None
+    outgoing, route = row
+    update = matching(updates,outgoing,day,route)
+    if cancelled(update) or changes_by_stop(update).get(sid,{}).get('scheduleRelationship') == 'SKIPPED':
+        return None
+    return db.execute('SELECT station FROM timetable WHERE trip=? AND day=? ORDER BY seq DESC LIMIT 1',
+                      (outgoing,day)).fetchone()[0]
+
+
 def build(db, station, now, feeds_data):
     sid = station['id']
     today = datetime.fromtimestamp(now,MADRID).strftime('%Y%m%d')
@@ -141,12 +172,21 @@ def build(db, station, now, feeds_data):
         raise Unavailable('No current service calendar')
     (stamp, updates), (_, vehicles) = feeds_data
     arrivals, routes, destinations = [], {}, {}
-    sql = ('SELECT t.trip,t.day,t.route,t.line,t.seq,r.stops FROM timetable t JOIN runs r ON r.trip=t.trip '
-           'WHERE t.station=? AND t.boarding=1 AND t.departure BETWEEN ? AND ? ORDER BY t.departure')
-    for trip,day,route,line,seq,path in db.execute(sql,(sid,now-7200,now+14400)):
+    has_links = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='handovers'").fetchone()
+    sql = ('SELECT t.trip,t.day,t.route,t.line,t.seq,r.stops,t.boarding,t.departure FROM timetable t '
+           'JOIN runs r ON r.trip=t.trip WHERE t.station=? AND t.boarding IN (0,1) '
+           'AND t.departure BETWEEN ? AND ? ORDER BY t.departure')
+    for trip,day,route,line,seq,path,boarding,planned in db.execute(sql,(sid,now-7200,now+14400)):
+        onward = None
+        if not boarding:
+            if not has_links:
+                continue
+            onward = continuation(db,trip,day,sid,seq,planned,updates)
+            if not onward:
+                continue
         update = matching(updates,trip,day,route)
         gps = matching(vehicles,trip,day,route)
-        if update.get('trip',{}).get('scheduleRelationship') in ('CANCELED','CANCELLED','DELETED'):
+        if cancelled(update):
             continue
         events = db.execute('SELECT station,arrival,departure,seq FROM timetable WHERE trip=? AND day=? ORDER BY seq',
                             (trip,day)).fetchall()
@@ -154,13 +194,19 @@ def build(db, station, now, feeds_data):
         stops = [r[:3] for r in events]
         if len(set(s[0] for s in stops)) != len(stops):
             continue
-        forecast = predict(stops,index,update)
+        forecast = predict(stops,index,update,handover=bool(onward))
         if forecast is None:
             continue
         when, kind = forecast
         if not now <= when <= now+7200:
             continue
-        destination, name = json.loads(path)[-1]
+        path = json.loads(path)
+        destination, name = path[-1]
+        if onward:
+            if index != len(events)-1:
+                continue
+            destination = onward
+            name = next((label for stop,label in path if stop==onward),None)
         if not name or destination == sid:
             continue
         routes[trip], destinations[trip] = route,destination
