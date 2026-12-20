@@ -42,6 +42,23 @@ if __name__=='__main__':
         removed=materialize(dict(ROW,network='metro',id='c',text='Cambios en Uno y Dos'),
             dict(RESULT,affected=['1','2'],summary=dict(RESULT['summary'],ru='Изменения между Uno и Dos')),CAT,earlier)
         http.control.analysis.saved=dict(rows=[old,removed],updatedAt=earlier)
+        from catalogue_update import bundled, catalogue_report, publish, DEFAULTS
+        from copy import deepcopy
+        original=http.control.request
+        def refresh(name):
+            original(name)
+            if name=='catalogues':
+                old=bundled()
+                new=deepcopy(old)
+                new['metro'][0]['name']='Abrantes Norte'
+                lines={}
+                for row in new['metro']:
+                    for line in row['lines']:
+                        lines.setdefault(line,[]).append(row['id'])
+                new.update(lines=lines,colors=DEFAULTS,updatedAt=timestamp(time.time()).isoformat())
+                new['catalogueReport']=catalogue_report(old,new)
+                publish(http.control.catalogues,new)
+        http.control.request=refresh
         threading.Thread(target=http.serve_forever,daemon=True).start()
         with patch('incident_analysis.extra',return_value=([],[])), \
              patch('incident_analysis.analyze',side_effect=fixture_analysis) as analyze:

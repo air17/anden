@@ -75,23 +75,24 @@ html{scroll-padding-bottom:150px}
 .report-tabs{padding:6px 12px;display:flex;gap:4px;background:white}
 .report-tabs button{font-size:13px;padding:6px;min-height:40px;line-height:1.2}
 .report-tabs button[aria-pressed=false]{background:#eef1f0;color:var(--ink)}
-#changes .active{--accent:#176153}#changes .planned{--accent:#175da5}
-#changes{width:min(540px,94vw);max-height:85dvh;border:0;border-radius:20px;padding:0;background:#f6f5f1;color:var(--ink);box-shadow:0 20px 70px #10273440}
-#changes[open]{display:flex;flex-direction:column}
-#changes::backdrop{background:#10273480;backdrop-filter:blur(4px)}
-#changes>.line{padding:14px 18px;background:white;border-bottom:1px solid var(--border)}
-#changes h2{margin:0}
-#changes .line button{width:40px;min-height:40px;padding:0;border-radius:50%;font-size:23px;background:#edf2f0;color:var(--ink)}
-#change-list{overflow:auto;overscroll-behavior:contain;padding:16px 18px 22px;overflow-wrap:anywhere}
-#changes h3{margin:16px 0 6px;font-size:15px;color:var(--accent)}
-#changes .added{--accent:#176153}#changes .changed{--accent:#175da5}#changes .removed{--accent:#a53c31}
-#changes article{margin-top:9px;padding:13px;background:white;border-radius:12px;border-left:4px solid var(--accent);font-size:14px}
-#changes small{display:block;color:var(--muted)}
-#changes p{margin:5px 0;color:var(--ink);font-size:14px}
-#changes summary{cursor:pointer;color:var(--green);font-weight:600}
-#changes article>div,#changes details{border-top:1px solid var(--border);margin-top:9px;padding-top:8px;font-size:13px}
-#changes .before{color:#94372d}#changes .after{color:var(--green)}
-body:has(#changes[open]){overflow:hidden}
+:is(#changes,#catalogue-changes) .active{--accent:#176153}:is(#changes,#catalogue-changes) .planned{--accent:#175da5}
+:is(#changes,#catalogue-changes){width:min(540px,94vw);max-height:85dvh;border:0;border-radius:20px;padding:0;background:#f6f5f1;color:var(--ink);box-shadow:0 20px 70px #10273440}
+:is(#changes,#catalogue-changes)[open]{display:flex;flex-direction:column}
+:is(#changes,#catalogue-changes)::backdrop{background:#10273480;backdrop-filter:blur(4px)}
+:is(#changes,#catalogue-changes)>.line{padding:14px 18px;background:white;border-bottom:1px solid var(--border)}
+:is(#changes,#catalogue-changes) h2{margin:0}
+:is(#changes,#catalogue-changes) .line button{width:40px;min-height:40px;padding:0;border-radius:50%;font-size:23px;background:#edf2f0;color:var(--ink)}
+#view-catalogue{margin-bottom:10px}
+#change-list,#catalogue-list{overflow:auto;overscroll-behavior:contain;padding:16px 18px 22px;overflow-wrap:anywhere}
+:is(#changes,#catalogue-changes) h3{margin:16px 0 6px;font-size:15px;color:var(--accent)}
+:is(#changes,#catalogue-changes) .added{--accent:#176153}:is(#changes,#catalogue-changes) .changed{--accent:#175da5}:is(#changes,#catalogue-changes) .removed{--accent:#a53c31}
+:is(#changes,#catalogue-changes) article{margin-top:9px;padding:13px;background:white;border-radius:12px;border-left:4px solid var(--accent);font-size:14px}
+:is(#changes,#catalogue-changes) small{display:block;color:var(--muted)}
+:is(#changes,#catalogue-changes) p{margin:5px 0;color:var(--ink);font-size:14px}
+:is(#changes,#catalogue-changes) summary{cursor:pointer;color:var(--green);font-weight:600}
+:is(#changes,#catalogue-changes) article>div,:is(#changes,#catalogue-changes) details{border-top:1px solid var(--border);margin-top:9px;padding-top:8px;font-size:13px}
+:is(#changes,#catalogue-changes) .before{color:#94372d}:is(#changes,#catalogue-changes) .after{color:var(--green)}
+body:has(:is(#changes,#catalogue-changes)[open]){overflow:hidden}
 #monitor{background:#fff;border:1px solid var(--border);border-radius:20px;margin-bottom:18px}
 #monitor summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:16px clamp(14px,3vw,24px);font-size:17px;font-weight:750}
 #monitor summary::-webkit-details-marker{display:none}

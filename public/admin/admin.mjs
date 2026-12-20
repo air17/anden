@@ -157,7 +157,13 @@ function mount(){
    </section>
    <section id="updates">
     <div class="eyebrow">Andén</div><h2>Обновление данных</h2>
-    <div id="jobs"></div><button id="all">Обновить всё</button>
+    <div id="jobs"></div>
+    <button class="outline" id="view-catalogue" hidden>Изменения каталогов</button>
+    <button id="all">Обновить всё</button>
+    <dialog id="catalogue-changes" aria-labelledby="catalogue-title">
+     <div class="line"><h2 id="catalogue-title">Изменения каталогов</h2><button aria-label="Закрыть">×</button></div>
+     <div id="catalogue-list"></div>
+    </dialog>
    </section>
   </div>
   <aside id="run-progress" hidden>
@@ -175,6 +181,8 @@ function mount(){
   button.setAttribute('aria-label','Обновить: '+title);
   button.onclick=()=>request(key);$('#jobs').append(row);
  }
+ $('#catalogue-changes button').onclick=()=>$('#catalogue-changes').close();
+ $('#view-catalogue').onclick=()=>showCatalogue(latest.catalogueReport);
  $('#all').onclick=()=>request('all');
  $('#analyze').onclick=()=>request('analyze');
  $('#view-changes').onclick=()=>showChanges(latest.ai);
@@ -286,9 +294,53 @@ function showChanges(ai,current=false){
  if(!$('#changes').open)$('#changes').showModal();
  list.scrollTop=0;
 }
-let waiting=false;
-function render({networks,jobs,updated,ai}){
+function showCatalogue(report){
+ const list=$('#catalogue-list'),dialog=$('#catalogue-changes');
+ list.replaceChildren();
+ const labels={name:'Название',lines:'Линии и пересадки',lat:'Широта',lon:'Долгота',appId:'ID приложения',route:'Порядок станций',color:'Цвет'};
+ const value=v=>Array.isArray(v)?v.join(', ')||'—':v??'—';
+ function add(parent,tag,text){
+  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+ }
+ add(list,'small',`${report.since?clock(report.since):'Базовый каталог'} → ${clock(report.updatedAt)}`);
+ if(!report.items.length)add(list,'p','Изменений нет.');
+ for(const [kind,title] of [['added','Добавлено'],['changed','Изменено'],['removed','Удалено']]){
+  const items=report.items.filter(item=>item.kind===kind);
+  if(!items.length)continue;
+  const group=add(list,'div','');group.className=kind;
+  add(group,'h3',`${title} · ${items.length}`);
+  for(const item of items){
+   const card=add(group,'article','');
+   const network=item.network==='metro'?'Metro':'Cercanías';
+   add(card,'strong',`${network} · ${item.station||'Линия '+item.line}`);
+   for(const [key,[a,b]] of Object.entries(item.fields)){
+    const field=key==='route'?add(card,'details',''):card;
+    if(key==='route')add(field,'summary',labels.route);
+    if(key==='route'&&kind==='changed'){
+     add(field,'p','Было: '+a).className='before';
+     add(field,'p','Стало: '+b).className='after';
+    }else{
+     const change=kind==='changed'?`${value(a)} → ${value(b)}`:value(kind==='added'?b:a);
+     add(field,'p',`${labels[key]}: ${change}`);
+    }
+   }
+  }
+ }
+ list.scrollTop=0;
+ if(!dialog.open)dialog.showModal();
+}
+
+let waiting=false,waitingCatalogue=false;
+function render({networks,jobs,updated,ai,catalogueReport}){
  if(!$('#anden-admin'))mount();
+ const view=$('#view-catalogue');
+ view.hidden=!catalogueReport;
+ if(catalogueReport)view.textContent=`Последние изменения каталогов · ${catalogueReport.items.length}`;
+ if(jobs.catalogues==='running')waitingCatalogue=true;
+ else if(waitingCatalogue){
+  waitingCatalogue=false;
+  if(jobs.catalogues==='success'&&catalogueReport)showCatalogue(catalogueReport);
+ }
  progress(ai);
  $('#view-changes').hidden=!ai?.report;
  $('#view-current').textContent=`Все текущие · ${ai?.current?.length||0}`;

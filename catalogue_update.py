@@ -266,6 +266,45 @@ def validate(snapshot, previous):
         raise ValueError('Station missing from all line diagrams')
 
 
+def catalogue_report(previous, snapshot):
+    """Diff validated data, not retrieval timestamps or source list ordering."""
+    items = []
+    for network in ('metro', 'renfe'):
+        old, new = ({row['id']: row for row in data[network]} for data in (previous, snapshot))
+        for sid in sorted(old.keys() | new.keys()):
+            left, right = old.get(sid, {}), new.get(sid, {})
+            fields = {}
+            for field in ('name', 'lines', 'lat', 'lon', 'appId'):
+                a, b = left.get(field), right.get(field)
+                if field == 'lines':
+                    a, b = sorted(a or []), sorted(b or [])
+                if a != b:
+                    fields[field] = [a, b]
+            if fields:
+                kind = 'added' if not left else 'removed' if not right else 'changed'
+                items.append(dict(network=network, kind=kind, id=sid,
+                                  station=(right or left)['name'], fields=fields))
+    for section, field in [('lines', 'route'), ('colors', 'color')]:
+        if section not in previous:  # no baseline for topology in the bundled station files
+            continue
+        old, new = previous[section], snapshot[section]
+        for line in sorted(old.keys() | new.keys()):
+            a, b = old.get(line), new.get(line)
+            if field == 'color':
+                a, b = (v.upper() if v else None for v in (a, b))
+            if a == b:
+                continue
+            if field == 'route':
+                def names(data, order):
+                    lookup = {s['id']:s['name'] for s in data['metro']}
+                    return ' → '.join(lookup.get(sid,sid) for sid in order) if order else None
+                a, b = names(previous, a), names(snapshot, b)
+            kind = 'added' if line not in old else 'removed' if line not in new else 'changed'
+            items.append(dict(network='renfe' if line.startswith('C') else 'metro',
+                              kind=kind, line=line, fields={field:[a,b]}))
+    return dict(since=previous.get('updatedAt'), updatedAt=snapshot.get('updatedAt'), items=items)
+
+
 def refresh(path, publish_result):
     previous = bundled()
     if path.exists():
@@ -274,6 +313,7 @@ def refresh(path, publish_result):
         previous = cached
     snapshot = build(previous)
     validate(snapshot, previous)
+    snapshot = dict(snapshot, catalogueReport=catalogue_report(previous, snapshot))
     if publish_result:
         publish(path, snapshot)
     return snapshot

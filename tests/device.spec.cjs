@@ -103,6 +103,14 @@ async function analysisFixture(page){
  await expect(progress).toContainText('Не удалось выполнить анализ');
  await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
  await expect(page.locator('#state')).toHaveText('Ошибка');
+ const catalogue=page.locator('#catalogue-changes');
+ await expect(catalogue).toBeVisible({timeout:8000});
+ await expect(catalogue).toContainText('Abrantes → Abrantes Norte');
+ await expect(catalogue).toContainText('Metro');
+ await page.keyboard.press('Escape');
+ await page.locator('#view-catalogue').click();
+ await expect(catalogue).toBeVisible();
+ await catalogue.getByRole('button',{name:'Закрыть'}).click();
  expect(actions.filter(a=>a==='analyze')).toHaveLength(2);
  page.once('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'Удалить ключ'}).click();await expect(start).toBeDisabled();

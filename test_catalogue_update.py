@@ -10,6 +10,29 @@ import catalogue_update as c
 
 
 class CatalogueTests(unittest.TestCase):
+    def test_report(self):
+        from copy import deepcopy
+        old: dict = dict(metro=[dict(id='1',name='Uno',lines=['2','1'],appId='11'),
+                          dict(id='2',name='Dos',lines=['1'])],renfe=[],
+                   colors={'1':'#FF0000'},lines={'1':['1','2']},updatedAt='old')
+        new = deepcopy(old)
+        new['updatedAt']='new'
+        new['metro'].reverse()
+        new['metro'][1]['lines'].reverse()
+        new['colors']['1']='#ff0000'
+        self.assertEqual(c.catalogue_report(old,new)['items'],[])
+        new['metro'][1].update(name='Uno Norte',appId='12',lines=['1','2','3'])
+        new['renfe'].append(dict(id='30000',name='Tres',lines=['C3']))
+        new['lines']['1'].reverse()
+        new['colors']['1']='#00FF00'
+        report=c.catalogue_report(old,new)
+        self.assertEqual(report['since'],'old')
+        self.assertEqual(len(report['items']),4)
+        self.assertEqual(report['items'][0]['fields']['name'],['Uno','Uno Norte'])
+        self.assertEqual(report['items'][1]['kind'],'added')
+        self.assertEqual(report['items'][2]['fields']['route'],['Uno → Dos','Dos → Uno Norte'])
+        self.assertEqual(report['items'][3]['fields']['color'],['#FF0000','#00FF00'])
+
     def test_atomic_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'catalogues.json'
@@ -88,4 +111,6 @@ class CatalogueTests(unittest.TestCase):
                 c.refresh(path, True)
             with patch.object(c, 'build', return_value=broken), self.assertRaises(ValueError):
                 c.refresh(path, True)
-            self.assertEqual(json.loads(path.read_text()), current)
+            saved=json.loads(path.read_text())
+            self.assertEqual(saved.pop('catalogueReport')['items'],[])
+            self.assertEqual(saved,current)
