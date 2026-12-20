@@ -15,6 +15,15 @@ class API(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.close()
 
+    async def test_station_switch_restarts_at_en(self):
+        from unittest.mock import patch, Mock
+        with patch('server.official_get',return_value=Mock()) as get, patch('server.parse_arrivals',side_effect=[UpstreamError('empty'),{'source':'es'}, {'source':'en'}]):
+            for station,expected in [('410','es'),('627','en'),('410','es')]:
+                resp=await self.client.get('/api/arrivals?station='+station)
+                self.assertEqual((await resp.json())['source'],expected)
+            self.assertEqual([x.args[0] for x in get.call_args_list],[
+                '/en/metro_next_trains/modal/410','/es/metro_next_trains/modal/410','/en/metro_next_trains/modal/627'])
+
     async def test_sources(self):
         from unittest.mock import patch, Mock
         import requests

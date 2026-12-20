@@ -3,6 +3,31 @@ const {test,expect}=require('@playwright/test');
 test.beforeEach(async({page})=>page.addInitScript(()=>{Math.random=()=>.5;}));
 const base=process.env.APP_URL||'http://127.0.0.1:8789';
 test.use({locale:'ru-RU',serviceWorkers:'block'});
+test('website board age and absolute backup ETAs survive missed polls',async({page})=>{
+ const t=Date.parse('2026-07-12T10:00:00Z'),at=s=>new Date(t+s*1000).toISOString();
+ await page.clock.install({time:new Date(t-1000)});
+ await page.clock.pauseAt(new Date(t));
+ const station={id:'410',name:'Almendrales',lines:['3']};
+ await page.route('**/api/stations',r=>r.fulfill({json:{stations:[station]}}));
+ let first=true;
+ await page.route('**/api/arrivals?station=*',r=>{
+  if(!first)return r.abort('failed');first=false;
+  return r.fulfill({json:{station,fetchedAt:at(0),arrivals:[
+   {line:'3',destination:'Moncloa',minutes:4,boardUpdatedAt:at(-85)},
+   {line:'3',destination:'El Casar',minutes:0,nextMinutes:3,arrivalAt:at(10),nextArrivalAt:at(185)}
+  ]}});
+ });
+ await page.goto(base);
+ const a=page.locator('.arrival').first(),b=page.locator('.arrival').nth(1);
+ await expect(a.locator('.eta-number')).toHaveText('4');
+ await expect(a.locator('.forecast-old')).toBeHidden();
+ await expect(b.locator('.eta-word')).toHaveText('Прибывает');
+ await page.clock.runFor(16000);
+ await expect(a.locator('.forecast-old')).toContainText('11:58:35');
+ await expect(a.locator('.eta-number')).toHaveText('3');
+ await expect(b.locator('.eta-number')).toHaveText('2');
+ await expect(b.locator('.next-train')).toHaveCount(0);
+});
 test('stale platform counts down from original provider time, expires and promotes following train',async({page})=>{
  await page.clock.install({time:new Date('2026-07-12T10:01:31Z')});
  await page.clock.pauseAt(new Date('2026-07-12T10:01:31Z'));

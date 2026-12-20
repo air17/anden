@@ -6,7 +6,8 @@ Rebuild the bundled official catalogue: python server.py --discover
 """
 import argparse
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -167,6 +168,27 @@ def discover_stations():
     return result
 
 
+def metro_board_time(clock, now):
+    """Resolve the website's Madrid wall clock across midnight and DST folds."""
+    try:
+        value = datetime.strptime(clock, '%H:%M:%S').time()
+    except ValueError:
+        return None
+    zone = ZoneInfo('Europe/Madrid')
+    today = now.astimezone(zone).date()
+    candidates = []
+    for offset in (-1, 0, 1):
+        wall = datetime.combine(today + timedelta(days=offset), value)
+        for fold in (0, 1):
+            instant = wall.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+            if instant.astimezone(zone).replace(tzinfo=None) == wall:
+                candidates.append(instant)
+    stamp = min(candidates, key=lambda dt: abs(dt-now))
+    if stamp > now + timedelta(seconds=30) or now-stamp > timedelta(hours=12):
+        return None
+    return stamp.isoformat()
+
+
 def parse_arrivals(commands, station, source):
     if not isinstance(commands, list):
         raise UpstreamError('Invalid official response')
@@ -202,12 +224,16 @@ def parse_arrivals(commands, station, source):
                 arrivals.append({'line': line, 'destination': destination, 'minutes': minutes, 'label': label or 'Sin previsión'})
     if not arrivals:
         raise UpstreamError('No recognizable forecasts in the official response')
+    fetched = datetime.now(timezone.utc)
+    board_time = metro_board_time(updated, fetched)
     for row in arrivals:
+        if board_time:
+            row["boardUpdatedAt"] = board_time
         embedded = re.fullmatch(r'(.+?)\s*[-–—]\s*(?:And[eé]n|Platform)\s+(\d+)', str(row['destination']), re.I)
         if embedded:
             row['destination'], row['platform'] = embedded.groups()
     return {'station': {'id': str(station['id']), 'name': station['name']},
-            'updatedAt': updated, 'fetchedAt': datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
+            'updatedAt': updated, 'fetchedAt': fetched.isoformat(timespec='seconds').replace('+00:00', 'Z'),
             'arrivals': arrivals, 'source': source}
 
 

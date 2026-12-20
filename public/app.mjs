@@ -1,10 +1,10 @@
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=64';
-import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=41';
+import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastHint as baseForecastHint,forecastAsOf} from './utils.mjs?v=75';
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=41';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=72';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=75';
 import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
@@ -350,7 +350,8 @@ function render(data,{updateStatus=true}={}){
    }
    direction.append(following);
   }
-  if(!renfe&&a.generatedAt){const age=el('span','forecast-old');age.dataset.generatedAt=a.generatedAt;age.hidden=true;direction.append(age);}
+  const baseline=a.generatedAt??a.boardUpdatedAt;
+  if(!renfe&&baseline){const age=el('span','forecast-old');age.dataset.generatedAt=baseline;age.hidden=true;direction.append(age);}
   card.append(direction,eta);
   const hint=renfe?el('span','forecast-hint',forecastHint(a)):null;
   if(hint){

@@ -3,6 +3,7 @@ One stop per station; prefer conventional Metro at mixed interchanges.
 """
 from datetime import datetime, timezone
 import json
+import unicodedata
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -11,6 +12,15 @@ import requests
 STOPS = json.loads((Path(__file__).parent / 'data/crtm-stops.json').read_text())
 CRTM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php?codStop={}&type=1&orderBy=2&stopTimesByIti=3'
 OK = 'https://api-u.oktransit.app/v1/stops/madrid/{}/arrivals'
+
+
+def name_key(name):
+    text = unicodedata.normalize('NFD', ' '.join(name.split()).casefold())
+    return ''.join(c for c in text if not unicodedata.combining(c))
+
+
+NAMES = {name_key(s['name']):s['name'] for s in
+         json.loads((Path(__file__).parent / 'data/stations.json').read_text())['stations']}
 
 
 def obj(value):
@@ -70,14 +80,18 @@ def parse_board(provider, payload, station, stop, url, now):
             continue
         seconds = (eta-stamp).total_seconds()
         if 0 <= seconds <= 6*3600 and (now-eta).total_seconds() < 60:
-            groups.setdefault((line, dest.strip()), []).append(int(seconds // 60))
+            name = NAMES.get(name_key(dest), dest.strip())
+            groups.setdefault((line, name), []).append(eta)
     if not groups:
         raise ValueError('No backup forecasts')
     rows = []
     for (line, dest), times in groups.items():
         times.sort()
-        rows.append(dict(line=line, destination=dest, minutes=times[0],
-                         nextMinutes=times[1] if len(times)>1 else None,
+        rows.append(dict(line=line, destination=dest,
+                         arrivalAt=times[0].isoformat(),
+                         nextArrivalAt=times[1].isoformat() if len(times)>1 else None,
+                         minutes=int((times[0]-stamp).total_seconds() // 60),
+                         nextMinutes=int((times[1]-stamp).total_seconds() // 60) if len(times)>1 else None,
                          label='', platform=None, generatedAt=None, registeredAt=stamp.isoformat()))
     return dict(station=dict(id=str(station['id']), name=station['name']), arrivals=rows,
                 updatedAt=stamp.astimezone(ZoneInfo('Europe/Madrid')).strftime('%H:%M:%S'),

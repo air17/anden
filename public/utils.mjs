@@ -62,8 +62,16 @@ export function groupArrivals(arrivals){
 }
 export function displayArrivals(arrivals,now=Date.now()){
  const adjusted=groupArrivals(arrivals).map(a=>{
-  const generated=Date.parse(a.generatedAt);
-  if(!Number.isFinite(generated)||!isStale(a.generatedAt,now))return a;
+  if(Number.isFinite(Date.parse(a.arrivalAt))){
+   const until=iso=>{
+    const ms=Date.parse(iso)-now;
+    return ms>=0?Math.floor(ms/60000):null;
+   };
+   return {...a,minutes:until(a.arrivalAt),nextMinutes:until(a.nextArrivalAt)};
+  }
+  const baseline=a.generatedAt??a.boardUpdatedAt;
+  const generated=Date.parse(baseline);
+  if(!Number.isFinite(generated)||!isStale(baseline,now))return a;
   const elapsed=Math.max(0,Math.floor((now-generated)/60000));
   const remaining=value=>Number.isFinite(value)?(value-elapsed>=0?value-elapsed:null):null;
   return {...a,minutes:remaining(a.minutes),nextMinutes:remaining(a.nextMinutes)};

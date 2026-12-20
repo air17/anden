@@ -30,7 +30,11 @@ class ParserTests(unittest.TestCase):
         <span class="tiempo-espera__minutos"><strong>2nd train:</strong>7 min</span>
         <span class="tiempo-espera__destino color__linea-3">Direction El Casar</span>
         <span class="tiempo-espera__minutos"><strong>1st train:</strong>No forecast</span>''')
-        result = server.parse_arrivals(data, {'id': '410', 'name': 'Almendrales'}, 'https://official.test')
+        from datetime import datetime
+        with patch('server.datetime', wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromisoformat('2026-07-12T10:35:00+00:00')
+            result = server.parse_arrivals(data, {'id': '410', 'name': 'Almendrales'}, 'https://official.test')
+        self.assertTrue(all(r.get('boardUpdatedAt')=='2026-07-12T10:34:56+00:00' for r in result['arrivals']))
         self.assertEqual(result['updatedAt'], '12:34:56')
         self.assertEqual([x['minutes'] for x in result['arrivals']], [2, 7, None])
         self.assertEqual(result['arrivals'][1]['destination'], 'Moncloa')
