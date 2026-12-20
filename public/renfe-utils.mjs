@@ -17,7 +17,7 @@ export function currentTrain(a,now){
 }
 export function displayRenfeArrivals(arrivals,now=Date.now()){
  const groups=new Map();
- const upcoming=arrivals.map(a=>currentTrain(a,now)).filter(a=>a.movement?.here||(!a.positionOnly&&Date.parse(a.departureAt)>=now))
+ const upcoming=arrivals.map(a=>currentTrain(a,now)).filter(a=>a.movement?.here||(a.positionOnly&&a.delayed&&a.movement)||(!a.positionOnly&&Date.parse(a.departureAt)>=now))
   .sort((a,b)=>Number(!!b.movement?.here)-Number(!!a.movement?.here)||Date.parse(a.departureAt)-Date.parse(b.departureAt));
  for(const a of upcoming){
   // A direction is a line + destination; each departure retains its own platform.

@@ -124,6 +124,8 @@ def _renfe_board(station):
               for r in data['estacion']['salidas'] if isinstance(r, dict)}
     destinations = {identifier(r.get('tripId')):identifier(r.get('destino'))
                     for r in data['estacion']['salidas'] if isinstance(r, dict)}
+    # Preserve raw presence even when the time filter drops a past departure.
+    result['_listedTrips'] = [trip for trip in routes if trip]
     result['routes'] = renfe_directions.enrich(result['arrivals'], sid, routes, destinations)
     return result, bool(data['estacion']['salidas'])
 
@@ -145,8 +147,9 @@ def fetch_arrivals(station, monitor=None):
         reason = 'unavailable'
     if monitor:
         monitor.source('renfe_board', time.monotonic()-start, reason)
+    listed = primary.pop('_listedTrips', None) if primary else None
     if not reason:
-        return rail_backup.supplement(primary) if 'station' in primary else primary
+        return rail_backup.supplement(primary, listed) if 'station' in primary else primary
     start = time.monotonic()
     try:
         backup = rail_backup.fetch(station)

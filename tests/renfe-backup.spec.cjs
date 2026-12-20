@@ -13,7 +13,23 @@ async function openBoard(page,board){
  await expect(page.locator('.arrival').first()).toBeVisible();
 }
 
-test('open trip stays marked departed after observation expiry until the card closes',async({page})=>{
+test('removed late train before, at and past station; keep listed train authoritative',async({page})=>{
+ const route={stopIds:['a',station.id,'c'],stops:['Uno',station.name,'Humanes'],current:1};
+ const movement={source:'coordinates',status:'IN_TRANSIT_TO',here:false,stopId:station.id,fromStopId:'a',progress:.5,measuredAt:iso(0),expiresAt:iso(1)};
+ const first={...train('Humanes',3,'realtime'),tripId:'held',movement,routeIndex:0};
+ const next={...train('Humanes',8,'realtime'),tripId:'next',routeIndex:0};
+ const board={arrivals:[first,next],routes:[route]};await openBoard(page,board);
+ const card=page.locator('.arrival').first();await expect(card.locator('.eta-number')).toHaveText('3');
+ await card.click();Object.assign(first,{positionOnly:true,delayed:true,departureAt:iso(-1)});
+ await page.clock.runFor(16000);await expect(card.locator('.eta')).toHaveText('Задерживается');
+ await expect(card.locator('.renfe-departure')).toHaveCount(0);
+ first.delayed=false;Object.assign(movement,{status:'STOPPED_AT',here:true,fromStopId:null});
+ await page.clock.runFor(16000);await expect(card.locator('.eta')).toHaveText('На станции');
+ board.arrivals=[next];board.passedTrips={held:iso(1.5)};
+ await page.clock.runFor(16000);await expect(card).toHaveAttribute('data-trip','next');
+ await expect(card.locator('.route-panel')).toHaveCount(0);
+});
+test('GPS expiry is not evidence that the train departed',async({page})=>{
  const movement={source:'coordinates',status:'STOPPED_AT',here:true,remaining:0,stopId:station.id,name:station.name,measuredAt:iso(0),expiresAt:iso(.7)};
  const route={stopIds:['a',station.id,'c'],stops:['Sol',station.name,'Humanes'],current:1};
  const first={...train('Humanes',-1,'schedule'),tripId:'held',movement,routeIndex:0,positionOnly:true};
@@ -28,7 +44,7 @@ test('open trip stays marked departed after observation expiry until the card cl
  await expect(card.locator('.eta')).toHaveText('Подъезжает');
  await page.clock.runFor(31000);
  await expect(card).toHaveAttribute('data-trip','held',{timeout:1000});
- await expect(card.locator('.eta')).toHaveText('Уехал');
+ await expect(card.locator('.eta')).toHaveText('Нет данных');
  await expect(card.locator('.route-list')).toBeVisible();
  await expect(card.locator('.train-marker,.next-train,.renfe-departure')).toHaveCount(0);
  await card.click();await expect(card).toHaveAttribute('data-trip','next');
@@ -46,7 +62,7 @@ test('open trip stays in place across changed times, cutoff and removal until Es
  expect(await order()).toEqual(before);
  expect(await list.evaluate(l=>l.scrollTop)).toBe(135);
  board.arrivals=arrivals.filter(a=>a.tripId!=='t2');board.routes=[];
- await page.clock.runFor(16000);await expect(card.locator('.eta')).toHaveText('—');
+ await page.clock.runFor(16000);await expect(card.locator('.eta')).toHaveText('Нет данных');
  await expect(list).toBeVisible();
  await expect(card.locator('.eta')).not.toHaveText('Уехал');
  await page.keyboard.press('Escape');await expect(card).toHaveCount(0);

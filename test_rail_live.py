@@ -112,6 +112,33 @@ class Live(unittest.TestCase):
         self.vehicle.update(timestamp=self.now,position=dict(latitude=40.437,longitude=-3.69))
         self.assertFalse(self.live()['arrivals'])
 
+    def test_removed_trip_only(self):
+        def result(listed=()):
+            feeds=((self.now,{'t':self.change}),(self.now,{'t':self.vehicle}))
+            with patch.object(rb.dirs,'enrich',return_value=[]):
+                extra=rb.build(self.db,self.station,self.now,feeds,live=True,listed=set(listed))
+            return rb.combine(dict(arrivals=[]),extra)
+        self.vehicle['position']['latitude']=40.45
+        self.assertFalse(self.live()['arrivals'])  # no confirmed primary response
+        self.assertFalse(result(['t'])['arrivals'])  # still on raw board
+        row,=result()['arrivals']
+        self.assertTrue(row['positionOnly'] and row['delayed'])
+        self.assertFalse(row['movement']['here'])
+        self.change['delay']=120
+        self.assertFalse(result()['arrivals'])
+        self.change.clear()
+        self.vehicle['position']['latitude']=40.44
+        row,=result()['arrivals']
+        self.assertFalse(row.get('delayed'))
+        self.assertTrue(row['movement']['here'])
+        self.vehicle['position']['latitude']=40.437
+        self.assertFalse(result()['arrivals'])
+        self.assertIn('t',result()['passedTrips'])
+        self.assertNotIn('t',result(['t']).get('passedTrips',{}))
+        self.now+=60
+        self.assertNotIn('t',result().get('passedTrips',{}))
+        self.assertFalse(result()['arrivals'])
+
     def test_only_confirmed_past_departure(self):
         for state in ('STOPPED_AT','INCOMING_AT'):
             self.vehicle['position']['latitude']=40.44 if state=='STOPPED_AT' else 40.443

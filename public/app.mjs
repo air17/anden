@@ -3,8 +3,8 @@ import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel
 import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
-import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=83';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=83';
+import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=87';
 import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
@@ -320,10 +320,14 @@ function trainMarker(m){
   <circle cx="6.5" cy="12.5" r="1.2" fill="white"/><circle cx="13.5" cy="12.5" r="1.2" fill="white"/>`;
  return svg;
 }
-const departedText={ru:'Уехал',en:'Departed',es:'Ha salido',fr:'Parti',uk:'Поїхав',zh:'已发车'};
+const missingText={ru:'Нет данных',en:'No data',es:'Sin datos',fr:'Pas de données',uk:'Немає даних',zh:'暂无数据'};
+const delayedText={ru:'Задерживается',en:'Delayed',es:'Con retraso',fr:'En retard',uk:'Затримується',zh:'晚点'};
 function renderEta(eta,a){
  if(a.pinnedMissing){
-  eta.append(el('span','eta-word',a.departed?(departedText[lang]??departedText.en):'—'));return;
+  eta.append(el('span','eta-word',missingText[lang]??missingText.en));return;
+ }
+ if(renfe&&a.positionOnly&&a.delayed&&a.movement){
+  eta.replaceChildren(el('span','train-here INCOMING_AT',delayedText[lang]??delayedText.en));return;
  }
  if(renfe&&a.movement?.here){
   eta.replaceChildren(el('span','train-here '+a.movement.status,movementText(a.movement)));return;
@@ -369,8 +373,7 @@ function pinnedRows(data,rows,pin){
  if(live){
   selectedTrain=group?.tripId===old.tripId?group:live;
  }else{
-  const departed=old.departed||(old.movement?.here&&old.movement.status==='STOPPED_AT')||Date.parse(old.departureAt)<=Date.now();
-  selectedTrain={...old,pinnedMissing:true,departed,movement:null,nextMinutes:null,nextArrival:null,platform:null};
+  selectedTrain={...old,pinnedMissing:true,movement:null,nextMinutes:null,nextArrival:null,platform:null};
  }
  const path=live&&data.routes?.[live.routeIndex]?.stops?.length?data.routes[live.routeIndex]:pin.path;
  const kept=rows.filter(a=>directionKey(data,a)!==key&&a.tripId!==old.tripId);
@@ -384,7 +387,8 @@ function render(data,{updateStatus=true}={}){
  const previousScroll=previousList?.scrollTop,previousTrip=openRouteCard?.dataset.trip;
  const expanded=openRouteCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
  const pin=openRouteCard?.pin;
- const keep=pin&&pin.station===data.station?.id&&(!selectedLines||selectedLines.some(line=>line.toUpperCase()===pin.train.line.toUpperCase()));
+ const passed=pin&&Date.parse(data.passedTrips?.[pin.train.tripId])>Date.now();
+ const keep=pin&&!passed&&pin.station===data.station?.id&&(!selectedLines||selectedLines.some(line=>line.toUpperCase()===pin.train.line.toUpperCase()));
  const oldTop=keep?previousList?.getBoundingClientRect().top:undefined;
  closeRoute(false);current=data;const fragment=document.createDocumentFragment();
  let rows=visibleArrivals(data.arrivals||[]);
@@ -410,7 +414,8 @@ function render(data,{updateStatus=true}={}){
   if(typeof a.nextMinutes==='number'){
    const nextText=renfe?t('renfeNextAt',{time:departureClock(a.nextArrival.departureAt,lang)}):a.nextMinutes===0?t('nextArriving'):t('nextTrain',{minutes:waitValue(a.nextMinutes,lang)});
    const following=el('span','next-train',nextText);
-   if(renfe&&a.nextArrival?.movement?.here)following.textContent=movementText(a.nextArrival.movement);
+   if(renfe&&a.nextArrival?.delayed)following.textContent=delayedText[lang]??delayedText.en;
+   else if(renfe&&a.nextArrival?.movement?.here)following.textContent=movementText(a.nextArrival.movement);
    else if(renfe){
     const track=a.nextArrival?.platform;
     if(track!==a.platform||(track&&a.nextArrival?.direction!==a.direction))following.append(' · ',track?trackLabel(track,a.nextArrival?.direction):t('unknownPlatform'));
@@ -462,7 +467,7 @@ function render(data,{updateStatus=true}={}){
    const offsets={ArrowDown:40,ArrowUp:-40,Home:-list.scrollHeight,End:list.scrollHeight};
    if(Object.hasOwn(offsets,event.key)){event.preventDefault();list.scrollTop+=offsets[event.key];}
   });
-  if(keep?a.pinnedPath:expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
+  if(keep?a.pinnedPath:!passed&&expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
   else decorate();
  }
  if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));

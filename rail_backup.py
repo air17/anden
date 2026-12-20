@@ -166,7 +166,7 @@ def continuation(db, trip, day, sid, seq, departure, updates):
                       (outgoing,day)).fetchone()[0]
 
 
-def movement(gps, feed_stamp, path, sid, now, when, track):
+def movement(gps, feed_stamp, path, sid, now, when, track, *, detect_passed=False):
     """Map only the measured coordinates onto this trip, never vehicle status/stopId."""
     measured = number(gps.get('timestamp',feed_stamp))
     point = gps.get('position')
@@ -200,6 +200,8 @@ def movement(gps, feed_stamp, path, sid, now, when, track):
     # A late train's update may already refer to the NEXT station. In that
     # case predict() falls back to the old timetable, not proof of departure.
     # Only an origin can be preassigned before the trip actually starts.
+    if detect_passed and pos>target:
+        return dict(passed=True, expiresAt=iso(stamp+60))
     if pos>target or (pos==0 and when>now+120 and target==0):
         return None
     return dict(stopId=ids[pos],atOrigin=pos==0,fromStopId=origin,progress=round(progress,4),
@@ -215,7 +217,7 @@ def combine(primary, extra):
         move = item.get('movement')
         row = existing.get(item['tripId'])
         if row is None:
-            if not move or not move['here']:
+            if not move or not (move['here'] or item.get('delayed')):
                 continue
             row = dict(item,positionOnly=True)
             if 'routeIndex' in row:
@@ -232,10 +234,10 @@ def combine(primary, extra):
                          datetime.fromisoformat(move['measuredAt']).timestamp()+180):
                 row['movement'] = move
     rows.sort(key=lambda r:datetime.fromisoformat(r['departureAt']).timestamp())
-    return dict(primary,arrivals=rows,routes=paths)
+    return dict(primary,arrivals=rows,routes=paths,passedTrips=extra.get('passedTrips',{}))
 
 
-def build(db, station, now, feeds_data, *, live=False):
+def build(db, station, now, feeds_data, *, live=False, listed=None):
     sid = station['id']
     today = datetime.fromtimestamp(now,MADRID).strftime('%Y%m%d')
     if not db.execute('SELECT 1 FROM timetable WHERE day=? LIMIT 1',(today,)).fetchone():
@@ -243,6 +245,7 @@ def build(db, station, now, feeds_data, *, live=False):
     (stamp, updates), (gps_stamp, vehicles) = feeds_data
     arrivals, routes, destinations = [], {}, {}
     geometry = {}
+    passed = {}
     has_tracks = live and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_track'").fetchone()
     has_links = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='handovers'").fetchone()
     sql = ('SELECT t.trip,t.day,t.route,t.line,t.seq,r.stops,t.boarding,t.departure FROM timetable t '
@@ -272,18 +275,25 @@ def build(db, station, now, feeds_data, *, live=False):
         when, kind = forecast
         path = json.loads(path)
         move = None
+        missing = listed is not None and trip not in listed
         if gps and has_tracks:
             link = db.execute('SELECT track FROM trip_track WHERE trip=?',(trip,)).fetchone()
             if link:
                 if link[0] not in geometry:
                     shape = db.execute('SELECT geometry FROM tracks WHERE id=?',link).fetchone()
                     geometry[link[0]] = json.loads(shape[0]) if shape else None
-                move = movement(gps,gps_stamp,stops,sid,now,when,geometry[link[0]])
+                move = movement(gps,gps_stamp,stops,sid,now,when,geometry[link[0]],detect_passed=missing)
+                if move and move.get('passed'):
+                    passed[trip] = move['expiresAt']
+                    continue
                 if move:
                     move['name'] = next((name for stop,name in path if stop==move['stopId']),None)
         if move and move['stopId']==stops[0][0] and stops[0][2]>now+120:
             move = None  # Trips can be assigned at the origin well before service.
-        if not now <= when <= now+7200 and not (move and move['here']):
+        # A vehicle parked at its origin may be assigned long before the run.
+        delayed = bool(missing and move and when < now and not move['atOrigin']
+                       and not (move['here'] and move['status']=='STOPPED_AT'))
+        if not now <= when <= now+7200 and not delayed and not (move and move['here']):
             continue
         destination, name = path[-1]
         if onward:
@@ -301,11 +311,13 @@ def build(db, station, now, feeds_data, *, live=False):
                              scheduleAt=iso(stops[index][2]), departureAt=iso(when), minutes=max(0,int((when-now)//60)),
                              nextMinutes=None, prediction=kind, realtime=kind=='realtime', active=bool(update or gps),
                              generatedAt=iso(stamp) if kind!='schedule' else None))
+        if delayed:
+            arrivals[-1]['delayed'] = True
         if move:
             arrivals[-1]['movement'] = move
     arrivals.sort(key=lambda r: datetime.fromisoformat(r['departureAt']).timestamp())
     paths = dirs.enrich(arrivals,sid,routes,destinations)
-    return dict(station=dict(id=sid,name=station['name']), backup=True, arrivals=arrivals, routes=paths,
+    return dict(station=dict(id=sid,name=station['name']), backup=True, arrivals=arrivals, routes=paths, passedTrips=passed,
                 source=UPDATES if stamp else dirs.URL, generatedAt=iso(stamp), fetchedAt=iso(now),
                 updatedAt=datetime.fromtimestamp(stamp,MADRID).strftime('%H:%M:%S') if stamp else '')
 
@@ -336,13 +348,14 @@ def optional_feeds():
     return tuple(pair if fresh(pair[0],now) else (None,{}) for pair in data)
 
 
-def supplement(primary):
+def supplement(primary, listed=None):
     try:
         data = optional_feeds()
         if not any(items for _,items in data):
             return primary
         with closing(sqlite3.connect(dirs.INDEX.as_uri()+'?mode=ro', uri=True, timeout=.05)) as db:
-            extra = build(db,primary['station'],time.time(),data,live=True)
+            extra = build(db,primary['station'],time.time(),data,live=True,
+                          listed=set(listed) if listed is not None else None)
         return combine(primary,extra)
     except Exception:
         # Enrichment is optional even if the feed schema or local index breaks.
