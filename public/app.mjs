@@ -586,8 +586,7 @@ async function locateStation(){
   if(!nearest){locationMessage(t('failedCoordinates'),true);return;}
   if(!confident){locationMessage(t('impreciseLocation'),true);return;}
   selectStation(nearest.station);
-  const distance=nearest.distance<1000?`${Math.round(nearest.distance)} ${t('meters')}`:`${new Intl.NumberFormat(lang,{maximumFractionDigits:1,minimumFractionDigits:1}).format(nearest.distance/1000)} ${t('kilometers')}`;
-  locationMessage(t('nearest',{station:[nearest.station.name,fare(nearest.station.id)].filter(Boolean).join(' · '),distance}));
+  locationMessage('');
  }catch(error){
   if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
   locationMessage(error.code===1?t('locationDenied'):t('locationFailed'),true);

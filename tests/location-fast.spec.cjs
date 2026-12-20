@@ -24,6 +24,7 @@ for(const network of ['metro','renfe'])for(const scenario of ['fast','refine','i
  expect(await page.evaluate(()=>window.geoCalls.length)).toBe(0);
  await expect(page.locator('#refresh')).toBeEnabled();await page.locator('#locate').click();
  await expect(page.locator('#locate')).toBeEnabled();
+ if(['fast','refine','retry'].includes(scenario))await expect(page.locator('#location-status')).toBeHidden({timeout:800});
  const calls=await page.evaluate(()=>window.geoCalls);
  expect(calls[0]).toEqual({enableHighAccuracy:false,timeout:4000,maximumAge:30000});
  if(['refine','imprecise','retry','refineDenied','refineTimeout'].includes(scenario)){
