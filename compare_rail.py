@@ -10,7 +10,7 @@ import time
 
 import renfe_provider
 
-STATIONS = ('18000', '17000', '35702')
+STATIONS = ('18000', '17000', '35609')
 CATALOGUE = Path(__file__).with_name('data') / 'renfe-stations.json'
 BANDS = (5, 15, 30, 60, 120)
 
@@ -174,6 +174,8 @@ def report(path):
                 continue
             samples += 1
             for sid, (buckets, issues) in json.loads(raw).items():
+                if sid not in stations:
+                    continue  # Keep retired stations in SQLite, outside the active comparison.
                 notes[sid].update(issues)
                 for band, counts in buckets.items():
                     for target in (overall, bands[band], stations[sid]):

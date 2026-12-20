@@ -65,7 +65,7 @@ class CLI(unittest.TestCase):
         self.assertFalse(self.db.exists())
         self.assertEqual(self.cli()['status'], 'sampled')
         self.assertEqual([c.args[0]['id'] for c in self.primary.call_args_list],
-                         ['18000', '17000', '35702'])
+                         ['18000', '17000', '35609'])
         self.assertEqual(self.cli()['status'], 'duplicate')
         self.clock.return_value += 300
         self.assertEqual(self.cli()['status'], 'sampled')
@@ -81,6 +81,17 @@ class CLI(unittest.TestCase):
         self.assertEqual(self.primary.call_count, 6)
         self.assertEqual(self.backup.call_count, 6)
 
+    def test_station_change_keeps_shared_history(self):
+        with patch.object(rail, 'STATIONS', ('18000', '17000', '35702')):
+            self.cli()
+        self.clock.return_value += 300
+        self.cli()
+        report = self.cli('--report')
+        self.assertNotIn('35702', report['stations'])
+        self.assertEqual(report['stations']['35609']['matched'], 1)
+        self.assertEqual(report['stations']['18000']['matched'], 2)
+        self.assertEqual(report['overall']['matched'], 5)
+
     def test_errors_are_not_missing_trips(self):
         self.primary.side_effect = [TimeoutError(),
                                     (dict(generatedAt=stamp(-301), arrivals=[row('a', 100)]), True),
@@ -91,7 +102,7 @@ class CLI(unittest.TestCase):
         self.assertEqual(report['by_minutes'], {})
         self.assertEqual(report['notes']['18000']['renfe_error_TimeoutError'], 1)
         self.assertEqual(report['notes']['17000']['renfe_stale'], 1)
-        self.assertEqual(report['notes']['35702']['backup_no_coverage'], 1)
+        self.assertEqual(report['notes']['35609']['backup_no_coverage'], 1)
 
     def test_deadline_during_fetch(self):
         def slow(station):
@@ -111,7 +122,7 @@ class CLI(unittest.TestCase):
         report = self.cli('--report')
         self.assertEqual(report['notes']['18000']['renfe_no_coverage'], 1)
         self.assertEqual(report['notes']['17000']['backup_error_ValueError'], 1)
-        self.assertEqual(report['notes']['35702']['no_exact_matches'], 1)
+        self.assertEqual(report['notes']['35609']['no_exact_matches'], 1)
         self.assertEqual(report['stations']['18000']['extra'], 0)
 
     def test_coverage_error_and_overall_agreement(self):
