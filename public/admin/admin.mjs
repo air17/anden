@@ -77,7 +77,7 @@ function drawMonitor(data){
  }
  }
  renderSources('#metro-sources',[['en','Сайт · EN'],['es','Сайт · ES'],['xml','Приложение · XML'],['crtm','CRTM'],['ok','OK Transporte']]);
- renderSources('#renfe-sources',[['renfe_board','Renfe'],['renfe_ok','OK Transporte']]);
+ renderSources('#renfe-sources',[['renfe_board','Renfe']]);
  $('#monitor-queue').textContent=`Сейчас в обработке: ${data.active}`+(data.queue===null?'':` · Очередь статистики: ${data.queue} · Потеряно с запуска: ${data.dropped}`);
  $('#monitor-note').textContent=`Обновление каждые 15 с. Данные с ${clock(new Date(data.started*1000))} по Мадриду, до перезапуска. p95 — за это время API обработал 95% запросов. Статика и админка исключены. Оранжевый на графике — 5xx или 429.`;
 }
@@ -124,7 +124,7 @@ function mount(){
      <small>Сайт EN → сайт ES → XML → CRTM → OK Transporte. Резерв используется только при сбое предыдущего источника.</small>
      <div id="metro-sources"></div>
      <strong>Источники Cercanías</strong>
-     <small>Renfe → OK Transporte. Резерв используется при сбое Renfe или устаревшем прогнозе.</small>
+     <small>Официальное табло отправлений Renfe.</small>
      <div id="renfe-sources"></div>
      <p id="monitor-queue"></p>
      <small id="monitor-note"></small>

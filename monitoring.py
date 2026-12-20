@@ -82,7 +82,7 @@ class Monitor:
             for net in ('metro','renfe'):
                 w[net] = {k:c[net,k] for k in ('total','hits','joined','calls','failed','stale','errors')}
             for network, names in (('metro', ('en','es','xml','crtm','ok')),
-                                   ('renfe', ('renfe_board','renfe_ok'))):
+                                   ('renfe', ('renfe_board',))):
                 sources = w[network]['sources'] = {}
                 for name in names:
                     attempts = c[name,'attempts']

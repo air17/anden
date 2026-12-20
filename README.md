@@ -147,8 +147,6 @@ The backend reads the official station departure board, for example:
 https://tiempo-real.renfe.com/renfe-json-cutter/write/salidas/estacion/35702.json
 ```
 
-If Renfe fails or a nonempty feed is older than five minutes, the backup is OK Transporte (`https://api-u.oktransit.app/v1/stops/madrid/5-11/arrivals` for Atocha). A valid empty Renfe board remains empty. The backup uses CRTM station codes mapped in `data/renfe-ok-stops.json`. Only departures within the next 24 hours are considered. No route or track direction is inferred from a vehicle ID.
-
 Countdowns use absolute departure timestamps. A revised departure time is a prediction, not proof that the train has departed. Trains without real-time information are marked as timetable-only. LIVE requires a fresh successful fetch and a source board no older than five minutes.
 
 ### Limitations and attribution
