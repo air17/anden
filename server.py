@@ -220,7 +220,7 @@ def metro_failure(exc):
         return 'tls'
     if isinstance(exc, requests.ConnectionError):
         return 'connection'
-    if isinstance(exc, ValueError) and str(exc)=='No Metro app forecasts':
+    if isinstance(exc, (ValueError, UpstreamError)) and str(exc) in ('No Metro app forecasts', 'No backup forecasts', 'No recognizable forecasts in the official response'):
         return 'empty'
     return 'invalid'
 
@@ -239,18 +239,26 @@ def fetch_arrivals(station, monitor=None):
         return data
 
     error = None
-    if station.get('appId'):
-        from app_provider import fetch_app_arrivals
-        try:
-            return attempt('xml',lambda: fetch_app_arrivals(station))
-        except (requests.RequestException, ValueError) as exc:
-            error = exc
     for lang in ('en', 'es'):
         path = '/' + lang + '/metro_next_trains/modal/' + station['id']
         try:
             return attempt(lang,lambda: parse_arrivals(official_get(path).json(), station, ORIGIN + path))
         except (requests.RequestException, ValueError, UpstreamError) as exc:
             error = exc
+    if station.get('appId'):
+        from app_provider import fetch_app_arrivals
+        try:
+            return attempt('xml',lambda: fetch_app_arrivals(station))
+        except (requests.RequestException, ValueError) as exc:
+            error = exc
+    from metro_backup import STOPS, fetch_backup
+    stop = STOPS.get(str(station.get('appId')))
+    if stop:
+        for provider in ('crtm', 'ok'):
+            try:
+                return attempt(provider, lambda: fetch_backup(provider, station, stop))
+            except (requests.RequestException, ValueError) as exc:
+                error = exc
     raise UpstreamError('Metro Madrid is temporarily unavailable; no predictions were invented.') from error
 
 

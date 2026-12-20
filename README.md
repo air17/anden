@@ -85,7 +85,7 @@ Browser / installed PWA
 Caddy (static files and TLS) → aiohttp (API only)
   ├─ independent on-demand station caches, 12 s TTL
   ├─ request coalescing and bounded upstream concurrency
-  ├─ Metro XML → official website fallback
+  ├─ Metro website EN → ES → legacy XML → CRTM → OK Transporte
   └─ Cercanías official station departure board
 ```
 
@@ -127,19 +127,15 @@ This is an **independent project**, not an official Metro de Madrid or Renfe app
 
 ### Metro
 
-The primary source is the official app's XML service, for example:
+The first successful board wins. For Almendrales the request order is:
 
-```text
-https://serviciosapp.metromadrid.es/servicios/rest/teleindicadores/351
-```
+1. `https://www.metromadrid.es/en/metro_next_trains/modal/410`
+2. `https://www.metromadrid.es/es/metro_next_trains/modal/410`
+3. `https://serviciosapp.metromadrid.es/servicios/rest/teleindicadores/351` (legacy XML)
+4. `https://www.crtm.es/widgets/api/GetStopsTimes.php?codStop=4_267&type=1&orderBy=2&stopTimesByIti=3`
+5. `https://api-u.oktransit.app/v1/stops/madrid/4-267/arrivals`
 
-If that source fails or returns no platform records, the backend falls back to the official website, for example:
-
-```text
-https://www.metromadrid.es/en/metro_next_trains/modal/410
-```
-
-These IDs refer to the same station in different systems. Existing platform records with missing or old estimates do not by themselves trigger fallback.
+The IDs differ by provider. `data/crtm-stops.json` maps Metro GIS codes to CRTM stop codes using the nearest station in the CRTM M4_Red/M10_Red layers, preferring Metro at mixed interchanges. Empty JSON forecasts fall through. The site and XML can return valid direction records without estimates; these do not trigger extra requests. No platform is inferred.
 
 For forecasts older than 90 seconds, the UI subtracts full elapsed minutes from the original source estimate. Negative results are treated as unavailable, and a valid following train can move into the primary slot. This is a calculated countdown, not a new source prediction. **“Arriving” does not confirm that a train's doors are open.**
 

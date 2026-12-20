@@ -59,7 +59,7 @@ function drawMonitor(data){
  }
  const providers=$('#metro-sources');providers.replaceChildren();
  const errors={connection:'Обрыв или ошибка соединения',timeout:'Тайм-аут',tls:'Ошибка TLS',invalid:'Некорректный ответ',empty:'Нет прогнозов'};
- for(const [key,title] of [['xml','Приложение · XML'],['en','Сайт · EN'],['es','Сайт · ES']]){
+ for(const [key,title] of [['en','Сайт · EN'],['es','Сайт · ES'],['xml','Приложение · XML'],['crtm','CRTM'],['ok','OK Transporte']]){
   const s=sources[key],card=document.createElement('article');
   const line=document.createElement('div'),label=document.createElement('strong'),result=document.createElement('span');
   line.className='line';label.textContent=title;
@@ -117,7 +117,7 @@ function mount(){
      <p id="monitor-errors"></p>
      <div id="monitor-nets"></div>
      <strong>Источники Metro</strong>
-     <small>Приложение → сайт EN → сайт ES. Резерв используется только при сбое предыдущего источника.</small>
+     <small>Сайт EN → сайт ES → XML → CRTM → OK Transporte. Резерв используется только при сбое предыдущего источника.</small>
      <div id="metro-sources"></div>
      <p id="monitor-queue"></p>
      <small id="monitor-note"></small>

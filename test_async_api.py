@@ -28,16 +28,21 @@ class API(unittest.IsolatedAsyncioTestCase):
         stats=self.http.monitor.snapshot()['windows']['15']['metro']
         self.assertEqual((stats['failed'],stats['hits']),(0,1))
         sources=stats['sources']
-        self.assertEqual(sources['xml']['errors'],{'connection':1})
+        self.assertEqual(sources['xml']['attempts'],0)
+        self.assertEqual(sources['crtm']['attempts'],0)
         self.assertEqual(sources['en']['errors'],{'HTTP 429':1})
         self.assertEqual(sources['es']['success'],1)
         self.assertNotIn('private',str(stats))
         self.service.cache.clear()
-        with patch('app_provider.fetch_app_arrivals',return_value={'arrivals':[]}):
+        with patch('server.official_get',side_effect=requests.ConnectionError('private')), \
+             patch('app_provider.fetch_app_arrivals',return_value={'arrivals':[]}):
             await self.client.get(self.url)
         sources=self.http.monitor.snapshot()['windows']['15']['metro']['sources']
         self.assertEqual(sources['xml']['success'],1)
-        self.assertEqual(sources['en']['attempts'],1)
+        self.assertEqual(sources['en']['attempts'],2)
+        self.assertEqual(sources['crtm']['attempts'],0)
+        self.assertEqual(sources['ok']['attempts'],0)
+        self.assertEqual(sources['es']['errors'],{'connection':1})
 
     async def test_merge_and_stale(self):
         calls=[]
@@ -98,7 +103,8 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await submit('enroll',user.token)).status,200)
         r=await submit('status');self.assertEqual(r.status,200)
         self.assertFalse((await r.json())['ai']['configured'])
-        self.service.fetcher=lambda s: {'arrivals':[]}
+        # Control may replace the service when it loads a published catalogue.
+        self.http.arrival_service.fetcher=lambda s: {'arrivals':[]}
         await self.client.get(self.url);await self.client.get(self.url)
         r=await submit('monitor');self.assertEqual(r.status,200)
         window=(await r.json())['windows']['15']
