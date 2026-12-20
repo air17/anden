@@ -4,7 +4,6 @@
 .train-here{display:inline-block;background:#def6e9;color:#09583a;font-weight:800;border-radius:10px;padding:5px 8px;line-height:1.35}
 .train-here{max-width:102px;font-size:14px;overflow-wrap:anywhere;white-space:normal}
 .train-here.INCOMING_AT{background:#fff0ce;color:#784400}
-.route-stop.train-location:after{display:none}
 .train-marker{position:absolute;z-index:1;left:5px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:#08694e;background:white;border-radius:5px;box-shadow:0 0 0 1px white;pointer-events:none}
 .IN_TRANSIT_TO .train-marker{top:0}
 .INCOMING_AT .train-marker{color:#995100}

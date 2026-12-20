@@ -37,6 +37,12 @@ test('train is shown only on its route; GTFS loss leaves Renfe intact',async({pa
  const card=page.locator('.arrival').first();await expect(card.locator('.train-progress')).toHaveCount(0);await expect(card).not.toContainText('Sol');
  await card.click();await expect(card.locator('.route-stop').first().locator('svg.train-marker')).toBeVisible();
  await expect(card.locator('.forecast-hint,.train-source')).toHaveCount(0);
+ const dot=await card.locator('.train-location').evaluate(stop=>{
+  const circle=getComputedStyle(stop,'::after');
+  const marker=stop.querySelector('svg').getBoundingClientRect();
+  return {visible:circle.display!=='none'&&circle.content!=='none',above:marker.bottom<stop.getBoundingClientRect().top+parseFloat(circle.top)};
+ });
+ expect(dot).toEqual({visible:true,above:true});
  delete first.movement;await page.clock.runFor(16000);
  await expect(card.locator('.train-progress,.train-marker')).toHaveCount(0);await expect(card).toHaveAttribute('data-trip','live');
 });
