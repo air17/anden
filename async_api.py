@@ -129,6 +129,8 @@ def create_app(http):
     if not hasattr(http,'monitor'):
         http.monitor = Monitor()
     monitor = http.monitor
+    if http.renfe_service.fetcher is renfe_provider.fetch_arrivals:
+        http.renfe_service.fetcher = partial(renfe_provider.fetch_arrivals, monitor=monitor)
     boards = {n: Boards(monitor,n) for n in ('metro','renfe')}
     meta = ThreadPoolExecutor(4,thread_name_prefix='metadata')
     admin_pool = ThreadPoolExecutor(2,thread_name_prefix='admin')

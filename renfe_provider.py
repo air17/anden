@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import json
 import math
+from pathlib import Path
 import re
 import time
 from zoneinfo import ZoneInfo
@@ -32,6 +33,10 @@ def official_json(url):
     """Only fixed official endpoints; never follow even same-origin redirects."""
     if url != CATALOGUE_URL and not re.fullmatch(re.escape(ORIGIN + BOARD_PATH) + r'\d{5}\.json\?v=\d+', url):
         raise RenfeUpstreamError('Unsafe Renfe URL')
+    return _read_json(url)
+
+
+def _read_json(url):
     deadline = time.monotonic() + 16
     try:
         with requests.get(url, timeout=TIMEOUT, allow_redirects=False, stream=True) as response:
@@ -115,7 +120,7 @@ def parse_arrivals(data, station, source, fetched_at=None):
             'source': source, 'arrivals': arrivals}
 
 
-def fetch_arrivals(station):
+def _renfe_board(station):
     sid = station_id(station['id'])
     source = ORIGIN + BOARD_PATH + sid + '.json'
     data = official_json(source + '?v=' + str(time.time_ns() // 1_000_000))
@@ -125,7 +130,95 @@ def fetch_arrivals(station):
     destinations = {identifier(r.get('tripId')):identifier(r.get('destino'))
                     for r in data['estacion']['salidas'] if isinstance(r, dict)}
     result['routes'] = renfe_directions.enrich(result['arrivals'], sid, routes, destinations)
-    return result
+    return result, bool(data['estacion']['salidas'])
+
+
+# Renfe stopId -> CRTM M5_Red IDESTACION, checked by coordinates and name.
+OK_STOPS = json.loads((Path(__file__).parent / 'data/renfe-ok-stops.json').read_text())
+
+
+def _ok_time(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        return stamp.astimezone(timezone.utc) if stamp.tzinfo else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _ok_board(station):
+    sid = station_id(station['id'])
+    stop = OK_STOPS.get(sid, '')
+    if not re.fullmatch(r'5-[0-9]+', stop):
+        raise RenfeUpstreamError('No OK Transporte stop')
+    source = f'https://api-u.oktransit.app/v1/stops/madrid/{stop}/arrivals'
+    data = _read_json(source)
+    now = datetime.now(timezone.utc)
+    stamp = _ok_time(data.get('currentTime')) if isinstance(data, dict) else None
+    if not stamp or not -30 <= (now-stamp).total_seconds() <= 300 or not isinstance(data.get('arrivals'), list):
+        raise RenfeUpstreamError('Invalid or stale OK Transporte board')
+    generated = stamp.astimezone(MADRID)
+    arrivals = []
+    for row in data['arrivals']:
+        if (not isinstance(row, dict) or str(row.get('transportTypeCode')) != '5'
+                or row.get('cancelled') or row.get('isCancelled')):
+            continue
+        line = text(row.get('lineNumber')).upper().replace('-', '')
+        if not re.fullmatch(r'C(?:[1-9]|10)[AB]?', line):
+            continue
+        if line.endswith(('A','B')):
+            line = line[:-1] + line[-1].lower()
+        dest = text(row.get('lineBound')).split('▶')[-1].strip()
+        schedule = _ok_time(row.get('departureScheduledTime'))
+        expected = _ok_time(row.get('departureExpectedTime')) or _ok_time(row.get('departureRealTime'))
+        departure = expected or schedule
+        if not dest or not departure:
+            continue
+        seconds = (departure-now).total_seconds()
+        # Do not present tomorrow's service as the next live board.
+        if not 0 <= seconds < 24*3600:
+            continue
+        platform = (identifier(row.get('platform')) or '').strip() or None
+        arrivals.append(dict(line=line, destination=dest, platform=platform,
+                             departureAt=departure.astimezone(MADRID).isoformat(),
+                             scheduleAt=schedule.astimezone(MADRID).isoformat() if schedule else None,
+                             realtime=expected is not None and row.get('isRealTime') is True,
+                             generatedAt=generated.isoformat(), tripId=None,
+                             trainId=identifier(row.get('vehicleId')), minutes=int(seconds//60), nextMinutes=None))
+    if not arrivals:
+        raise RenfeUpstreamError('No OK Transporte departures')
+    arrivals.sort(key=lambda r: datetime.fromisoformat(r['departureAt']).timestamp())
+    return dict(station=dict(id=sid, name=station['name']), source=source, arrivals=arrivals, routes=[],
+                updatedAt=generated.strftime('%H:%M:%S'), generatedAt=generated.isoformat(),
+                fetchedAt=now.isoformat(timespec='seconds').replace('+00:00','Z'))
+
+
+def fetch_arrivals(station, monitor=None):
+    previous = None
+    for name, read in (('renfe_board', _renfe_board), ('renfe_ok', _ok_board)):
+        start = time.monotonic()
+        try:
+            if name == 'renfe_board':
+                board, had_predictions = read(station)
+            else:
+                board = read(station)
+        except RenfeUpstreamError as exc:
+            if monitor:
+                monitor.source(name, time.monotonic()-start,
+                               'empty' if str(exc) == 'No OK Transporte departures' else 'unavailable')
+            if name == 'renfe_ok':
+                if previous is not None:
+                    return previous
+                raise
+            continue
+        stale = (name == 'renfe_board' and had_predictions and
+                 time.time() - datetime.fromisoformat(board['generatedAt']).timestamp() > 300)
+        if monitor:
+            monitor.source(name, time.monotonic()-start, 'outdated' if stale else None)
+        if not stale:
+            return board
+        previous = board
 
 
 def parse_catalogue(data):

@@ -81,13 +81,15 @@ class Monitor:
                     break
             for net in ('metro','renfe'):
                 w[net] = {k:c[net,k] for k in ('total','hits','joined','calls','failed','stale','errors')}
-            sources = w['metro']['sources'] = {}
-            for name in ('en','es','xml','crtm','ok'):
-                attempts = c[name,'attempts']
-                errors = {k[2]:v for k,v in c.items() if isinstance(k,tuple) and k[:2]==(name,'error')}
-                sources[name] = dict(attempts=attempts, success=c[name,'success'],errors=errors,
-                                     avgMs=round(c[name,'ms']/attempts) if attempts else None,
-                                     last=latest.get(name) if attempts else None)
+            for network, names in (('metro', ('en','es','xml','crtm','ok')),
+                                   ('renfe', ('renfe_board','renfe_ok'))):
+                sources = w[network]['sources'] = {}
+                for name in names:
+                    attempts = c[name,'attempts']
+                    errors = {k[2]:v for k,v in c.items() if isinstance(k,tuple) and k[:2]==(name,'error')}
+                    sources[name] = dict(attempts=attempts, success=c[name,'success'],errors=errors,
+                                         avgMs=round(c[name,'ms']/attempts) if attempts else None,
+                                         last=latest.get(name) if attempts else None)
             windows[str(size)] = w
         queue = getattr(writer,'queue',None)
         return dict(now=now, started=self.started, active=active, windows=windows,

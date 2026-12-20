@@ -19,9 +19,9 @@ function drawMonitor(data){
  const series=data.series.slice(-size),max=Math.max(...series.map(r=>r[0]));
  const state=$('#monitor-state'),metrics=$('#monitor-metrics'),nets=$('#monitor-nets');
  const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale;
- const sources=w.metro.sources||{};
+ const sources={...w.metro.sources,...w.renfe.sources};
  const fallback=Object.values(sources).some(s=>s.attempts>s.success);
- state.textContent=trouble?'Есть сбои':fallback?'Сбои Metro':w.total?'Без сбоев':'Нет запросов';
+ state.textContent=trouble?'Есть сбои':fallback?'Сбои источников':w.total?'Без сбоев':'Нет запросов';
  state.dataset.warn=String(!!trouble||fallback);
  $('#monitor-stamp').textContent=`${madrid(data.now,true)} · Мадрид · ${size===60?'1 ч':'15 мин'}`;
  $('#monitor-data').hidden=false;
@@ -57,9 +57,10 @@ function drawMonitor(data){
   pair(box,'Устаревшие ответы',metricNumber(n.stale));
   pair(box,'Ошибки 5xx',metricNumber(n.errors));
  }
- const providers=$('#metro-sources');providers.replaceChildren();
- const errors={connection:'Обрыв или ошибка соединения',timeout:'Тайм-аут',tls:'Ошибка TLS',invalid:'Некорректный ответ',empty:'Нет прогнозов'};
- for(const [key,title] of [['en','Сайт · EN'],['es','Сайт · ES'],['xml','Приложение · XML'],['crtm','CRTM'],['ok','OK Transporte']]){
+ function renderSources(selector,labels){
+ const providers=$(selector);providers.replaceChildren();
+ const errors={unavailable:'Источник недоступен',outdated:'Устаревшие данные',connection:'Обрыв или ошибка соединения',timeout:'Тайм-аут',tls:'Ошибка TLS',invalid:'Некорректный ответ',empty:'Нет прогнозов'};
+ for(const [key,title] of labels){
   const s=sources[key],card=document.createElement('article');
   const line=document.createElement('div'),label=document.createElement('strong'),result=document.createElement('span');
   line.className='line';label.textContent=title;
@@ -74,6 +75,9 @@ function drawMonitor(data){
    if(s.attempts-s.success>1)note(Object.entries(s.errors).map(([reason,n])=>`${errors[reason]||reason}: ${metricNumber(n)}`).join(' · '));
   }
  }
+ }
+ renderSources('#metro-sources',[['en','Сайт · EN'],['es','Сайт · ES'],['xml','Приложение · XML'],['crtm','CRTM'],['ok','OK Transporte']]);
+ renderSources('#renfe-sources',[['renfe_board','Renfe'],['renfe_ok','OK Transporte']]);
  $('#monitor-queue').textContent=`Сейчас в обработке: ${data.active}`+(data.queue===null?'':` · Очередь статистики: ${data.queue} · Потеряно с запуска: ${data.dropped}`);
  $('#monitor-note').textContent=`Обновление каждые 15 с. Данные с ${clock(new Date(data.started*1000))} по Мадриду, до перезапуска. p95 — за это время API обработал 95% запросов. Статика и админка исключены. Оранжевый на графике — 5xx или 429.`;
 }
@@ -119,6 +123,9 @@ function mount(){
      <strong>Источники Metro</strong>
      <small>Сайт EN → сайт ES → XML → CRTM → OK Transporte. Резерв используется только при сбое предыдущего источника.</small>
      <div id="metro-sources"></div>
+     <strong>Источники Cercanías</strong>
+     <small>Renfe → OK Transporte. Резерв используется при сбое Renfe или устаревшем прогнозе.</small>
+     <div id="renfe-sources"></div>
      <p id="monitor-queue"></p>
      <small id="monitor-note"></small>
     </div>

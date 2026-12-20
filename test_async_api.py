@@ -44,6 +44,19 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sources['ok']['attempts'],0)
         self.assertEqual(sources['es']['errors'],{'connection':1})
 
+    async def test_renfe_sources(self):
+        from unittest.mock import patch
+        from renfe_provider import RenfeUpstreamError
+        with patch('renfe_provider.official_json',side_effect=RenfeUpstreamError('private')), \
+             patch('renfe_provider._ok_board',return_value={'arrivals':[]}) as ok:
+            for _ in range(2):
+                self.assertEqual((await self.client.get('/api/renfe/arrivals?station=18000')).status,200)
+        ok.assert_called_once()
+        stats=self.http.monitor.snapshot()['windows']['15']['renfe']
+        self.assertEqual(stats['sources']['renfe_board']['errors'],{'unavailable':1})
+        self.assertEqual(stats['sources']['renfe_ok']['success'],1)
+        self.assertEqual((stats['calls'],stats['hits'],stats['failed']),(1,1,0))
+
     async def test_merge_and_stale(self):
         calls=[]
         def fetch(station):

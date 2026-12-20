@@ -29,6 +29,7 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.locator('#monitor summary').click();
  await expect(page.locator('#monitor-body')).toContainText('Cercanías');
  await expect(page.locator('#metro-sources article strong')).toHaveText(['Сайт · EN','Сайт · ES','Приложение · XML','CRTM','OK Transporte']);
+ await expect(page.locator('#renfe-sources article strong')).toHaveText(['Renfe','OK Transporte']);
  await page.locator('#monitor-window').selectOption('60');
  await expect(page.locator('#monitor-chart i')).toHaveCount(60);
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);

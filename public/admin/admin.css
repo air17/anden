@@ -113,9 +113,9 @@ body:has(#changes[open]){overflow:hidden}
 #monitor-errors,#monitor-note{margin-top:9px;font-size:12px}
 @media(min-width:660px){#monitor-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:540px){#monitor-nets{grid-template-columns:1fr}#monitor summary{font-size:15px}#monitor summary small{font-size:11px}#monitor-state{font-size:11px}}
-#metro-sources{margin:10px 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px}
-#metro-sources article{background:#f3f6f5;padding:12px;border-radius:12px;font-size:14px}
-#metro-sources .line{flex-wrap:wrap;gap:4px}
-#metro-sources .line span{color:var(--green);font-weight:650}
-#metro-sources .degraded{background:#fff3e9}
-#metro-sources .degraded .line span,#metro-sources .degraded small:last-child{color:#973d16}
+:is(#metro-sources,#renfe-sources){margin:10px 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px}
+:is(#metro-sources,#renfe-sources) article{background:#f3f6f5;padding:12px;border-radius:12px;font-size:14px}
+:is(#metro-sources,#renfe-sources) .line{flex-wrap:wrap;gap:4px}
+:is(#metro-sources,#renfe-sources) .line span{color:var(--green);font-weight:650}
+:is(#metro-sources,#renfe-sources) .degraded{background:#fff3e9}
+:is(#metro-sources,#renfe-sources) .degraded .line span,:is(#metro-sources,#renfe-sources) .degraded small:last-child{color:#973d16}
