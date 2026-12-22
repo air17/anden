@@ -3,18 +3,65 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v[0-9]*']
 permissions:
   contents: read
 concurrency:
-  group: anden-production
+  group: anden-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   tests:
-    if: github.repository == 'air17/anden' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    if: github.repository == 'air17/anden' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
     uses: ./.github/workflows/test.yml
+  publish:
+    needs: tests
+    name: Publish tested image to GHCR
+    runs-on: ubuntu-latest
+    permissions: {contents: read, actions: read, packages: write}
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: anden-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image
+      - id: push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/$GITHUB_REPOSITORY"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tags=("sha-${GITHUB_SHA:0:7}" latest)
+          elif [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            tags=("${GITHUB_REF_NAME#v}")
+          else
+            echo 'Expected a main revision or vMAJOR.MINOR.PATCH tag' >&2; exit 1
+          fi
+          docker load -i "$RUNNER_TEMP/image/anden-image.tar.gz"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' anden-backend:ci)" = "$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in "${tags[@]}"; do
+            docker tag anden-backend:ci "$repo:$tag"
+            docker push "$repo:$tag"
+          done
+          digest=$(docker inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:${tags[0]}" | grep -F "$repo@sha256:" | head -1)
+          digest=${digest##*@}
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  receipt:
+    needs: publish
+    # Public job metadata lets the trusted read-only host verify this exact digest
+    # without repository writes, private Actions artifact credentials or mutable tags.
+    name: Verified image ${{ needs.publish.outputs.digest }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo 'The CI-tested container is published.'
   deploy:
     name: Publish tested main
-    needs: tests
+    if: github.ref == 'refs/heads/main'
+    needs: receipt
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:

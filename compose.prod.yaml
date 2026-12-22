@@ -1,0 +1,10 @@
+# Self-hosted production, not the reference server's trusted host policy.
+services:
+  api:
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 64
+  maintenance:
+    restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 64

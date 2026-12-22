@@ -32,12 +32,17 @@ def authorized(run):
             and re.fullmatch('[a-f0-9]{40}', run['head_sha']) is not None)
 
 
-def ready(run_id, attempt):
+def verified_image(run_id, attempt):
     jobs = api(f'runs/{run_id}/attempts/{attempt}/jobs')['jobs']
     passed = {j['name'].split(' / ')[-1] for j in jobs if j['conclusion'] == 'success'}
-    return ({'Python unit tests', 'Node unit tests and Chromium fixture tests',
+    if not ({'Python unit tests', 'Node unit tests and Chromium fixture tests',
              'Backend image and offline smoke test'} <= passed
-            and any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs))
+            and any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs)):
+        return None
+    receipts = [j['name'].removeprefix('Verified image ') for j in jobs
+                if j['conclusion'] == 'success' and re.fullmatch(r'Verified image sha256:[0-9a-f]{64}', j['name'])]
+    return 'ghcr.io/air17/anden@' + receipts[0] if len(receipts) == 1 else None
+
 
 
 def validate(policy, candidate):
@@ -188,7 +193,8 @@ def switch(release, restart=True):
 def deploy(run):
     sha, rid, attempt = run['head_sha'], int(run['id']), int(run['run_attempt'])
     release = ROOT / f'{sha}-{rid}-{attempt}'
-    if release.exists() or not ready(rid, attempt):
+    verified = verified_image(rid, attempt)
+    if release.exists() or not verified:
         return
     previous = CURRENT.resolve(strict=True)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
@@ -198,22 +204,17 @@ def deploy(run):
         public = Path(tmp) / 'public'
         if public.is_symlink() or any(p.is_symlink() for p in public.rglob('*')):
             raise RuntimeError('Static links forbidden')
-        config = compose(Path(tmp)/'compose.yaml')
-        tree = sp.check_output(['git','ls-tree','-rz','HEAD'],cwd=tmp).split(b'\0')
-        backend = digest(b'\0'.join(row for row in tree if not row.partition(b'\t')[2].startswith(b'public/')))
-        stamp = previous/'backend.id'
-        fast = reuse(run['event'], stamp.read_text() if stamp.exists() else '', backend)
+        config = compose(Path(tmp)/'deploy/docker/host.compose.yaml')
         staged = Path(tmp)/'.anden-release'
         staged.mkdir()
         static_release(public, staged, previous)
-        (staged/'backend.id').write_text(backend)
         image = 'anden-backend:' + release.name
-        if fast:
-            original = (previous/'image.env').read_text().strip().removeprefix('IMAGE=')
-            sp.run(['docker','tag',original,image],check=True)
-        else:
-            sp.run(['docker', 'build', '--pull', '-t', image, '.'], cwd=tmp, check=True, timeout=360)
-        if not ready(rid, attempt) or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
+        sp.run(['docker','pull',verified],check=True,timeout=240)
+        actual = sp.check_output(['docker','image','inspect','--format','{{index .Config.Labels "org.opencontainers.image.revision"}}',verified],text=True,timeout=20).strip()
+        if actual != sha:
+            raise RuntimeError('Published image does not match the authorized revision')
+        sp.run(['docker','tag',verified,image],check=True,timeout=20)
+        if verified_image(rid, attempt) != verified or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
             sp.run(['docker', 'image', 'rm', image], timeout=30)
             raise RuntimeError('Dispatch expired or main moved')
         (staged/'compose.yaml').write_text(config)
@@ -222,11 +223,11 @@ def deploy(run):
         (staged / 'image.env').write_text('IMAGE=' + image + '\n')
         staged.rename(release)
     try:
-        switch(release, not fast)
+        switch(release)
         (release / 'public/release.txt').write_text(f'{sha} {rid} {attempt}\n')
         print('Published', release)
     except Exception:
-        switch(previous, not fast)
+        switch(previous)
         raise
     try:
         cleanup(release, previous)

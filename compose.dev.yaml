@@ -1,0 +1,15 @@
+# Use with -p anden-dev, never production's Compose project.
+x-dev: &dev
+  image: anden-dev:local
+  pull_policy: build
+services:
+  api:
+    <<: *dev
+    command: [python, scripts/devserver.py]
+    environment:
+      ANDEN_DEV_DATA: "${ANDEN_DEV_DATA:-fixtures}"
+    volumes:
+      - .:/app:ro
+  maintenance:
+    <<: *dev
+    profiles: [live-maintenance]
