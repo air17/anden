@@ -175,7 +175,7 @@ python3 -m unittest discover -v -p 'test_*.py'
 node --test test_*.mjs
 ```
 
-[GitHub Actions](https://github.com/air17/anden/actions) runs these checks and the Chromium fixture suite on PRs and branch pushes, using standard GitHub-hosted Linux runners. No production secrets or operator availability are required for the Chromium check:
+[GitHub Actions](https://github.com/air17/anden/actions) runs these checks and the Chromium fixture suite on pull requests using standard GitHub-hosted Linux runners. Pushing a feature branch does not start a second run. The separate production workflow reuses the same checks to verify the actual main revision before release. No production secrets or operator availability are required for the Chromium check:
 
 ```sh
 python3 -m pip install -r requirements.txt

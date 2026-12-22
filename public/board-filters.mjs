@@ -1,5 +1,5 @@
 import {displayArrivals} from './utils.mjs?v=75';
-import {currentTrain,displayRenfeArrivals} from './renfe-utils.mjs?v=87';
+import {displayRenfeArrivals} from './renfe-utils.mjs?v=87';
 
 // Heuristic display suppression, not proof that two source rows are one train.
 function suppressFamilyDuplicates(arrivals,now){
@@ -24,7 +24,7 @@ export function filterBoard(arrivals,network,lines=null,now=Date.now()){
  const input=arrivals.filter(a=>selected===null||selected.has(String(a.line).toUpperCase()));
  if(network==='renfe'){
   // Every direction keeps its nearest train. Only the following train is capped.
-  return displayRenfeArrivals(suppressFamilyDuplicates(input.map(a=>currentTrain(a,now)),now),now).map(a=>a.nextArrival&&Date.parse(a.nextArrival.departureAt)-now>30*60000
+  return displayRenfeArrivals(input,now,suppressFamilyDuplicates).map(a=>a.nextArrival&&Date.parse(a.nextArrival.departureAt)-now>30*60000
    ?{...a,nextMinutes:null,nextArrival:null}:a);
  }
  return displayArrivals(input,now);

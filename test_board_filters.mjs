@@ -45,3 +45,16 @@ test('An expired prediction cannot suppress a scheduled train on a different bra
  const expired={...live,generatedAt:new Date(now-180_000).toISOString()};
  assert.deepEqual(filterBoard([expired,scheduled],'renfe',null,now).map(row=>row.line),['C4b']);
 });
+
+test('only visible position-only trains can suppress scheduled sibling branches',()=>{
+ const time=offset=>new Date(now+offset).toISOString();
+ const scheduled={...departure(240,'C4b'),destination:'Sol',realtime:false};
+ const live={...departure(180,'C4a'),destination:'Sol',positionOnly:true,delayed:true};
+ const lines=(movement,selected=null)=>filterBoard([{...live,movement},scheduled],'renfe',selected,now).map(row=>row.line);
+ const atStation={source:'coordinates',here:true,expiresAt:time(1000)};
+ assert.deepEqual(lines(atStation),['C4a']);
+ assert.deepEqual(lines(atStation,['C4b']),['C4b']);
+ assert.deepEqual(lines({...atStation,expiresAt:time(0)}),['C4b']);
+ assert.deepEqual(lines(null),['C4b']);
+ assert.deepEqual(lines({...atStation,source:'unverified'}),['C4b']);
+});
