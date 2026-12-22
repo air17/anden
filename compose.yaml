@@ -1,51 +1,64 @@
-name: anden
-x-common: &common
-  image: ${IMAGE:?missing release image}
-  pull_policy: never
+name: anden-selfhost
+x-backend: &backend
+  image: ${ANDEN_IMAGE:-ghcr.io/air17/anden:latest}
+  build: .
+  # With both image and build Compose tries the registry, then builds if missing.
+  user: '10001:10001'
   read_only: true
+  init: true
+  restart: unless-stopped
+  tmpfs: ['/tmp:size=96m,nosuid,nodev']
   cap_drop: [ALL]
   security_opt: ['no-new-privileges:true']
-  pids_limit: 64
-  mem_limit: 256m
   logging:
     driver: local
     options: {max-size: 5m, max-file: '3'}
 services:
   api:
-    <<: *common
-    container_name: anden-api
-    user: '10001:10001'
-    network_mode: host
-    command: [python, server.py, --host, 127.0.0.1, --port, '8788']
-    stop_grace_period: 20s
-    tmpfs: ['/tmp:size=32m,noexec,nosuid']
+    <<: *backend
+    ports: ['127.0.0.1:${ANDEN_PORT:-8788}:8788']
     environment:
       ANDEN_STATE: /var/lib/anden
       ANDEN_USAGE_DB: /var/lib/anden/usage.sqlite3
-      ANDEN_ORIGIN: https://anden.air17.eu.org
-      ANDEN_SCHEDULER_UID: ${ANDEN_SCHEDULER_UID:?missing scheduler UID}
+      ANDEN_ORIGIN: "${ANDEN_ORIGIN:-${DOMAIN:+https://${DOMAIN:-}}}"
+      ANDEN_PORT: "${ANDEN_PORT:-8788}"
       ANDEN_REQUESTS: /requests
     volumes:
-      - /var/lib/private/anden:/var/lib/anden:rw
-      - /var/lib/anden-requests:/requests:rw
-      - /var/cache/anden-catalogues:/var/cache/anden-catalogues:ro
-      - /var/cache/anden-gtfs:/var/cache/anden-gtfs:ro
+      - state:/var/lib/anden
+      - requests:/requests
+      - catalogues:/var/cache/anden-catalogues:ro
+      - gtfs:/var/cache/anden-gtfs:ro
+    stop_grace_period: 20s
   maintenance:
-    <<: *common
-    container_name: anden-maintenance
-    user: '985:985'
+    <<: *backend
     command: [python, maintenance.py]
-    init: true
-    mem_limit: 384m
-    cpus: 0.75
-    tmpfs: ['/tmp:size=96m,noexec,nosuid']
     volumes:
-      - /var/lib/anden-requests:/requests:ro
-      - /var/cache/anden-catalogues:/var/cache/anden-catalogues:rw
-      - /var/cache/anden-gtfs:/var/cache/anden-gtfs:rw
+      - requests:/requests:ro
+      - catalogues:/var/cache/anden-catalogues
+      - gtfs:/var/cache/anden-gtfs
     healthcheck:
       test: [CMD, python, -c, "import os,time; assert time.time()-os.stat('/tmp/alive').st_mtime < 30"]
-      interval: 60s
-      start_period: 5s
+      interval: 30s
+      start_period: 10s
       start_interval: 2s
       timeout: 4s
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: [sh, -ec, ': "$${DOMAIN:?Set DOMAIN for HTTPS}"; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile']
+    environment: {DOMAIN: "${DOMAIN:-}"}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes:
+      - ./deploy/Caddyfile.compose:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  state:
+  requests:
+  catalogues:
+  gtfs:
+  caddy-data:
+  caddy-config:

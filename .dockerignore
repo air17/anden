@@ -14,3 +14,11 @@ data/*
 **/*.pem
 **/*.key
 **/*.sqlite*
+!deploy/
+deploy/*
+!deploy/docker/
+deploy/docker/*
+!deploy/docker/publish.py
+!scripts/
+scripts/*
+!scripts/state_archive.py

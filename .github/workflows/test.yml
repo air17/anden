@@ -61,18 +61,18 @@ jobs:
           fetch-depth: 2
       - name: Validate generated static dependency graph
         run: python3 -c 'from deploy.docker.publish import render, Path; render(Path("public"))'
-      - id: changes
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$BEFORE" == "$(git rev-parse HEAD^ 2>/dev/null)" ]] && git diff --quiet "$BEFORE" HEAD -- . ':(exclude)public/**'; then
-            echo 'static=true' >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.changes.outputs.static != 'true'
-        run: docker build --tag anden-backend:ci .
-      - if: steps.changes.outputs.static != 'true'
-        run: bash tests/container-smoke.sh anden-backend:ci
-      - if: steps.changes.outputs.static != 'true'
-        run: IMAGE=anden-backend:ci ANDEN_SCHEDULER_UID=1000 docker compose config --quiet
-      - if: steps.changes.outputs.static != 'true'
-        run: docker run --rm --network none --read-only --tmpfs /tmp -v "$PWD:/tests:ro" -w /tests anden-backend:ci python -m unittest discover -q
+      - name: Build this revision once
+        run: docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t anden-backend:ci .
+      - run: bash tests/container-smoke.sh anden-backend:ci
+      - run: bash tests/compose-smoke.sh anden-backend:ci
+      - run: docker run --rm --network none --read-only --tmpfs /tmp -v "$PWD:/tests:ro" -w /tests anden-backend:ci python -m unittest discover -q
+      - name: Export the exact tested image for trusted releases only
+        if: github.event_name != 'pull_request' && github.repository == 'air17/anden'
+        run: docker save anden-backend:ci | gzip -1 > "$RUNNER_TEMP/anden-image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.repository == 'air17/anden'
+        with:
+          name: anden-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/anden-image.tar.gz
+          retention-days: 1
+          compression-level: 0

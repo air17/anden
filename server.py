@@ -498,7 +498,8 @@ def main():
     if state:
         from operations import Control
         from incidents import Incidents
-        http.control = Control(http,state,os.environ['ANDEN_ORIGIN'])
+        from admin_control import configured_origin
+        http.control = Control(http,state,configured_origin())
         http.incidents = Incidents(lambda n:http.control.stations(n)['stations'],Path(state))
         if os.getenv('ANDEN_SCHEDULER_UID'):
             from scheduled_analysis import listen

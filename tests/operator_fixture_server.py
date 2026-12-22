@@ -89,5 +89,10 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    with ThreadingHTTPServer(('127.0.0.1', 8787), partial(Handler, directory=str(ROOT / 'public'))) as http:
+    import argparse
+    cli = argparse.ArgumentParser()
+    cli.add_argument('--host', default='127.0.0.1')
+    cli.add_argument('--port', type=int, default=8787)
+    args = cli.parse_args()
+    with ThreadingHTTPServer((args.host, args.port), partial(Handler, directory=str(ROOT / 'public'))) as http:
         http.serve_forever()

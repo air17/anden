@@ -79,9 +79,14 @@ def handle(handler):
     return handler.json_response(200,control.run(data['action'],data['token'] if data['action']=='saveKey' else ''))
 
 
+def configured_origin():
+    # Keep one origin for signed requests and enrollment links.
+    return os.environ.get('ANDEN_ORIGIN') or 'http://localhost:' + os.environ.get('ANDEN_PORT','8788')
+
+
 if __name__=='__main__':
     import sys
     if sys.argv[1:]!=['issue']:
         raise SystemExit('Usage: admin_control.py issue')
     os.umask(0o077)
-    print('https://anden.air17.eu.org/?v=47#activate='+issue(Path(os.environ.get('ANDEN_STATE','/var/lib/anden'))))
+    print(configured_origin()+'/#activate='+issue(Path(os.environ.get('ANDEN_STATE','/var/lib/anden'))))

@@ -32,12 +32,17 @@ def authorized(run):
             and re.fullmatch('[a-f0-9]{40}', run['head_sha']) is not None)
 
 
-def ready(run_id, attempt):
+def verified_image(run_id, attempt):
     jobs = api(f'runs/{run_id}/attempts/{attempt}/jobs')['jobs']
     passed = {j['name'].split(' / ')[-1] for j in jobs if j['conclusion'] == 'success'}
-    return ({'Python unit tests', 'Node unit tests and Chromium fixture tests',
+    if not ({'Python unit tests', 'Node unit tests and Chromium fixture tests',
              'Backend image and offline smoke test'} <= passed
-            and any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs))
+            and any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs)):
+        return None
+    receipts = [j['name'].removeprefix('Verified image ') for j in jobs
+                if j['conclusion'] == 'success' and re.fullmatch(r'Verified image sha256:[0-9a-f]{64}', j['name'])]
+    return 'ghcr.io/air17/anden@' + receipts[0] if len(receipts) == 1 else None
+
 
 
 def validate(policy, candidate):
@@ -185,10 +190,76 @@ def switch(release, restart=True):
             raise RuntimeError('Public assets mismatch')
 
 
+PENDING = '.pending-switch.json'
+RELEASE_NAME = re.compile(r'[a-f0-9]{40}-[0-9]+-[0-9]+')
+
+def release_dir(name):
+    if not isinstance(name, str) or not RELEASE_NAME.fullmatch(name):
+        raise ValueError('Expected a retained standard release')
+    path = ROOT / name
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError('Missing retained release')
+    return path
+
+def atomic_write(path, data):
+    tmp = path.with_suffix('.partial')
+    with tmp.open('w') as stream:
+        stream.write(data)
+        stream.flush()
+        import os
+        os.fsync(stream.fileno())
+    tmp.replace(path)
+
+def recover():
+    journal = ROOT / PENDING
+    if not journal.exists():
+        return
+    record = json.loads(journal.read_text())
+    old, new = (release_dir(record[k]) for k in ('old', 'new'))
+    if CURRENT.resolve() not in (old, new):
+        raise RuntimeError('Unexpected current release; manual intervention required')
+    receipt = new / 'public/release.txt'
+    if not (CURRENT.resolve() == new and receipt.is_file()
+            and receipt.read_text().strip() == new.name.replace('-', ' ')):
+        switch(old)  # Restart conservatively after any interruption.
+    journal.unlink()
+
+def backend_fingerprint(checkout):
+    # Every tracked top-level entry contributes its blob/tree SHA and mode
+    # except the exact public/ tree, whose content the host Caddy serves.
+    rows = sp.check_output(['git', 'ls-tree', '-z', 'HEAD'], cwd=checkout).split(b'\0')
+    return hashlib.sha256(b'\0'.join(r for r in rows if r.partition(b'\t')[2] != b'public')).hexdigest()
+
+def keep_running(event, previous, fingerprint):
+    stamp = previous/'host-backend-v2'
+    if not reuse(event, stamp.read_text() if stamp.exists() else '', fingerprint):
+        return False
+    for name in ('anden-api','anden-maintenance'):
+        out = sp.run(['docker','inspect','--format','{{.State.Health.Status}}',name],
+                     text=True,capture_output=True,timeout=10)
+        if out.returncode or out.stdout.strip() != 'healthy':
+            return False
+    return True
+
+def activate(release, previous, fast):
+    journal = ROOT / PENDING
+    atomic_write(journal,json.dumps({'old':previous.name,'new':release.name}))
+    try:
+        switch(release, restart=not fast)
+        atomic_write(release / 'public/release.txt', release.name.replace('-', ' ')+'\n')
+        print('Published', release)
+    except Exception:
+        switch(previous, restart=not fast)
+        journal.unlink()
+        raise
+    journal.unlink()
+
+
 def deploy(run):
     sha, rid, attempt = run['head_sha'], int(run['id']), int(run['run_attempt'])
     release = ROOT / f'{sha}-{rid}-{attempt}'
-    if release.exists() or not ready(rid, attempt):
+    verified = verified_image(rid, attempt)
+    if release.exists() or not verified:
         return
     previous = CURRENT.resolve(strict=True)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
@@ -198,36 +269,29 @@ def deploy(run):
         public = Path(tmp) / 'public'
         if public.is_symlink() or any(p.is_symlink() for p in public.rglob('*')):
             raise RuntimeError('Static links forbidden')
-        config = compose(Path(tmp)/'compose.yaml')
-        tree = sp.check_output(['git','ls-tree','-rz','HEAD'],cwd=tmp).split(b'\0')
-        backend = digest(b'\0'.join(row for row in tree if not row.partition(b'\t')[2].startswith(b'public/')))
-        stamp = previous/'backend.id'
-        fast = reuse(run['event'], stamp.read_text() if stamp.exists() else '', backend)
+        config = compose(Path(tmp)/'deploy/docker/host.compose.yaml')
+        fingerprint = backend_fingerprint(tmp)
+        fast = keep_running(run['event'], previous, fingerprint)
         staged = Path(tmp)/'.anden-release'
         staged.mkdir()
         static_release(public, staged, previous)
-        (staged/'backend.id').write_text(backend)
         image = 'anden-backend:' + release.name
-        if fast:
-            original = (previous/'image.env').read_text().strip().removeprefix('IMAGE=')
-            sp.run(['docker','tag',original,image],check=True)
-        else:
-            sp.run(['docker', 'build', '--pull', '-t', image, '.'], cwd=tmp, check=True, timeout=360)
-        if not ready(rid, attempt) or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
+        sp.run(['docker','pull',verified],check=True,timeout=240)
+        actual = sp.check_output(['docker','image','inspect','--format','{{index .Config.Labels "org.opencontainers.image.revision"}}',verified],text=True,timeout=20).strip()
+        if actual != sha:
+            raise RuntimeError('Published image does not match the authorized revision')
+        sp.run(['docker','tag',verified,image],check=True,timeout=20)
+        if verified_image(rid, attempt) != verified or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
             sp.run(['docker', 'image', 'rm', image], timeout=30)
             raise RuntimeError('Dispatch expired or main moved')
         (staged/'compose.yaml').write_text(config)
         (staged/'maintenance.enabled').touch()
         (staged / 'public/release.txt').unlink(missing_ok=True)
         (staged / 'image.env').write_text('IMAGE=' + image + '\n')
+        (staged/'host-backend-v2').write_text(fingerprint)
+        release_dir(previous.name)  # ensure retained, recoverable rollback target
         staged.rename(release)
-    try:
-        switch(release, not fast)
-        (release / 'public/release.txt').write_text(f'{sha} {rid} {attempt}\n')
-        print('Published', release)
-    except Exception:
-        switch(previous, not fast)
-        raise
+    activate(release, previous, fast)
     try:
         cleanup(release, previous)
     except (OSError, sp.SubprocessError) as error:
@@ -237,6 +301,7 @@ def deploy(run):
 def main():
     with (ROOT / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        recover()
         for run in api('workflows/deploy.yml/runs?branch=main&status=in_progress&per_page=5')['workflow_runs']:
             if authorized(run):
                 deploy(run)

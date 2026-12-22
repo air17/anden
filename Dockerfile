@@ -1,3 +1,9 @@
+FROM python:3.12-alpine AS assets
+WORKDIR /src
+COPY deploy/docker/publish.py .
+COPY public/ public/
+RUN python -c "from publish import render,Path; out=Path('/out'); [(p.parent.mkdir(parents=True,exist_ok=True),p.write_bytes(data)) for name,data in render(Path('public')).items() for p in [out/name]]"
+
 FROM python:3.12-alpine
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
@@ -8,7 +14,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && mkdir -p /var/lib/anden && chown anden:anden /var/lib/anden && chmod 0700 /var/lib/anden
 COPY *.py ./
 COPY data/ data/
-COPY public/ public/
+COPY --from=assets /out/ public/
+COPY scripts/state_archive.py scripts/
+RUN mkdir -p /requests /var/cache/anden-catalogues /var/cache/anden-gtfs \
+    && chown anden:anden /requests /var/cache/anden-catalogues /var/cache/anden-gtfs
 USER 10001:10001
 EXPOSE 8788
 # Only a local static resource: does not poll operators or generate usage events.
