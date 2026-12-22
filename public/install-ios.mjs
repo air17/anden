@@ -1,0 +1,66 @@
+// Home Screen web apps support Web Push on iOS/iPadOS 16.4+. Safari does not
+// expose an install prompt to JS. Never request notification permission here.
+export function iosPlatform({userAgent='',platform='',maxTouchPoints=0}={}) {
+ const desktopPad = platform === 'MacIntel' && maxTouchPoints > 1;
+ if (!desktopPad && !/iP(?:hone|ad|od)/i.test(userAgent)) return null;
+ const version = /(?:CPU (?:iPhone )?OS|iPhone OS) (\d+)[._](\d+)/i.exec(userAgent);
+ const legacy = !!version && (+version[1] < 16 || (+version[1] === 16 && +version[2] < 4));
+ return {legacy};
+}
+
+// Banner title, banner/detail copy, guide title, each of three instructions,
+// legacy benefit, Done. Browser menu labels are localized in the OS, not Andén.
+const copy={
+ es:['Avisos de cierres','Añade Andén a tu pantalla de inicio para poder activar las notificaciones de cierres.','Añade Andén a tu pantalla de inicio','Abre esta página en Safari y toca Compartir. Según la vista, puede estar dentro de Más (…).','Selecciona «Añadir a pantalla de inicio». Si no aparece, toca «Editar acciones».','Activa «Abrir como app web» si aparece y toca «Añadir».','Después, abre Andén desde su icono y activa las notificaciones cuando estén disponibles.','En este dispositivo puedes añadir Andén a la pantalla de inicio. Las notificaciones requieren iOS o iPadOS 16.4 o posterior.','Listo','Andén en tu pantalla de inicio'],
+ en:['Closure alerts','Add Andén to your Home Screen so you can enable push notifications about closures.','Add Andén to your Home Screen','Open this page in Safari and tap Share. Depending on your layout, it may be under More (…).','Choose “Add to Home Screen”. If it’s missing, look in “Edit Actions”.','Turn on “Open as Web App” if shown, then tap “Add”.','Next, open Andén from its icon and enable notifications when available.','You can add Andén to your Home Screen. Notifications need iOS or iPadOS 16.4 or later.','Done','Andén on your Home Screen'],
+ fr:['Alertes de fermeture','Ajoutez Andén à votre écran d’accueil pour pouvoir activer les notifications de fermeture.','Ajoutez Andén à votre écran d’accueil','Ouvrez cette page dans Safari et touchez Partager. Selon la présentation, cette option peut se trouver dans Plus (…).','Choisissez « Sur l’écran d’accueil ». Si cette option manque, touchez « Modifier les actions ».','Activez « Ouvrir comme app web » si l’option apparaît, puis touchez « Ajouter ».','Ouvrez ensuite Andén depuis son icône et activez les notifications quand elles seront disponibles.','Vous pouvez ajouter Andén à votre écran d’accueil. Les notifications nécessitent iOS ou iPadOS 16.4 ou ultérieur.','Terminé','Andén sur votre écran d’accueil'],
+ ru:['Уведомления о закрытиях','Добавь Andén на экран «Домой», чтобы можно было включить пуши о закрытиях станций и линий.','Добавь Andén на экран «Домой»','Открой эту страницу в Safari и нажми «Поделиться». В некоторых версиях эта кнопка находится в меню «Ещё» (…).','Выбери «На экран “Домой”». Если пункта нет, нажми «Редактировать действия».','Если появится «Открывать как веб-приложение», включи эту опцию. Затем нажми «Добавить».','Потом открой Andén с экрана «Домой» и включи уведомления, когда они станут доступны.','На этом устройстве можно добавить Andén на экран «Домой». Для пушей нужна iOS или iPadOS 16.4 или новее.','Готово','Andén на экране «Домой»'],
+ uk:['Сповіщення про закриття','Додай Andén на початковий екран, щоб можна було ввімкнути сповіщення про закриття станцій і ліній.','Додай Andén на початковий екран','Відкрий цю сторінку в Safari й торкнися «Поширити». Залежно від вигляду ця кнопка може бути в меню «Ще» (…).','Вибери «На початковий екран». Якщо цього пункту немає, торкнися «Редагувати дії».','Увімкни «Відкривати як вебпрограму», якщо бачиш такий перемикач, і торкнися «Додати».','Потім відкрий Andén з початкового екрана й увімкни сповіщення, коли вони стануть доступні.','Можна додати Andén на початковий екран. Для сповіщень потрібна iOS або iPadOS 16.4 чи новіша.','Готово','Andén на початковому екрані'],
+ zh:['停运提醒','将 Andén 添加到主屏幕，即可在功能可用后开启车站和线路的停运推送通知。','将 Andén 添加到主屏幕','在 Safari 中打开本页，轻点“分享”。某些布局中，该按钮位于“更多”(…) 菜单内。','选择“添加到主屏幕”。如果没有看到，请查看“编辑操作”。','如果看到“作为网页 App 打开”，请将其打开，然后轻点“添加”。','接下来，从主屏幕打开 Andén，待通知功能可用时手动开启。','你可以将 Andén 添加到主屏幕。推送通知需要 iOS 或 iPadOS 16.4 或更高版本。','完成','主屏幕上的 Andén']
+};
+function element(tag,cls){const node=document.createElement(tag);node.className=cls;return node;}
+const icons=[
+ 'M12 15V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2',
+ 'M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Zm4 5v8m-4-4h8',
+ 'm4 12 5 5L20 6'
+];
+function icon(path){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
+ p.setAttribute('d',path);svg.append(p);return svg;
+}
+export function iosInstallGuide(platform,manual,banner,confirm){
+ const entry=element('div','ios-entry'),label=element('span','ios-entry-label');
+ label.dataset.i18n='installApp';manual.append(label);
+ banner.before(entry);entry.append(manual);
+ for(const button of [manual,confirm]){
+  button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','ios-install-guide');
+ }
+ banner.classList.add('ios-invite');
+ const blurb=element('div','ios-blurb'),headline=element('strong',''),benefit=element('p','');
+ blurb.append(headline,benefit);banner.prepend(blurb);
+ const dialog=element('dialog','ios-sheet');dialog.id='ios-install-guide';
+ dialog.setAttribute('aria-labelledby','ios-install-title');
+ const badge=element('img','ios-app-icon');badge.src='/icon-train-board-192.png';badge.alt='';badge.width=50;badge.height=50;
+ const title=element('h2','');title.id='ios-install-title';title.tabIndex=-1;
+ const description=element('p','ios-summary'),list=element('ol','ios-steps');
+ const rows=icons.map((path,i)=>{const li=element('li',''),glyph=element('span','ios-glyph'),num=element('span','ios-num'),txt=element('span','');glyph.append(icon(path));num.textContent=String(i+1);num.setAttribute('aria-hidden','true');li.append(num,txt,glyph);list.append(li);return txt;});
+ const note=element('p','ios-note'),done=element('button','ios-done');done.type='button';
+ dialog.append(badge,title,description,list,note,done);document.body.append(dialog);
+ let origin;
+ function close(){if(dialog.close)dialog.close();else {dialog.removeAttribute('open');restore();}}
+ function restore(){if(origin===confirm)banner.hidden=true;(origin?.isConnected && origin.getClientRects().length?origin:manual).focus({preventScroll:true});}
+ dialog.addEventListener('close',restore);
+ // Safari before 15.4 has no native <dialog>. Keep the old-iOS guide keyboard usable.
+ if(!dialog.showModal){
+  dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
+  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='Tab'){e.preventDefault();done.focus();}});
+ }
+ done.addEventListener('click',close);
+ dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();});
+ function localize(lang){const [h,b,t,s1,s2,s3,n,l,d,legacyHead]=copy[lang]??copy.es;
+  headline.textContent=platform.legacy?legacyHead:h;benefit.textContent=description.textContent=platform.legacy?l:b;title.textContent=t;
+  [s1,s2,s3].forEach((text,i)=>rows[i].textContent=text);note.textContent=platform.legacy?'':n;note.hidden=platform.legacy;done.textContent=d;
+ }
+ return {localize,close(){if(dialog.open)close();},open(from){origin=from;if(dialog.open)return;if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');title.focus();}};
+}

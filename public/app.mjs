@@ -1,3 +1,4 @@
+import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=1';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
 import {assessPosition} from './location-utils.mjs?v=41';
@@ -18,13 +19,16 @@ import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
-// A browser offer is the only signal that installation is actionable.
+let installGuide=null;
 const installButton=document.getElementById('install-app');
 if(installButton){
  const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
  let offer=null,installed=false;
  const unavailable=()=>installed||standalone.matches||navigator.standalone===true;
  const invitation=document.getElementById('install-return');
+ const confirm=document.getElementById('install-confirm');
+ const ios=iosPlatform(navigator);
+ if(ios && invitation && confirm && !unavailable())installGuide=iosInstallGuide(ios,installButton,invitation,confirm);
  const firstKey='anden-first-visit',shownKey='anden-install-invited';
  // Freeze eligibility on entry: a long-running first visit is not a return.
  let eligible=false;
@@ -52,29 +56,37 @@ if(installButton){
   }catch{/* Blocked storage: keep only the manual button. */}
  }
  function invite(){
-  if(!eligible||!invitation||!offer||unavailable()||document.hidden)return;
+  if(!eligible||!invitation||(!offer&&!installGuide)||unavailable()||document.hidden)return;
   try{
    if(localStorage.getItem(shownKey))return;
    localStorage.setItem(shownKey,'1');
    invitation.hidden=false;
   }catch{/* Do not repeat an invitation we cannot remember. */}
  }
- function hideInstall(){offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
+ function hideInstall(){installGuide?.close();offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
  enter();
+ if(installGuide&&!unavailable()){installButton.hidden=false;invite();}
+ window.addEventListener('pageshow',()=>{if(unavailable())hideInstall();});
  let awaySince=null;
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){awaySince=Date.now();return;}
   if(awaySince!==null&&Date.now()-awaySince>=300000)enter();
   awaySince=null;invite();
  });
- document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;});
+ document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;if(installGuide)installButton.focus({preventScroll:true});});
  window.addEventListener('beforeinstallprompt',event=>{
   if(unavailable()||typeof event.prompt!=='function')return;
   event.preventDefault();offer=event;installButton.hidden=false;invite();
  });
  window.addEventListener('appinstalled',()=>{installed=true;hideInstall();});
  standalone.addEventListener?.('change',()=>{if(unavailable())hideInstall();});
- async function requestInstall(){
+ async function requestInstall(event){
+  if(unavailable())return;
+  if(!offer && installGuide){
+   try{localStorage.setItem(shownKey,'1');}catch{}
+   installGuide.open(event.currentTarget);
+   return;
+  }
   const pending=offer;hideInstall();
   if(!pending||unavailable())return;
   try{localStorage.setItem(shownKey,'1');}catch{}
@@ -90,6 +102,7 @@ const timeLabel=minutes=>baseTimeLabel(minutes,lang);
 const $=id=>document.getElementById(id);
 function localizeStatic(){
 document.documentElement.lang=lang;
+installGuide?.localize(lang);
 for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
 for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));
 for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
