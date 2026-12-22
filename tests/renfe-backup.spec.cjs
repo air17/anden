@@ -1,4 +1,6 @@
 const {test,expect}=require('@playwright/test');
+// These GPS pinning tests exercise the vertical, inline phone diagram (scrollTop).
+test.use({viewport:{width:390,height:844}});
 const base=process.env.APP_URL||'http://127.0.0.1:8793';
 const now=Date.parse('2026-07-12T10:00:00Z');
 const iso=minutes=>new Date(now+minutes*60000).toISOString();

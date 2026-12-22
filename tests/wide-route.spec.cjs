@@ -1,0 +1,77 @@
+const {test,expect}=require('@playwright/test');
+const origin='http://127.0.0.1:8787';
+const now=Date.parse('2026-12-03T11:00:00Z');
+const metro={id:'627',name:'Sol',lines:['1','2','3']},renfe={id:'35702',name:'Doce de Octubre',lines:['C5']};
+const directions=[['3','Moncloa'],['1','Pinar de Chamartín'],['2','Las Rosas'],['3','El Casar'],['2','Cuatro Caminos'],['1','Valdecarros']];
+function makeBoard(r){
+ const names=['Atocha','Méndez Álvaro','Doce de Octubre','Orcasitas','Puente Alcocer','Villaverde Alto','Zarzaquemada','Leganés','Parque Polvoranca','La Serna','Fuenlabrada','Humanes'];
+ const routes=[{stops:names,current:2,stopIds:names.map((_,i)=>i===2?renfe.id:String(30000+i))}];
+ const rows=r?[['C5','Humanes'],['C5','Móstoles El Soto']]:directions;
+ const arrivals=rows.map(([line,destination],i)=>({line,destination,platform:String(1+i%2),tripId:'fixture-'+i,
+  minutes:2+i,departureAt:new Date(now+(2+i)*60000).toISOString(),realtime:true,...(r?{routeIndex:0}:{})}));
+ return {station:r?renfe:metro,arrivals,routes,fetchedAt:new Date(now).toISOString()};
+}
+async function open(page,r=false){
+ const data=makeBoard(r);await page.clock.setFixedTime(new Date(now));
+ await page.addInitScript(s=>localStorage.setItem(s.key,JSON.stringify(s.station)),{key:r?'anden-renfe-station':'anden-station',station:data.station});
+ await page.route('**/*',route=>{
+  const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
+  if(u.pathname.endsWith('/stations'))return route.fulfill({json:{stations:[data.station]}});
+  if(u.pathname.endsWith('/arrivals'))return route.fulfill({json:data});
+  return route.continue();
+ });
+ await page.goto(r?'/renfe/':'/');
+ await expect(page.locator('.arrival').first()).toBeVisible();
+}
+test('Metro: a spread follows the selected pair, with compact siblings and no page overflow',async({page})=>{
+ await open(page);const cards=page.locator('.arrival'),sheet=page.locator('.wide-route-sheet');
+ const neighbor=await cards.nth(1).boundingBox();await cards.first().click();
+ await expect(sheet).toBeVisible();await expect(cards.first()).toHaveAttribute('aria-controls','expanded-wide-route');
+ const a=await cards.first().boundingBox(),b=await cards.nth(1).boundingBox(),s=await sheet.boundingBox();
+ expect(Math.abs(a.y-b.y)).toBeLessThan(2);expect(Math.abs(neighbor.height-b.height)).toBeLessThan(2);
+ expect(s.y).toBeGreaterThanOrEqual(b.y+b.height);expect(s.width).toBeGreaterThan(1.9*b.width);
+ const list=sheet.locator('.route-list');await expect(list.locator('[aria-current]')).toBeInViewport();
+ expect(await list.evaluate(l=>l.scrollWidth>l.clientWidth)).toBe(true);
+ await cards.nth(3).click();await expect(sheet).toHaveCount(1);await expect(sheet).toHaveAttribute('data-column','2');
+ expect(await sheet.evaluate(e=>e.previousElementSibling===document.querySelectorAll('.arrival')[3])).toBe(true);
+ await sheet.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(sheet).toHaveCount(0);await expect(cards.nth(3)).toBeFocused();
+ for(const width of [700,820,1280]){
+  await page.setViewportSize({width,height:800});await cards.nth(2).click();await expect(sheet).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await cards.nth(2).click();
+ }
+ await cards.first().click();
+ await page.locator('#lines [data-line="1"]').click();
+ await expect(sheet).toHaveCount(0);await expect(cards).toHaveCount(2);
+ await cards.first().click();await expect(sheet).toContainText('Pinar de Chamartín');
+});
+test('Cercanías: preserve horizontal position and selected trip on refresh; narrow layout remains inline',async({page})=>{
+ await open(page,true);const card=page.locator('.arrival').first(),sheet=page.locator('.wide-route-sheet');
+ await card.focus();await page.keyboard.press('Enter');await expect(sheet).toBeVisible();
+ await page.keyboard.press('End');
+ const list=sheet.locator('.route-list');await expect.poll(()=>list.evaluate(l=>l.scrollLeft)).toBeGreaterThan(100);
+ const x=await list.evaluate(l=>l.scrollLeft);await sheet.locator('[data-route-action=back]').focus();
+ await page.evaluate(()=>document.getElementById('refresh').click());
+ await expect(sheet).toBeVisible();await expect.poll(()=>list.evaluate(l=>l.scrollLeft)).toBeCloseTo(x,0);
+ await expect(sheet.locator('[data-route-action=back]')).toBeFocused();
+ await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);await expect(card).toBeFocused();
+ await page.setViewportSize({width:390,height:844});await card.click();await expect(card.locator('.route-list')).toBeVisible();await expect(sheet).toHaveCount(0);
+ await page.setViewportSize({width:900,height:844});await expect(sheet).toBeVisible();await expect(card.locator('.route-list')).toHaveCount(0);
+ await page.setViewportSize({width:390,height:844});await expect(card.locator('.route-list')).toBeVisible();await expect(sheet).toHaveCount(0);
+});
+
+test.describe('wide touch screens use the same breakpoint as the arrival grid',()=>{
+ test.use({isMobile:true,hasTouch:true,viewport:{width:720,height:960},deviceScaleFactor:2});
+ test('fold or unfold an open route across the boundary',async({page})=>{
+  await open(page);const card=page.locator('.arrival').first(),sheet=page.locator('.wide-route-sheet');
+  await card.tap();await expect(sheet).toBeVisible();
+  expect(await sheet.locator('button').first().evaluate(b=>b.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
+  await expect(sheet.locator('[aria-current]')).toBeInViewport();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.setViewportSize({width:699,height:960});await expect(sheet).toHaveCount(0);
+  await expect(card.locator('.route-list')).toBeVisible();
+  await page.setViewportSize({width:700,height:960});await expect(sheet).toBeVisible();
+  expect(await page.locator('.arrival').nth(1).evaluate(b=>b.offsetTop===b.previousElementSibling.offsetTop)).toBe(true);
+ });
+});

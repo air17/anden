@@ -41,11 +41,11 @@ test('stale platform counts down from original provider time, expires and promot
  const card=page.locator('.arrival').first();
  await expect(card.locator('.eta-number')).toHaveText('1');
  await expect(card.locator('.next-train')).toHaveText('Следующий: через 3 мин');
- await card.click();await expect(card.locator('.forecast-hint')).toHaveCount(0);await expect(card.locator('.route-panel')).toBeVisible();
+ await card.click();await expect(card.locator('.forecast-hint')).toHaveCount(0);await expect(card).toHaveAttribute('aria-expanded','true');await expect(page.locator('#arrivals .route-panel')).toBeVisible();
  await page.clock.runFor(60000);
  await expect(card.locator('.eta-word')).toHaveText('Прибывает');
  await expect(card.locator('.next-train')).toHaveText('Следующий: через 2 мин');
- await expect(card.locator('.route-panel')).toBeVisible();
+ await expect(card).toHaveAttribute('aria-expanded','true');await expect(page.locator('#arrivals .route-panel')).toBeVisible();
  failed=true;
  await page.clock.runFor(60000);
  await expect(card.locator('.eta-number')).toHaveText('1');

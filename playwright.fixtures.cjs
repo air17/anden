@@ -2,7 +2,7 @@ const {defineConfig}=require('@playwright/test');
 
 module.exports=defineConfig({
  testDir:'tests',
- testMatch:'operator-fixtures.spec.cjs',
+ testMatch:['operator-fixtures.spec.cjs','wide-route.spec.cjs'],
  forbidOnly:true,
  use:{baseURL:'http://127.0.0.1:8787',browserName:'chromium',locale:'en-GB',serviceWorkers:'block'},
  webServer:{

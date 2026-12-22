@@ -99,3 +99,45 @@
 #backup-dialog dd{margin:3px 0 0;color:var(--night-secondary,#465965)}
 #backup-dialog p{margin:0}
 #backup-dialog p:last-child{font-size:13px;color:var(--night-secondary,#465965)}
+
+/* Wide arrival board: compact chronological pairs with a shared detail row. */
+@media(min-width:700px){
+ .shell{max-width:1080px}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .cards>.arrival{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:center;gap:8px 14px;min-width:0}
+ .cards>.arrival .eta{margin-top:0;gap:4px;justify-content:flex-end}
+ .cards>.arrival .eta-number{font-size:clamp(28px,3.8vw,42px)}
+ .cards>.arrival>.incident-row,.cards>.arrival>.forecast-hint{grid-column:1/-1}
+ .cards>.arrival[aria-expanded=true]{border-color:var(--night-secondary,#617480);box-shadow:inset 0 0 0 1px var(--night-secondary,#617480)}
+ .wide-route-sheet{grid-column:1/-1;min-width:0;position:relative;background:var(--night-surface,#fff);border:1px solid var(--border);border-radius:18px;padding:18px 22px}
+ .wide-route-sheet:before{content:'';position:absolute;top:-5px;left:24px;width:9px;height:9px;transform:rotate(45deg);background:var(--night-surface,#fff);border-left:1px solid var(--border);border-top:1px solid var(--border)}
+ .wide-route-sheet[data-column="2"]:before{left:calc(50% + 28px)}
+ .wide-route-toolbar,.wide-route-caption{display:flex;align-items:center;gap:8px}
+ .wide-route-heading{min-width:0;flex:1}
+ .wide-route-caption{color:var(--night-secondary,#52636f);font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase}
+ .wide-route-heading strong{display:block;font:750 22px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.7px;margin-top:5px}
+ .wide-route-toolbar button{min-width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--night-raised,#f6f5f1);color:var(--ink);font:20px/1 system-ui;cursor:pointer}
+ .wide-route-toolbar button[aria-disabled=true]{opacity:.42;cursor:default}
+ .wide-route-sheet .route-panel{margin-top:13px;padding-top:12px}
+ .wide-route-sheet .route-title{display:none}
+ .wide-route-sheet .route-list{--node-x:12px;--rail-y:22px;display:flex;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;padding:3px 0 7px;max-height:none}
+ .wide-route-sheet .route-stop{flex:0 0 clamp(115px,14%,155px);min-width:0;align-self:stretch;padding:42px 10px 8px 6px;font-size:13px;margin:0}
+ .wide-route-sheet .route-stop:before{left:0;right:0;top:var(--rail-y);bottom:auto;height:3px;width:auto}
+ .wide-route-sheet .route-stop:first-child:before{left:var(--node-x)}
+ .wide-route-sheet .route-stop:last-child:before{right:calc(100% - var(--node-x))}
+ .wide-route-sheet .route-stop:after{left:var(--node-x);top:calc(var(--rail-y) + 1.5px);transform:translate(-50%,-50%)}
+ .wide-route-sheet .route-stop[aria-current]{background:var(--night-raised,#edf3f5);font-size:13px}
+ .wide-route-sheet .route-selected{white-space:normal}
+ .wide-route-sheet .route-transfers{display:flex;flex-wrap:wrap;margin:5px 0 0;gap:3px}
+ .wide-route-sheet .train-marker{left:var(--train-x,var(--node-x));top:calc(var(--rail-y) + 1.5px);transform:translate(-50%,-50%);z-index:2}
+ .wide-route-sheet .route-stop .incident-edge,.wide-route-sheet .route-stop .incident-edge-in{top:var(--rail-y);bottom:auto;left:var(--node-x);width:calc(100% - var(--node-x));height:4px;border:0;border-top:4px dotted var(--night-danger,#bd2f23)}
+ .wide-route-sheet .route-stop .incident-edge-in{left:0;width:var(--node-x)}
+ .wide-route-sheet .bus-bypass{left:0;right:0;top:6px;bottom:auto;height:3px;width:auto;border:0;border-top:3px solid #1769c4;border-radius:0}
+ .wide-route-sheet .bus-out,.wide-route-sheet .bus-in{height:9px;top:-1px;border-top:0;border-bottom:3px solid #1769c4}
+ .wide-route-sheet .bus-out{border-left:3px solid #1769c4}.wide-route-sheet .bus-in{border-right:3px solid #1769c4}
+ .wide-route-sheet .route-bus{position:static;transform:none;display:inline-flex;flex-direction:row;vertical-align:middle;margin-left:4px;padding:2px 3px}
+ .wide-route-sheet :focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+}
+@media(min-width:700px) and (pointer:coarse){
+ .wide-route-toolbar button{min-width:44px;height:44px}
+}
