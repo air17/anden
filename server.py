@@ -507,7 +507,8 @@ def main():
     print(f'Madrid Metro PWA: http://{args.host}:{args.port}', flush=True)
     from aiohttp import web
     from async_api import create_app
-    web.run_app(create_app(http),host=args.host,port=args.port,access_log=None,print=None)
+    web.run_app(create_app(http),host=args.host,port=args.port,
+                path=os.getenv('ANDEN_PROXY_SOCKET'),access_log=None,print=None)
 
 
 if __name__ == '__main__':

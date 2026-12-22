@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import io
 import logging
+import os
 import re
 import time
 from types import SimpleNamespace
@@ -114,7 +115,10 @@ class Boards:
 def client_ip(request):
     peer = request.remote or '127.0.0.1'
     forwarded = request.headers.get('X-Anden-Client-IP')
-    if forwarded and ipaddress.ip_address(peer).is_loopback:
+    proxy_socket = os.getenv('ANDEN_PROXY_SOCKET')
+    via_proxy = (not request.remote and proxy_socket and request.transport is not None
+                 and request.transport.get_extra_info('sockname') == proxy_socket)
+    if forwarded and (via_proxy or (request.remote and ipaddress.ip_address(peer).is_loopback)):
         try:
             return str(ipaddress.ip_address(forwarded))
         except ValueError:

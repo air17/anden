@@ -17,7 +17,8 @@ COPY data/ data/
 COPY --from=assets /out/ public/
 COPY scripts/state_archive.py scripts/
 RUN mkdir -p /requests /var/cache/anden-catalogues /var/cache/anden-gtfs \
-    && chown anden:anden /requests /var/cache/anden-catalogues /var/cache/anden-gtfs
+    && mkdir -p /run/anden-proxy \
+    && chown anden:anden /run/anden-proxy /requests /var/cache/anden-catalogues /var/cache/anden-gtfs
 USER 10001:10001
 EXPOSE 8788
 # Only a local static resource: does not poll operators or generate usage events.

@@ -26,6 +26,31 @@ docker compose -f compose.yaml -f compose.prod.yaml config -q
 DOMAIN=metro.example.test docker compose --profile https config -q
 "${base[@]}" up -d --wait --no-build
 "${base[@]}" exec -T api python - < scripts/doctor.py
+"${base[@]}" exec -T api python - <<'PY'
+import http.client, os, socket, sqlite3, time
+from contextlib import closing
+
+class Proxy(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(4)
+        self.sock.connect(os.environ['ANDEN_PROXY_SOCKET'])
+
+with closing(Proxy('localhost')) as conn:
+    conn.request('GET', '/api/stations', headers={'X-Anden-Client-IP': '192.0.2.9',
+        'X-Anden-Language': 'en', 'X-Anden-Language-Mode': 'manual', 'User-Agent': 'compose-socket-smoke'})
+    reply = conn.getresponse()
+    assert reply.status == 200
+    reply.read()
+with closing(sqlite3.connect(os.environ['ANDEN_USAGE_DB'])) as db:
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        row = db.execute("select ip from sessions where user_agent='compose-socket-smoke'").fetchone()
+        if row:
+            break
+        time.sleep(.2)
+    assert row == ('192.0.2.9',), row
+PY
 "${base[@]}" exec -T maintenance python -c "from pathlib import Path; import time; paths=[Path('/var/cache/anden-'+n)/'.last-attempt' for n in ('gtfs','catalogues')]; end=time.monotonic()+35; exec('while not all(p.is_file() for p in paths) and time.monotonic()<end: time.sleep(.25)'); assert all(p.is_file() for p in paths)"
 "${base[@]}" exec -T api python admin_control.py issue | grep -Eq '^http://localhost:0/#activate=[A-Za-z0-9_-]{43}$'
 "${base[@]}" exec -T api python -c "from pathlib import Path; Path('/var/lib/anden/roundtrip').write_text('ci-ephemeral')"

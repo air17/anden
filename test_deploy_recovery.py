@@ -6,6 +6,16 @@ from unittest.mock import patch, Mock
 from deploy.docker import publish as pub
 
 class Recovery(unittest.TestCase):
+    def test_bootstrap_permit_authorizes_only_the_exact_sha(self):
+        with tempfile.TemporaryDirectory() as work:
+            permit=Path(work)/'ghcr-bootstrap-sha'
+            with patch.object(pub,'BOOTSTRAP',permit):
+                sha='a'*40
+                self.assertFalse(pub.local_build_permitted(sha))
+                permit.write_text(sha+'\n')
+                self.assertTrue(pub.local_build_permitted(sha))
+                self.assertFalse(pub.local_build_permitted('b'*40))
+
     def test_interrupted_switch_and_completed_switch(self):
         for receipt in (None, 'partial', 'correct'):
             with self.subTest(receipt=receipt), tempfile.TemporaryDirectory() as work:

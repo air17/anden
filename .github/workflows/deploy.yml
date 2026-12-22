@@ -21,10 +21,22 @@ jobs:
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: anden-image-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/image
+      - name: Download the tested artifact (including a partial retry)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for ((attempt=GITHUB_RUN_ATTEMPT; attempt>0; attempt--)); do
+            name="anden-image-$GITHUB_RUN_ID-$attempt"
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$name" \
+              --jq '[.artifacts[] | select(.expired == false)] | length')
+            if [[ "$count" == 1 ]]; then
+              gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/image"
+              exit 0
+            fi
+          done
+          echo '::error::Tested image artifact missing or expired. Use Re-run all jobs or start a fresh deploy.'
+          exit 1
       - id: push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

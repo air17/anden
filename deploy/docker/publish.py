@@ -33,16 +33,31 @@ def authorized(run):
 
 
 def verified_image(run_id, attempt):
-    jobs = api(f'runs/{run_id}/attempts/{attempt}/jobs')['jobs']
-    passed = {j['name'].split(' / ')[-1] for j in jobs if j['conclusion'] == 'success'}
-    if not ({'Python unit tests', 'Node unit tests and Chromium fixture tests',
-             'Backend image and offline smoke test'} <= passed
-            and any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs)):
+    required = {'Python unit tests', 'Node unit tests and Chromium fixture tests',
+                'Backend image and offline smoke test', 'Verified image'}
+    effective = {}
+    for number in range(attempt, 0, -1):
+        jobs = api(f'runs/{run_id}/attempts/{number}/jobs?per_page=100')['jobs']
+        if number == attempt and not any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs):
+            return None
+        seen = set()
+        for job in jobs:
+            name = job['name'].split(' / ')[-1]
+            key = 'Verified image' if name.startswith('Verified image ') else name
+            if key not in required or key in effective and key not in seen:
+                continue
+            if key in seen:
+                return None
+            seen.add(key)
+            effective[key] = job
+        if required <= effective.keys():
+            break
+    if not all(effective.get(k, {}).get('conclusion') == 'success' for k in required):
         return None
-    receipts = [j['name'].removeprefix('Verified image ') for j in jobs
-                if j['conclusion'] == 'success' and re.fullmatch(r'Verified image sha256:[0-9a-f]{64}', j['name'])]
-    return 'ghcr.io/air17/anden@' + receipts[0] if len(receipts) == 1 else None
-
+    digest = effective['Verified image']['name'].removeprefix('Verified image ')
+    if re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+        return 'ghcr.io/air17/anden@' + digest
+    return None
 
 
 def validate(policy, candidate):
@@ -190,6 +205,8 @@ def switch(release, restart=True):
             raise RuntimeError('Public assets mismatch')
 
 
+# Temporary operator permission only for first GHCR publication while visibility is pending.
+BOOTSTRAP = Path('/usr/local/lib/anden/ghcr-bootstrap-sha')
 PENDING = '.pending-switch.json'
 RELEASE_NAME = re.compile(r'[a-f0-9]{40}-[0-9]+-[0-9]+')
 
@@ -255,6 +272,13 @@ def activate(release, previous, fast):
     journal.unlink()
 
 
+def local_build_permitted(sha):
+    try:
+        return BOOTSTRAP.read_text().strip() == sha
+    except FileNotFoundError:
+        return False
+
+
 def deploy(run):
     sha, rid, attempt = run['head_sha'], int(run['id']), int(run['run_attempt'])
     release = ROOT / f'{sha}-{rid}-{attempt}'
@@ -276,11 +300,20 @@ def deploy(run):
         staged.mkdir()
         static_release(public, staged, previous)
         image = 'anden-backend:' + release.name
-        sp.run(['docker','pull',verified],check=True,timeout=240)
-        actual = sp.check_output(['docker','image','inspect','--format','{{index .Config.Labels "org.opencontainers.image.revision"}}',verified],text=True,timeout=20).strip()
-        if actual != sha:
-            raise RuntimeError('Published image does not match the authorized revision')
-        sp.run(['docker','tag',verified,image],check=True,timeout=20)
+        try:
+            sp.run(['docker','pull',verified],check=True,timeout=240)
+        except sp.CalledProcessError:
+            if not local_build_permitted(sha):
+                raise
+            print('Owner-approved one-revision GHCR bootstrap: building exact tested checkout locally', flush=True)
+            sp.run(['docker','build','--pull','--label','org.opencontainers.image.revision='+sha,
+                    '-t',image,'.'],cwd=tmp,check=True,timeout=360)
+            fast = False
+        else:
+            actual = sp.check_output(['docker','image','inspect','--format','{{index .Config.Labels "org.opencontainers.image.revision"}}',verified],text=True,timeout=20).strip()
+            if actual != sha:
+                raise RuntimeError('Published image does not match the authorized revision')
+            sp.run(['docker','tag',verified,image],check=True,timeout=20)
         if verified_image(rid, attempt) != verified or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
             sp.run(['docker', 'image', 'rm', image], timeout=30)
             raise RuntimeError('Dispatch expired or main moved')

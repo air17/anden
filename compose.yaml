@@ -23,7 +23,9 @@ services:
       ANDEN_ORIGIN: "${ANDEN_ORIGIN:-${DOMAIN:+https://${DOMAIN:-}}}"
       ANDEN_PORT: "${ANDEN_PORT:-8788}"
       ANDEN_REQUESTS: /requests
+      ANDEN_PROXY_SOCKET: /run/anden-proxy/api.sock
     volumes:
+      - proxy-socket:/run/anden-proxy
       - state:/var/lib/anden
       - requests:/requests
       - catalogues:/var/cache/anden-catalogues:ro
@@ -51,6 +53,7 @@ services:
     ports: ['80:80', '443:443', '443:443/udp']
     volumes:
       - ./deploy/Caddyfile.compose:/etc/caddy/Caddyfile:ro
+      - proxy-socket:/run/anden-proxy:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
@@ -60,5 +63,6 @@ volumes:
   requests:
   catalogues:
   gtfs:
+  proxy-socket:
   caddy-data:
   caddy-config:
