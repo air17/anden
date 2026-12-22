@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess as sp
 import tempfile
+import time
 from urllib.request import urlopen
 
 ROOT = Path('/srv/anden')
@@ -15,6 +16,8 @@ OWNER = 18901596
 
 
 def api(path):
+    # A cached empty run list can hide a fresh SSH wake after a timer tick.
+    path += ('&' if '?' in path else '?') + 'verify=' + str(time.time_ns())
     with urlopen('https://api.github.com/repos/air17/anden/actions/' + path, timeout=12) as res:
         return json.load(res)
 
