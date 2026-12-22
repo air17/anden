@@ -6,7 +6,7 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/admin')||url.pathname.startsWith('/api/'))return;
  const shell=url.pathname==='/renfe'||url.pathname.startsWith('/renfe/')?'/renfe/':'/';
  const shellNavigation=request.mode==='navigate'&&['/','/renfe','/renfe/'].includes(url.pathname);
- event.respondWith(fetch(request,{cache:'no-cache'}).then(async response=>{
+ event.respondWith(fetch(request,{cache:url.pathname.startsWith('/assets/')?'default':'no-cache'}).then(async response=>{
   if(response.ok){
    const copy=response.clone();event.waitUntil(caches.open(CACHE).then(c=>c.put(request,copy)));
   }else if(response.status>=500&&shellNavigation){
