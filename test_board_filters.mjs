@@ -35,3 +35,13 @@ test('timetable-only directions remain available regardless of count and delay',
  assert.equal(renfeBoardPage(groups.slice(0,6)).hiddenCount,0);
  assert.equal(renfeBoardPage([]).nextHidden,null);
 });
+
+test('An expired prediction cannot suppress a scheduled train on a different branch',()=>{
+ const onLine=(line,mins)=>({...departure(mins*60,line),destination:'Sol'});
+ const scheduled={...onLine('C4b',5),realtime:false};
+ const live={...onLine('C4a',3),generatedAt:new Date(now-60_000).toISOString(),
+  originalTime:{departureAt:new Date(now-60_000).toISOString(),generatedAt:null}};
+ assert.deepEqual(filterBoard([live,scheduled],'renfe',null,now).map(row=>row.line),['C4a']);
+ const expired={...live,generatedAt:new Date(now-180_000).toISOString()};
+ assert.deepEqual(filterBoard([expired,scheduled],'renfe',null,now).map(row=>row.line),['C4b']);
+});

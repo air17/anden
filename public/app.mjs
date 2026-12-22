@@ -4,7 +4,7 @@ import {assessPosition} from './location-utils.mjs?v=41';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
-import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=87';
+import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);

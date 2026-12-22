@@ -140,8 +140,8 @@ def fetch_arrivals(station, monitor=None):
     except RuntimeError:
         pass  # The optional worker must not block the primary board.
     try:
-        primary, had_predictions = _renfe_board(station)
-        stale = had_predictions and time.time() - datetime.fromisoformat(primary['generatedAt']).timestamp() > 300
+        primary, _ = _renfe_board(station)
+        stale = time.time() - datetime.fromisoformat(primary['generatedAt']).timestamp() > 300
         reason = 'outdated' if stale else None
     except RenfeUpstreamError:
         reason = 'unavailable'
