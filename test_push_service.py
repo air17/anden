@@ -1,0 +1,237 @@
+import asyncio
+import json
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+import push_service as p
+
+
+def registration(url='https://fcm.googleapis.com/fcm/send/fixture', token=None, stations=None, lines=None):
+    private = ec.generate_private_key(ec.SECP256R1())
+    public = private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return dict(subscription=dict(endpoint=url,keys=dict(p256dh=p.encode(public),auth=p.encode(b'a'*16))),
+                token=token or p.encode(b'b'*32), stations=stations if stations is not None else ['metro:410'],
+                lines=lines if lines is not None else ['metro:3'], language='es')
+
+
+def event(**kwargs):
+    alert=dict(kind='suspension',stations=[],lines=['3'],segment=['1','2'],
+               start='2026-12-23T12:00:00+01:00',end='2026-12-24T00:00:00+01:00',
+               summary={'es':'Sin servicio en un tramo de línea 3.'})
+    return dict(alert, **kwargs)
+
+
+def date(value):
+    return datetime.fromisoformat(value).astimezone(p.MADRID)
+
+
+def fake_control(directory):
+    lock = threading.RLock()
+    empty = {'alerts':[], 'stale':False}
+    analysis = SimpleNamespace(lock=lock, snapshot=lambda _:empty)
+    return SimpleNamespace(directory=Path(directory), origin='https://anden.example', analysis=analysis,
+        reload=lambda:None, stations=lambda n: {'stations':[{'id':'410','lines':['3']}] if n=='metro' else []})
+
+
+def configure(directory):
+    key = ec.generate_private_key(ec.SECP256R1())
+    (Path(directory)/'push-vapid.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))
+    (Path(directory)/'push-subject.txt').write_text('mailto:test@example.com')
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = p.Store(Path(self.temp.name)/'push.sqlite3')
+        self.reg = registration()
+        self.url = self.reg['subscription']['endpoint']
+        self.valid = {'metro:410'}, {'metro:3','renfe:C4','renfe:C4a','renfe:C4b'}
+        self.store.save(self.reg,*self.valid)
+
+    def test_owner_and_targets(self):
+        forged=dict(self.reg,token=p.encode(b'x'*32))
+        with self.assertRaises(p.Forbidden):
+            self.store.save(forged,*self.valid)
+        with self.assertRaises(p.Forbidden):
+            self.store.remove(self.url,forged['token'])
+        with self.assertRaises(p.Invalid):
+            self.store.save(dict(self.reg,stations=['metro:unknown']),*self.valid)
+        self.store.save(dict(self.reg,stations=[],lines=['renfe:C4b']),*self.valid)
+        row,_ = self.store.ready(self.url,'event',0)
+        self.assertEqual(json.loads(row['stations']),[])
+        self.assertEqual(json.loads(row['lines']),['renfe:C4b'])
+        self.store.remove(self.url,self.reg['token'])
+        self.assertEqual(self.store.subscriptions(),[])
+        self.store.remove(self.url,self.reg['token']) # idempotent
+
+    def test_reject_arbitrary_urls_and_bad_keys(self):
+        for url in ('http://fcm.googleapis.com/fcm/send/a','https://127.0.0.1/x',
+                    'https://fcm.googleapis.com.evil.example/fcm/send/fixture',
+                    'https://fcm.googleapis.com@127.0.0.1/fcm/send/a',
+                    'https://fcm.googleapis.com:443/fcm/send/a','https://fcm.googleapis.com/fcm/send/a#b',
+                    'https://fcm.googleapis.com/other','https://a.notify.windows.com.evil.example/w/?token=1',
+                    'https://web.push.apple.com.evil.example/token','https://web.push.apple.com:444/token',
+                    'https://web.push.apple.com@127.0.0.1/token','https://evilpush.apple.com/token','https://push.apple.com/token'):
+            with self.subTest(url=url), self.assertRaises(p.Invalid):
+                self.store.save(registration(url=url),*self.valid)
+        invalid=registration()
+        invalid['subscription']['keys']['p256dh']=p.encode(b'x'*65)
+        with self.assertRaises(p.Invalid):
+            self.store.save(invalid,*self.valid)
+        for url in ('https://updates.push.services.mozilla.com/wpush/v2/a',
+                    'https://web.push.apple.com/token','https://region.web.push.apple.com/token','https://wns2-par01p.notify.windows.com/w/?token=a'):
+            self.assertEqual(p.endpoint(url),url)
+
+    def test_notification_retry_dedup_removal(self):
+        row,n = self.store.ready(self.url,'event',0)
+        self.store.outcome(row,'event',False,n,0)
+        self.assertIsNone(self.store.ready(self.url,'event',59))
+        row,n = self.store.ready(self.url,'event',60)
+        self.assertEqual(n,1)
+        self.store.outcome(row,'event',True,n,60)
+        reopened=p.Store(self.store.path)
+        self.assertIsNone(reopened.ready(self.url,'event',10**7))
+        reopened.prune({'event'})
+        self.assertIsNone(reopened.ready(self.url,'event',10**7))
+        reopened.prune(set())
+        self.assertIsNotNone(reopened.ready(self.url,'event',10**7))
+        reopened.remove(self.url,self.reg['token'])
+        reopened.outcome(row,'event',True,n,100)
+        self.assertIsNone(reopened.ready(self.url,'event',100))
+
+    def test_dispatch_schedule_and_line_away_from_favorite(self):
+        alerts=[event()]
+        analysis=SimpleNamespace(lock=threading.RLock(),
+            snapshot=lambda n: {'alerts':alerts if n=='metro' else [],'stale':False})
+        sender=Mock(return_value=201)
+        dispatcher=p.Dispatcher(self.store,analysis,sender)
+        dispatcher.dispatch(date('2026-12-22T23:59:00+01:00'))
+        dispatcher.dispatch(date('2026-12-23T07:59:59+01:00'))
+        sender.assert_not_called()
+        dispatcher.dispatch(date('2026-12-23T08:00:00+01:00'))
+        dispatcher.dispatch(date('2026-12-23T09:00:00+01:00'))
+        self.assertEqual(sender.call_count,1)
+        message=sender.call_args.args[1]
+        self.assertNotIn('station',message) # a different section is not this station's closure
+        self.assertEqual(message['network'],'metro')
+        self.assertEqual(message['body'],alerts[0]['summary']['es'])
+        # A newly-worded supplemental report of same event is not a new closure.
+        alerts.append(dict(alerts[0],id='extra:updated',url='https://irrelevant.example'))
+        dispatcher.dispatch(date('2026-12-23T10:00:00+01:00'))
+        self.assertEqual(sender.call_count,1)
+        # A material time change is an update; an explicitly closed station can open its board.
+        alerts[:]=[event(kind='closure',stations=['410'],lines=['3'],start='2026-12-23T14:00:00+01:00')]
+        dispatcher.dispatch(date('2026-12-23T10:01:00+01:00'))
+        self.assertEqual(sender.call_count,2)
+        self.assertEqual(sender.call_args.args[1]['station'],'410')
+
+    def test_stale_expired_muted_unexpected_and_revoked(self):
+        alerts=[event(start=None,end=None)]
+        stale=True
+        analysis=SimpleNamespace(lock=threading.RLock(),snapshot=lambda n: {'alerts':alerts if n=='metro' else [],'stale':stale})
+        sender=Mock(return_value=410)
+        dispatcher=p.Dispatcher(self.store,analysis,sender)
+        now=date('2026-12-23T10:00:00+01:00')
+        dispatcher.dispatch(now)
+        stale=False
+        self.store.save(dict(self.reg,lines=[]),*self.valid)
+        dispatcher.dispatch(now)
+        sender.assert_not_called()
+        self.store.save(self.reg,*self.valid)
+        dispatcher.dispatch(now)
+        self.assertEqual(sender.call_count,1)
+        self.assertEqual(self.store.subscriptions(),[])
+
+    def test_immediate_early_dst_and_station_only(self):
+        early=p.incident_event('metro',event(start='2026-03-29T05:30:00+02:00',end='2026-03-29T09:00:00+02:00'))
+        self.assertFalse(p.due(early,date('2026-03-29T03:29:59+00:00')))
+        self.assertTrue(p.due(early,date('2026-03-29T03:30:00+00:00')))
+        self.assertFalse(p.due(early,date('2026-03-29T07:00:00+00:00')))
+        sudden=p.incident_event('metro',event(kind='closure',stations=['410'],start=None,end=None))
+        self.store.save(dict(self.reg,lines=[]),*self.valid)
+        row,_=self.store.ready(self.url,'e',0)
+        self.assertEqual(p.payload(row,sudden)['station'],'410')
+        self.assertTrue(p.due(sudden,date('2026-12-22T01:00:00+01:00')))
+        combined=p.incident_event('metro',event(kind='suspension',stations=['410']))
+        self.assertEqual(p.payload(row,combined)['station'],'410')
+        multiday=p.incident_event('metro',event(end='2026-12-26T00:00:00+01:00'))
+        self.assertFalse(p.due(multiday,date('2026-12-24T08:00:00+01:00')))
+        observed=p.incident_event('metro',event(end='2026-12-26T00:00:00+01:00',publishedAt='2026-12-24T09:00:00+01:00'))
+        self.assertTrue(p.due(observed,date('2026-12-24T10:00:00+01:00')))
+        self.assertIsNone(p.incident_event('metro',event(kind='escalator')))
+
+    def test_branch_match(self):
+        self.assertTrue(p.line_match('renfe:C4a','renfe:C4'))
+        self.assertTrue(p.line_match('renfe:C4','renfe:C4b'))
+        self.assertFalse(p.line_match('renfe:C4a','renfe:C4b'))
+        self.assertFalse(p.line_match('metro:4','renfe:C4'))
+        self.store.save(dict(self.reg,stations=[],lines=['renfe:C4a']),*self.valid)
+        row,_=self.store.ready(self.url,'e',0)
+        self.assertIsNone(p.payload(row,p.incident_event('renfe',event(lines=['C4b']))))
+        self.assertIsNotNone(p.payload(row,p.incident_event('renfe',event(lines=['C4']))))
+
+
+class HTTPTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp=TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.control=fake_control(self.temp.name)
+        configure(self.temp.name)
+        app=web.Application(client_max_size=2048)
+        p.install_push(app,SimpleNamespace(control=self.control))
+        self.client=TestClient(TestServer(app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def test_config_ownership_and_same_origin(self):
+        response=await self.client.get('/api/push/config')
+        config=await response.json()
+        self.assertTrue(config['enabled'])
+        self.assertEqual(len(p.decode(config['publicKey'],65)),65)
+        reg=registration()
+        url='/api/push/subscriptions'
+        self.assertEqual((await self.client.post(url,json=reg)).status,403)
+        header={'Origin':self.control.origin}
+        self.assertEqual((await self.client.post(url,json=reg,headers=header)).status,200)
+        # Request larger than aiohttp's unrelated admin limit, but bounded per push endpoint.
+        self.assertEqual((await self.client.post(url,json=dict(reg,padding='x'*3000),headers=header)).status,200)
+        self.assertEqual((await self.client.post(url,json=dict(reg,padding='x'*p.MAX_REQUEST),headers=header)).status,403)
+        endpoint=reg['subscription']['endpoint']
+        self.assertEqual((await self.client.delete(url,json=dict(endpoint=endpoint,token=p.encode(b'c'*32)),headers=header)).status,403)
+        self.assertEqual((await self.client.delete(url,json=dict(endpoint=endpoint,token=reg['token']),headers=header)).status,200)
+
+    async def test_unconfigured_has_no_db(self):
+        with TemporaryDirectory() as tmp:
+            app=web.Application()
+            p.install_push(app,SimpleNamespace(control=fake_control(tmp)))
+            async with TestClient(TestServer(app)) as client:
+                self.assertEqual(await (await client.get('/api/push/config')).json(),{'enabled':False,'publicKey':None})
+                self.assertEqual((await client.post('/api/push/subscriptions',json=registration())).status,503)
+                self.assertFalse((Path(tmp)/'push.sqlite3').exists())
+
+
+class TransportTest(unittest.TestCase):
+    def test_redirect_disabled_and_no_proxy(self):
+        with patch.object(p.requests.Session,'request',return_value=SimpleNamespace(status_code=302)) as request:
+            with p.NoRedirectSession() as session:
+                self.assertFalse(session.trust_env)
+                session.request('POST','https://fcm.googleapis.com/fcm/send/fixture',allow_redirects=True)
+                self.assertFalse(request.call_args.kwargs['allow_redirects'])
+                with self.assertRaises(p.Invalid):
+                    session.request('POST','https://127.0.0.1/secret')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -99,3 +99,33 @@
 #backup-dialog dd{margin:3px 0 0;color:var(--night-secondary,#465965)}
 #backup-dialog p{margin:0}
 #backup-dialog p:last-child{font-size:13px;color:var(--night-secondary,#465965)}
+
+/* The star is beside station selection, not hidden behind the footer. Its
+   dialog is shared between Metro and Cercanías. Both station and line
+   watches remain independently editable without requiring push permission. */
+.station-choice{grid-template-columns:minmax(0,1fr) 52px 52px}
+.favorites-button{display:grid;place-items:center;min-height:52px;align-self:start;padding:0;border:1px solid var(--night-border,#d5dad9);border-radius:12px;background:var(--bg);color:var(--ink)}
+.favorites-button:hover{background:var(--night-raised,#eeefeb)}
+.favorites-button.has-favorite{color:var(--night-accent,#b24727)}
+.favorites-button.has-favorite svg{fill:currentColor}
+#favorites-status{color:var(--night-secondary,#465965);font-size:13px;margin:10px 0}
+#favorites-dialog{border:1px solid var(--border);border-radius:23px;padding:clamp(16px,5vw,24px);width:min(520px,calc(100% - 28px));max-height:85dvh;color:var(--ink);box-shadow:0 20px 80px #172b3833;background:var(--bg);overscroll-behavior:contain}
+#favorites-dialog::backdrop{background:var(--night-shade,#152c4266);backdrop-filter:blur(4px)}
+#favorites-dialog .close{font-size:24px}
+.favorites-content{display:grid;gap:16px}
+.favorites-section{display:grid;gap:8px;min-width:0}
+.favorites-section+.favorites-section{border-top:1px solid var(--border);padding-top:14px}
+.favorites-section h3{margin:0;font:800 16px Manrope,system-ui,sans-serif}
+.favorites-note{font-size:13px;line-height:1.5;color:var(--night-secondary,#465965);margin:0;overflow-wrap:anywhere}
+.favorites-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border-radius:12px;background:var(--night-surface,white);border:1px solid var(--border)}
+.favorites-info{display:grid;gap:2px;min-width:0;flex:1}
+.favorites-station{font-size:14px;font-weight:700;color:var(--ink);padding:4px 0;text-align:left;background:none;border:0;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.favorites-info small,.favorites-line small{font-size:12px;color:var(--night-secondary,#465965)}
+.favorites-controls,.favorites-line,.favorites-toggle{display:flex;align-items:center;gap:6px}
+.favorites-toggle{min-height:44px;font-size:12px;cursor:pointer}
+.favorites-toggle input{width:18px;height:18px;accent-color:var(--orange);flex:none}
+.favorites-remove{border:1px solid var(--border);border-radius:10px;width:44px;height:44px;background:var(--bg);color:var(--ink);font-size:22px}
+.favorites-primary,.favorites-secondary{min-height:44px;padding:9px 12px;border:1px solid var(--border);border-radius:12px;text-align:center;font-size:14px;font-weight:700;background:var(--night-surface,white);color:var(--ink)}
+.favorites-primary{border-color:var(--night-warm-edge,#f4d0c3);background:var(--night-warm,#fff0e9);color:var(--night-accent,#a13920)}
+.favorites-primary:disabled{cursor:default}
+@media(max-width:350px){.station-choice{grid-template-columns:minmax(0,1fr) 46px 46px;gap:6px}.favorites-row{flex-wrap:wrap}.favorites-controls{margin-left:auto}}

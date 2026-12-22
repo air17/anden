@@ -6,6 +6,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
+import {initFavorites} from './favorites.mjs?v=89';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
@@ -113,7 +114,14 @@ let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
 const savedStations=read(`${storagePrefix}-stations`,[]);
 if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
-let stationsReady,notices;
+let stationsReady,notices,favorites;
+let deepLinkId=new URLSearchParams(location.search).get('station');
+if(!/^\d+$/.test(deepLinkId??''))deepLinkId=null;
+function consumeDeepLink(){
+ deepLinkId=null;
+ const url=new URL(location.href);
+ if(url.searchParams.has('station')){url.searchParams.delete('station');history.replaceState(null,'',url.pathname+url.search+url.hash);}
+}
 function useTopology(meta){
  loadColors(meta?.colors);
  if(!renfe)loadMetroDiagram(meta?.lines,stations);
@@ -164,7 +172,7 @@ function emptyBoard(key){
  if(key==='failed')staticDiagrams(board);
 }
 function stationHeading(){
- notices?.update();
+ favorites?.render();notices?.update();
  $('station-name').textContent=selected.name;
  const lines=selected.lines||[];
  const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
@@ -258,7 +266,7 @@ function jumpButton(id,dialog,withName=true){
  const button=el('button','jump-go',jumpCopy[lang][1]+(withName?' · '+dest.name:''));
  if(withName)tagged(button,dest.id);
  button.type='button';button.onclick=()=>{
-  dialog.close();selectStation(dest);
+  dialog.close();selectStation(dest,true);
   $('station-button').focus({preventScroll:true});window.scrollTo(0,0);
  };
  return button;
@@ -539,16 +547,19 @@ async function refresh(options={}){
  }finally{
   busy=false;
   if(!silent){$('refresh').disabled=false;$('refresh-label').textContent=t('refresh');$('refresh-icon').classList.remove('spinning');$('arrivals').setAttribute('aria-busy','false');}
-  if(pendingStation){const next=pendingStation;pendingStation=null;selectStation(next);}
+  if(pendingStation){const next=pendingStation;pendingStation=null;selectStation(next.station,next.explicit);}
   else status();
  }
 }
-function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(tagged(el('span','',station.name),station.id));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
+function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(tagged(el('span','',station.name),station.id));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station,true));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
 async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);
  const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
  if(current)render(current);
+ favorites?.catalog(stations);
+ const linked=deepLinkId&&stations.find(s=>String(s.id)===deepLinkId);
+ if(linked){consumeDeepLink();if(String(linked.id)!==String(selected.id))selectStation(linked,false);}
  const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();if(!current&&loadError)emptyBoard('failed');}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
-function selectStation(station){closeRoute(false);selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
+function selectStation(station,explicit=false){favorites?.cancelView();if(explicit)consumeDeepLink();closeRoute(false);selectionRevision++;if(busy){pendingStation={station,explicit};notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');if(explicit)favorites?.startView();refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
 // Background refresh: a visible tab asks for new data every 15 s without
@@ -621,13 +632,19 @@ $('language-select').addEventListener('change',event=>{
  languagePreference=event.target.value;
  save('anden-language',languagePreference);
  lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
- localizeStatic();stationHeading();
+ localizeStatic();stationHeading();favorites?.sync();
  if(pendingStation)notice(t('switching'),'switching');
  if(current)render(current);
  else emptyBoard(navigator.onLine===false||loadError==='source'||loadError==='server'?'failed':'loading');
  $('refresh-label').textContent=t($('refresh').disabled?'refreshing':'refresh');
  showResults();locationMessage($('locate').disabled?t('locating'):'');status();
 });
+// Resolve cached deep links immediately, then refresh metadata from the catalog.
+if(deepLinkId){
+ const linked=stations.find(s=>String(s.id)===deepLinkId);
+ if(linked){selected=linked;selectedLines=readLineFilters();save(`${storagePrefix}-station`,selected);consumeDeepLink();}
+}
+favorites=initFavorites({network,selected:()=>selected,language:()=>lang,select:fav=>selectStation(stations.find(s=>String(s.id)===fav.id)??fav,true)});
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
 import('./incidents.mjs?v=79').then(({initIncidents})=>{
