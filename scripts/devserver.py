@@ -32,6 +32,8 @@ def main():
         child = subprocess.Popen([sys.executable, *commands[mode]], cwd=ROOT)
         try:
             while not stopping and before == snapshot():
+                if child.poll() is not None:
+                    raise SystemExit(child.returncode or 1)
                 time.sleep(.5)
         finally:
             child.terminate()

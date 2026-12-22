@@ -11,6 +11,13 @@ DC = docker compose $(if $(PROJECT),-p $(PROJECT)) -f compose.yaml
 else
 $(error MODE must be base, dev or prod)
 endif
+# Check the effective name, including .env, environment and explicit -p.
+# This check is read-only and precedes any container operation.
+.PHONY: portable-project
+portable-project:
+	@$(DC) config --format json | python3 -c 'import json,sys; p=json.load(sys.stdin)["name"]; sys.exit("Refusing reserved production project: anden") if p=="anden" else None'
+.DEFAULT_GOAL := up
+up down logs update backup restore admin doctor: portable-project
 export ARCHIVE BACKUP_DIR
 .PHONY: up down dev test logs update backup restore admin doctor deploy
 up:
@@ -38,4 +45,6 @@ doctor:
 	@docker compose version
 	@$(DC) config -q
 	@$(DC) ps
+	@set -e; for s in $($(DC) config --services); do case "$s" in api|maintenance) \
+	  id=$($(DC) ps -q "$s"); test -n "$id" && [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy ] || { echo "$s: missing or unhealthy"; exit 1; }; esac; done
 	@$(DC) exec -T api python - < scripts/doctor.py

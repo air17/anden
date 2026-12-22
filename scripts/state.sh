@@ -18,6 +18,8 @@ case "$action" in
       exit "$result"
     }
     trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
     if [[ -n "$running" ]]; then "${compose[@]}" stop api; fi
     "${compose[@]}" run --rm --no-deps -T api python scripts/state_archive.py backup > "$out"
     gzip -t -- "$out"

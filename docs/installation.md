@@ -16,3 +16,5 @@ Compose pulls the public `ghcr.io/air17/anden:latest` when available. With a bui
 Named volumes keep state across restarts and `docker compose down`. Never use `down -v` on an instance with real data. Local enrollment: `make admin` (or `docker compose exec -T api python admin_control.py issue`). The **private, single-use** link expires within 24 hours; do not paste it in issues or logs. Neither the public board nor the admin shell grants admin privileges.
 
 See [configuration](configuration.md), [public deployment](deployment.md) and [operator features](operator.md).
+
+Use Docker Compose directly for a Docker-only install. The optional Make commands additionally need Make and Python 3 for the reserved-project guard. Never set the portable project name to `anden`.

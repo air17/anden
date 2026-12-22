@@ -18,7 +18,9 @@ services:
   api: {pull_policy: never}
   maintenance: {pull_policy: never}
 YAML
-docker compose config -q
+test "$(docker compose config --format json | jq -r .name)" = anden-selfhost
+if make PROJECT=anden portable-project; then exit 1; fi
+if COMPOSE_PROJECT_NAME=anden make portable-project; then exit 1; fi
 docker compose -f compose.yaml -f compose.dev.yaml config -q
 docker compose -f compose.yaml -f compose.prod.yaml config -q
 DOMAIN=metro.example.test docker compose --profile https config -q
@@ -27,6 +29,22 @@ DOMAIN=metro.example.test docker compose --profile https config -q
 "${base[@]}" exec -T maintenance python -c "from pathlib import Path; import time; paths=[Path('/var/cache/anden-'+n)/'.last-attempt' for n in ('gtfs','catalogues')]; end=time.monotonic()+35; exec('while not all(p.is_file() for p in paths) and time.monotonic()<end: time.sleep(.25)'); assert all(p.is_file() for p in paths)"
 "${base[@]}" exec -T api python admin_control.py issue | grep -Eq '^http://localhost:0/#activate=[A-Za-z0-9_-]{43}$'
 "${base[@]}" exec -T api python -c "from pathlib import Path; Path('/var/lib/anden/roundtrip').write_text('ci-ephemeral')"
+# Crash the actual service process, not "docker stop" (which suppresses restart).
+# Docker init forwards to PID 1's only direct child in these two services.
+for svc in api maintenance; do
+  cid=$("${base[@]}" ps -q "$svc")
+  before=$(docker inspect -f '{{.RestartCount}}' "$cid")
+  "${base[@]}" exec -T "$svc" python -c "import os,signal; from pathlib import Path; kids=[int(p) for p in Path('/proc/1/task/1/children').read_text().split() if int(p)!=os.getpid()]; assert len(kids)==1,kids; os.kill(kids[0],signal.SIGKILL)" || true
+  for i in {1..60}; do
+    count=$(docker inspect -f '{{.RestartCount}}' "$cid")
+    health=$(docker inspect -f '{{.State.Health.Status}}' "$cid")
+    if ((count>before)) && [[ "$health" == healthy ]]; then break; fi
+    sleep 1
+  done
+  ((count>before)); test "$health" = healthy
+done
+"${base[@]}" exec -T api python - < scripts/doctor.py
+"${base[@]}" exec -T api python -c "from pathlib import Path; assert Path('/var/lib/anden/roundtrip').read_text()=='ci-ephemeral'"
 BACKUP_DIR="$tmp/archives" bash scripts/state.sh backup "${base[@]:2}"
 archive=$(find "$tmp/archives" -type f -print -quit)
 test -f "$archive"; test "$(stat -c '%a' "$archive")" = 600

@@ -1,4 +1,4 @@
-name: anden
+name: anden-selfhost
 x-backend: &backend
   image: ${ANDEN_IMAGE:-ghcr.io/air17/anden:latest}
   build: .
@@ -6,6 +6,7 @@ x-backend: &backend
   user: '10001:10001'
   read_only: true
   init: true
+  restart: unless-stopped
   tmpfs: ['/tmp:size=96m,nosuid,nodev']
   cap_drop: [ALL]
   security_opt: ['no-new-privileges:true']
