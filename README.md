@@ -171,9 +171,20 @@ Countdowns use absolute departure timestamps. A revised departure time is a pred
 Python and JavaScript unit tests:
 
 ```sh
-python3 -m unittest -v test_server test_provider test_renfe test_usage_log test_usage_http
+python3 -m unittest discover -v -p 'test_*.py'
 node --test test_*.mjs
 ```
+
+[GitHub Actions](https://github.com/air17/anden/actions) runs these checks and the Chromium fixture suite on PRs and branch pushes, using standard GitHub-hosted Linux runners. No production secrets or operator availability are required for the Chromium check:
+
+```sh
+python3 -m pip install -r requirements.txt
+npm ci
+npx playwright install chromium
+npx playwright test --config playwright.fixtures.cjs
+```
+
+The fixture suite serves both real pages on loopback and passes small Metro Drupal and Renfe station-board responses through the production parsers. The samples reuse the operator field names and labels in `test_server.py` and `test_renfe.py`; they are reduced reconstructions, not raw captures. Entering/missing forecasts, timetable-only rows, empty/stale data, and simulated outages are controlled variants. No fixture is evidence of current service. The broader browser commands below remain opt-in.
 
 Browser tests require Node.js with the built-in test runner (Node 20+ recommended):
 

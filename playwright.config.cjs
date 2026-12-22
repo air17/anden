@@ -1,1 +1,1 @@
-module.exports={use:{locale:'ru-RU'}};
+module.exports={testIgnore:'**/operator-fixtures.spec.cjs',use:{locale:'ru-RU'}};

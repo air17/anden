@@ -1,0 +1,14 @@
+const {defineConfig}=require('@playwright/test');
+
+module.exports=defineConfig({
+ testDir:'tests',
+ testMatch:'operator-fixtures.spec.cjs',
+ forbidOnly:true,
+ use:{baseURL:'http://127.0.0.1:8787',browserName:'chromium',locale:'en-GB',serviceWorkers:'block'},
+ webServer:{
+  command:'python3 tests/operator_fixture_server.py',
+  url:'http://127.0.0.1:8787',
+  reuseExistingServer:false,
+  timeout:20_000,
+ },
+});
