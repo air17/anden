@@ -53,5 +53,7 @@ test('fixture: missing primary promotes second once; route opens',async({page})=
  await expect(direct.locator('.forecast-old')).toContainText('11:52:17');
  await expect(direct.locator('.forecast-old')).not.toContainText(/Madrid|Мадрид/i);
  await direct.click();
- await expect(direct.locator('.route-panel')).toBeVisible();
+ await expect(direct).toHaveAttribute('aria-expanded','true');
+ await expect(direct).toHaveAttribute('aria-controls','expanded-wide-route');
+ await expect(page.locator('#expanded-wide-route .route-panel')).toBeVisible();
 });
