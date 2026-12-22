@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Run only against the newly built local image. No external runtime network.
+set -euo pipefail
+image=${1:-anden-backend:ci}
+name=anden-smoke-$$
+vol=anden-smoke-state-$$
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm "$vol" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+docker volume create "$vol" >/dev/null
+start() {
+  docker run -d --name "$name" --network none --read-only --tmpfs /tmp \
+    --health-interval=1s --health-timeout=3s \
+    -e ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3 \
+    -v "$vol:/var/lib/anden" "$image" >/dev/null
+  for ((i=0; i<30; i++)); do
+    case "$(docker inspect --format '{{.State.Health.Status}}' "$name")" in
+      healthy) return 0 ;;
+    esac
+    sleep 1
+  done
+  docker logs "$name" >&2
+  return 1
+}
+start
+docker exec -i "$name" python - <<'PY'
+import os, json
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+assert os.geteuid() != 0
+assert ZoneInfo('Europe/Madrid')
+base = 'http://127.0.0.1:8788'
+headers = {'User-Agent':'ci-smoke', 'X-Anden-Language':'es', 'X-Anden-Language-Mode':'manual'}
+for route, station in [('/api/stations','410'),('/api/renfe/stations','35702')]:
+    with urlopen(Request(base+route, headers=headers), timeout=3) as response:
+        assert station in {str(s['id']) for s in json.load(response)['stations']}
+with urlopen(base+'/renfe/', timeout=3) as response:
+    assert response.headers.get_content_type() == 'text/html'
+PY
+# Stop via PID 1 so the application flushes its asynchronous usage writer.
+docker stop --time 15 "$name" >/dev/null
+test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = 0
+docker rm "$name" >/dev/null
+start
+docker exec -i "$name" python - <<'PY'
+import sqlite3
+with sqlite3.connect('file:/var/lib/anden/usage.sqlite3?mode=ro', uri=True) as db:
+    count, = db.execute("SELECT SUM(request_count) FROM sessions WHERE user_agent='ci-smoke'").fetchone()
+    assert count == 2, count
+PY
