@@ -1,0 +1,31 @@
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from deploy.docker import publish as pub
+
+
+class StaticRelease(unittest.TestCase):
+    def test_graph(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d)/'public'
+            src.mkdir()
+            (src/'index.html').write_text('<script src="/main.mjs?v=41"></script>')
+            (src/'main.mjs').write_text("import './dep.mjs?v=3';")
+            (src/'dep.mjs').write_text('export const x=1;')
+            (src/'sw.js').write_text("const CACHE='anden-shell-v88';const ASSETS=['/','/main.mjs?v=41','/dep.mjs?v=3','/dep.mjs?v=4'];")
+            first = pub.render(src)
+            self.assertEqual(first, pub.render(src))
+            path = re.search(rb'/assets/[a-f0-9]{20}/main.mjs',first['index.html']).group().decode()[1:]
+            self.assertIn(b'/assets/',first[path])
+            self.assertEqual(first['sw.js'].count(b'dep.mjs'),1)
+            (src/'dep.mjs').write_text('export const x=2;')
+            second = pub.render(src)
+            self.assertNotEqual(first['index.html'],second['index.html'])
+            self.assertNotEqual(first['sw.js'],second['sw.js'])
+            self.assertNotIn(path,second)
+
+    def test_reuse(self):
+        self.assertTrue(pub.reuse('push','abc','abc'))
+        self.assertFalse(pub.reuse('push','abc','def'))
+        self.assertFalse(pub.reuse('workflow_dispatch','abc','abc'))

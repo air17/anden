@@ -1,5 +1,7 @@
 """Installed by the host operator, never executed from the fetched checkout."""
 import fcntl
+import hashlib
+import posixpath
 import json
 from pathlib import Path
 import re
@@ -67,6 +69,89 @@ def compose(source):
     return json.dumps(config, indent=2)
 
 
+def digest(data):
+    return hashlib.sha256(data).hexdigest()[:20]
+
+
+def render(public):
+    """Resolve static dependencies before hashing each parent. Keep legacy URLs."""
+    files = {p.relative_to(public).as_posix():p.read_bytes() for p in public.rglob('*') if p.is_file()}
+    if any(n.startswith('assets/') or n.endswith('.br') for n in files):
+        raise ValueError('Reserved static output path')
+    output = dict(files)
+    urls = {}
+    active = set()
+    pattern = re.compile(r"""(['"])(/(?!/)|\.\.?/)([\w./-]+\.(?:m?js|css|png|svg|webp|woff2))(?:\?v=[\w.-]+)?\1""")
+
+    def emit(name):
+        if name in urls:
+            return urls[name]
+        if name in active:
+            raise ValueError('Static dependency cycle: '+name)
+        active.add(name)
+
+        def resolve(match):
+            quote, prefix, path = match.groups()
+            if prefix != '/':
+                path = posixpath.normpath(posixpath.join(posixpath.dirname(name),prefix,path))
+            if path == 'sw.js':
+                return match[0]
+            return quote + emit(path) + quote
+
+        data = files[name]
+        if name.endswith(('.html','.js','.mjs','.css','.webmanifest')):
+            data = pattern.sub(resolve, data.decode()).encode()
+        if name.endswith(('.html','.webmanifest')) or name == 'sw.js':
+            output[name] = data
+            urls[name] = '/'+name
+        else:
+            key = 'assets/'+digest(data)+'/'+name
+            output[key] = data
+            urls[name] = '/'+key
+        active.remove(name)
+        return urls[name]
+
+    for name in sorted(files):
+        emit(name)
+    worker = output['sw.js'].decode()
+    paths = ['/', '/renfe/'] + [urls[n] for n in sorted(urls) if not n.startswith('admin/')
+                               and not n.endswith('.html') and n != 'sw.js']
+    version = digest(json.dumps([(n,digest(output[n])) for n in sorted(output)]).encode())
+    header = "const CACHE='anden-shell-"+version+"';const ASSETS="+json.dumps(paths)+";"
+    worker, count = re.subn(r"^const CACHE=.*?;const ASSETS=.*?;", lambda _:header, worker, count=1)
+    if count != 1:
+        raise ValueError('Unknown SW header')
+    output['sw.js'] = worker.encode()
+    return output
+
+
+def static_release(public, staged, previous):
+    output = render(public)
+    root = staged/'public'
+    for name, data in output.items():
+        target = root/name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        if name.endswith(('.html','.js','.css','.mjs','.svg','.webmanifest')) and len(data)>256:
+            compressed = sp.check_output(['brotli','-q','9','-c'],input=data,timeout=10)
+            if len(compressed) < len(data):
+                Path(str(target)+'.br').write_bytes(compressed)
+    # Keep one previous graph available to already open tabs; do not chain archives.
+    manifest = previous/'assets.json'
+    if manifest.exists():
+        for name in json.loads(manifest.read_text()):
+            if name in output or not name.startswith('assets/') or '..' in Path(name).parts:
+                continue
+            target = root/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.hardlink_to(previous/'public'/name)
+    (staged/'assets.json').write_text(json.dumps([n for n in output if n.startswith('assets/')]))
+
+
+def reuse(event, before, after):
+    return event == 'push' and bool(before) and before == after
+
+
 def expired(root, current, previous):
     releases = sorted((p for p in root.iterdir() if not p.is_symlink() and p.is_dir()
                        and re.fullmatch(r'[a-f0-9]{40}-[0-9]+-[0-9]+', p.name)
@@ -84,12 +169,13 @@ def cleanup(current, previous):
             shutil.rmtree(old)
 
 
-def switch(release):
+def switch(release, restart=True):
     link = ROOT / '.next'
     link.unlink(missing_ok=True)
     link.symlink_to(release)
     link.replace(CURRENT)
-    sp.run(['systemctl', 'restart', 'anden.service'], check=True, timeout=90)
+    if restart:
+        sp.run(['systemctl', 'restart', 'anden.service'], check=True, timeout=90)
     for route in ('stations', 'renfe/stations'):
         with urlopen('http://127.0.0.1:8788/api/' + route, timeout=5) as res:
             if not json.load(res)['stations']:
@@ -113,25 +199,34 @@ def deploy(run):
         if public.is_symlink() or any(p.is_symlink() for p in public.rglob('*')):
             raise RuntimeError('Static links forbidden')
         config = compose(Path(tmp)/'compose.yaml')
+        tree = sp.check_output(['git','ls-tree','-rz','HEAD'],cwd=tmp).split(b'\0')
+        backend = digest(b'\0'.join(row for row in tree if not row.partition(b'\t')[2].startswith(b'public/')))
+        stamp = previous/'backend.id'
+        fast = reuse(run['event'], stamp.read_text() if stamp.exists() else '', backend)
+        staged = Path(tmp)/'.anden-release'
+        staged.mkdir()
+        static_release(public, staged, previous)
+        (staged/'backend.id').write_text(backend)
         image = 'anden-backend:' + release.name
-        sp.run(['docker', 'build', '--pull', '-t', image, '.'], cwd=tmp, check=True, timeout=360)
+        if fast:
+            original = (previous/'image.env').read_text().strip().removeprefix('IMAGE=')
+            sp.run(['docker','tag',original,image],check=True)
+        else:
+            sp.run(['docker', 'build', '--pull', '-t', image, '.'], cwd=tmp, check=True, timeout=360)
         if not ready(rid, attempt) or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
             sp.run(['docker', 'image', 'rm', image], timeout=30)
             raise RuntimeError('Dispatch expired or main moved')
-        staged = Path(tmp)/'.anden-release'
-        staged.mkdir()
         (staged/'compose.yaml').write_text(config)
         (staged/'maintenance.enabled').touch()
-        shutil.copytree(public, staged / 'public')
         (staged / 'public/release.txt').unlink(missing_ok=True)
         (staged / 'image.env').write_text('IMAGE=' + image + '\n')
         staged.rename(release)
     try:
-        switch(release)
+        switch(release, not fast)
         (release / 'public/release.txt').write_text(f'{sha} {rid} {attempt}\n')
         print('Published', release)
     except Exception:
-        switch(previous)
+        switch(previous, not fast)
         raise
     try:
         cleanup(release, previous)

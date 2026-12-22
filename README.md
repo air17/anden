@@ -15,7 +15,7 @@ The public app does not need an account. When running the production service, se
 
 The browser keeps a non-exportable Web Crypto P-256 private key in IndexedDB. The server stores its public key and prevents replay of signed, short-lived, action-specific requests. This is browser-profile binding, not hardware attestation. Clearing site data, private browsing and changing browsers may require a new invitation. Keep the system clock accurate. The standalone `/admin/` panel is in Russian. The HTML shell itself is public, but showing controls and reading status require verification. The worker does not cache admin navigation. It can refresh catalogues, train schedules, incidents, and the arrivals cache. The API writes fixed refresh markers to `/requests`; only the separate maintenance container runs the two predefined cache updates. No web push or notification permissions.
 
-Browser test for the full enrollment flow: `python3 test_device_browser.py` uses a temporary state directory and local origin. Never test a real invitation in an automated browser. Frontend releases must bump the SW and modified modules together. `ANDEN_CATALOGUES` defaults to `/var/cache/anden-catalogues/catalogues.json`. The service reloads successful replacements without restarting; bundled station data is the initial fallback. Catalogues are refreshed on page load and hourly while the board is open.
+Browser test for the full enrollment flow: `python3 test_device_browser.py` uses a temporary state directory and local origin. Never test a real invitation in an automated browser. Production generates cache and asset versions automatically. `ANDEN_CATALOGUES` defaults to `/var/cache/anden-catalogues/catalogues.json`. The service reloads successful replacements without restarting; bundled station data is the initial fallback. Catalogues are refreshed on page load and hourly while the board is open.
 
 ### Incident analysis, scheduling and history
 
@@ -206,7 +206,7 @@ Example configuration lives in [`deploy/`](deploy/):
 
 Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The API limits bursts per client IP and caps outstanding work; overload returns `429` or `503` with `Retry-After`. Usage events go through a bounded in-memory queue into batched SQLite transactions. Run `python bench_async_api.py` to exercise local HTTP and SQLite with simulated operator latency and no real operator calls.
 
-The production instance uses a separate runtime directory. Pushes to main deploy after passing CI (see Production deployment below). Bump the service-worker cache version with frontend changes.
+The production instance uses a separate runtime directory. Pushes to main deploy after passing CI (see Production deployment below). The trusted host publisher generates content-addressed JS, CSS and images (including transitive imports), a deduplicated SW precache and automatic cache version. Install `brotli` on the host; Caddy serves precompressed variants and caches fingerprinted assets for one year. HTML, manifest and SW revalidate. Original paths remain for compatibility. Changes only under `public/` reuse the running backend when the rest of the deployed Git tree matches; manual dispatch forces a rebuild. The API image’s standalone static copy is not the production web root.
 
 ### Docker backend
 

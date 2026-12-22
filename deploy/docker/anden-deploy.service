@@ -8,3 +8,6 @@ ExecStart=/usr/bin/python3 -I /usr/local/lib/anden/publish.py
 TimeoutStartSec=10min
 PrivateTmp=true
 ProtectHome=true
+RuntimeDirectory=anden-build
+RuntimeDirectoryMode=0700
+Environment=DOCKER_CONFIG=/run/anden-build
