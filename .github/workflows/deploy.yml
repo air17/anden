@@ -37,12 +37,24 @@ jobs:
           done
           echo '::error::Tested image artifact missing or expired. Use Re-run all jobs or start a fresh deploy.'
           exit 1
-      - id: push
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load and validate the tested revision
         run: |
           set -euo pipefail
-          repo="ghcr.io/$GITHUB_REPOSITORY"
+          docker load -i "$RUNNER_TEMP/image/anden-image.tar.gz"
+          revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' anden-backend:ci)
+          if [[ "$revision" != "$GITHUB_SHA" ]]; then
+            echo '::error::Downloaded image does not identify this workflow SHA.'
+            exit 1
+          fi
+      - name: Authenticate to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Push tags and verify the digest in GHCR
+        id: push
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             tags=("sha-${GITHUB_SHA:0:7}" latest)
           elif [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -50,16 +62,15 @@ jobs:
           else
             echo 'Expected a main revision or vMAJOR.MINOR.PATCH tag' >&2; exit 1
           fi
-          docker load -i "$RUNNER_TEMP/image/anden-image.tar.gz"
-          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' anden-backend:ci)" = "$GITHUB_SHA"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for tag in "${tags[@]}"; do
             docker tag anden-backend:ci "$repo:$tag"
             docker push "$repo:$tag"
           done
-          digest=$(docker inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:${tags[0]}" | grep -F "$repo@sha256:" | head -1)
-          digest=${digest##*@}
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          digest=$(docker buildx imagetools inspect "$repo:${tags[0]}" | awk '$1 == "Digest:" && !seen++ {print $2}')
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo '::error::GHCR did not return a usable immutable manifest digest.'
+            exit 1
+          fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
   receipt:
     needs: publish
