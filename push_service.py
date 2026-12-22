@@ -123,10 +123,18 @@ def catalogue_targets(control):
     return stations, lines
 
 
-def targets(values, valid, maximum):
-    if not isinstance(values, list) or len(values) > maximum or any(not isinstance(v, str) or v not in valid for v in values):
-        raise Invalid('Unknown or excessive notification targets')
-    return sorted(set(values))
+# IDs legitimately expire when an operator publishes a new catalog. Check the
+# shape and length first, then intersect with current targets so one removed
+# station cannot prevent the subscriber's remaining watches from being updated.
+STATION_TARGET = re.compile(r'(?:metro:[0-9]{1,8}|renfe:[0-9]{5})')
+LINE_TARGET = re.compile(r'(?:metro:(?:[0-9]{1,3}|R|ML[123])|renfe:C[0-9]{1,3}(?:[ab])?)')
+
+
+def targets(values, valid, maximum, pattern):
+    if not isinstance(values, list) or len(values) > maximum or any(
+            not isinstance(v, str) or not pattern.fullmatch(v) for v in values):
+        raise Invalid('Invalid or excessive notification targets')
+    return sorted(set(values) & valid)
 
 
 class Store:
@@ -165,8 +173,8 @@ class Store:
     def save(self, body, valid_stations, valid_lines):
         subscription = validate_subscription(body.get('subscription'))
         owner = token_hash(body.get('token'))
-        stations = targets(body.get('stations'), valid_stations, 400)
-        lines = targets(body.get('lines'), valid_lines, 40)
+        stations = targets(body.get('stations'), valid_stations, 400, STATION_TARGET)
+        lines = targets(body.get('lines'), valid_lines, 40, LINE_TARGET)
         language = body.get('language')
         if language not in LANGS:
             raise Invalid('Invalid language')

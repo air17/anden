@@ -102,3 +102,21 @@ test('a view interrupted by a hidden tab or another modal never qualifies',async
  await page.locator('#close-dialog').click();await page.clock.runFor(10000);
  expect((await state(page)).views?.['metro:432']).toBeUndefined();
 });
+
+
+test('catalog refresh clears retired favorites from the dialog and sends the remaining watches',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('anden-favorites-v1',JSON.stringify({stations:{
+  'metro:410':{network:'metro',id:'410',name:'Almendrales (old)',lines:['3'],enabled:true},
+  'metro:999':{network:'metro',id:'999',name:'Retired Metro station',lines:['9'],enabled:true},
+  'renfe:35702':{network:'renfe',id:'35702',name:'Doce de Octubre',lines:['C5'],enabled:true},
+ },lines:{},removed:{},views:{}})));
+ const calls=await open(page);
+ await page.locator('#favorites-button').click();
+ const dia=page.locator('#favorites-dialog');
+ await expect(dia.getByRole('button',{name:'Almendrales',exact:true})).toBeVisible();
+ await expect(dia.getByText('Retired Metro station')).toHaveCount(0);
+ await expect(dia.getByRole('link',{name:'Doce de Octubre'})).toBeVisible();
+ await dia.getByRole('button',{name:'Activate push notifications',exact:true}).click();
+ await expect.poll(()=>calls.at(-1)?.body?.stations).toEqual(['metro:410','renfe:35702']);
+ expect(calls.at(-1).body.lines).toEqual(['metro:3','renfe:C5']);
+});

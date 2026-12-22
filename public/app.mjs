@@ -1,3 +1,5 @@
+import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=92';
+import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
 import {assessPosition} from './location-utils.mjs?v=41';
@@ -6,7 +8,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
-import {initFavorites} from './favorites.mjs?v=89';
+import {initFavorites} from './favorites.mjs?v=92';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
@@ -19,13 +21,16 @@ import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
-// A browser offer is the only signal that installation is actionable.
+let installGuide=null;
 const installButton=document.getElementById('install-app');
 if(installButton){
  const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
  let offer=null,installed=false;
  const unavailable=()=>installed||standalone.matches||navigator.standalone===true;
  const invitation=document.getElementById('install-return');
+ const confirm=document.getElementById('install-confirm');
+ const ios=iosPlatform(navigator);
+ if(ios && invitation && confirm && !unavailable())installGuide=iosInstallGuide(ios,installButton,invitation,confirm);
  const firstKey='anden-first-visit',shownKey='anden-install-invited';
  // Freeze eligibility on entry: a long-running first visit is not a return.
  let eligible=false;
@@ -53,29 +58,37 @@ if(installButton){
   }catch{/* Blocked storage: keep only the manual button. */}
  }
  function invite(){
-  if(!eligible||!invitation||!offer||unavailable()||document.hidden)return;
+  if(!eligible||!invitation||(!offer&&!installGuide)||unavailable()||document.hidden)return;
   try{
    if(localStorage.getItem(shownKey))return;
    localStorage.setItem(shownKey,'1');
    invitation.hidden=false;
   }catch{/* Do not repeat an invitation we cannot remember. */}
  }
- function hideInstall(){offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
+ function hideInstall(){installGuide?.close();offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
  enter();
+ if(installGuide&&!unavailable()){installButton.hidden=false;invite();}
+ window.addEventListener('pageshow',()=>{if(unavailable())hideInstall();});
  let awaySince=null;
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){awaySince=Date.now();return;}
   if(awaySince!==null&&Date.now()-awaySince>=300000)enter();
   awaySince=null;invite();
  });
- document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;});
+ document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;if(installGuide)installButton.focus({preventScroll:true});});
  window.addEventListener('beforeinstallprompt',event=>{
   if(unavailable()||typeof event.prompt!=='function')return;
   event.preventDefault();offer=event;installButton.hidden=false;invite();
  });
  window.addEventListener('appinstalled',()=>{installed=true;hideInstall();});
  standalone.addEventListener?.('change',()=>{if(unavailable())hideInstall();});
- async function requestInstall(){
+ async function requestInstall(event){
+  if(unavailable())return;
+  if(!offer && installGuide){
+   try{localStorage.setItem(shownKey,'1');}catch{}
+   installGuide.open(event.currentTarget);
+   return;
+  }
   const pending=offer;hideInstall();
   if(!pending||unavailable())return;
   try{localStorage.setItem(shownKey,'1');}catch{}
@@ -91,6 +104,7 @@ const timeLabel=minutes=>baseTimeLabel(minutes,lang);
 const $=id=>document.getElementById(id);
 function localizeStatic(){
 document.documentElement.lang=lang;
+installGuide?.localize(lang);
 for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
 for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));
 for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
@@ -255,6 +269,22 @@ function status(updateAges=true){
  else if(kind==='auto')notice('');
 }
 let openRouteCard=null;
+function panelList(card=openRouteCard){return card?.routePanel?.querySelector('.route-list');}
+function closeAndRefocus(){
+ const key=openRouteCard?.dataset.rowKey;closeRoute();
+ [...$('arrivals').querySelectorAll('.arrival')].find(c=>c.dataset.rowKey===key)?.focus({preventScroll:true});
+}
+function layoutRoute(card=openRouteCard){
+ if(!card?.isConnected||!card.routePanel)return;
+ if(wideRoute.matches)attachSheet(card,card.routePanel,card.sheetOptions);
+ else if(card.routeSheet){card.append(card.routePanel);removeSheet(card);}
+}
+wideRoute.addEventListener('change',()=>{
+ if(!openRouteCard)return;
+ const hadFocus=openRouteCard.routeSheet?.contains(document.activeElement);
+ layoutRoute();if(hadFocus)openRouteCard.focus({preventScroll:true});
+ const list=panelList();placeTrain(list);positionRoute(list);
+});
 const jumpCopy={
  ru:['Перейти на станцию?','Открыть табло','Отмена'],es:['¿Cambiar de estación?','Ver panel','Cancelar'],
  en:['Switch stations?','Open board','Cancel'],fr:['Changer de station ?','Voir les horaires','Annuler'],
@@ -289,8 +319,13 @@ function askStation(id,line){
  d.onclose=()=>d.remove();d.showModal();
 }
 function wireStops(panel,path,line){
+ const occurrences=new Map();
  panel.querySelectorAll('.route-stop').forEach((row,i)=>{
   const id=path?.stopIds?.[i];
+  const stopKey=String(id??path?.stops?.[i]??i),occurrence=occurrences.get(stopKey)??0;
+  occurrences.set(stopKey,occurrence+1);
+  // A circular line can contain the same station twice.
+  row.dataset.routeStop=JSON.stringify([stopKey,occurrence]);
   tagged(row.querySelector('.route-name'),id,path?.stops?.[i]);
   row.onclick=e=>{e.stopPropagation();if(id)askStation(id,line);};
   if(!id||String(id)===String(selected.id)||!stations.some(s=>String(s.id)===String(id)))return;
@@ -315,6 +350,11 @@ function placeTrain(list){
  if(!icon)return;
  const stop=icon.parentElement,prev=stop.previousElementSibling;
  if(!prev)return;
+ if(list.closest('.wide-route-sheet')){
+  icon.style.removeProperty('top');
+  icon.style.setProperty('--train-x',`calc(var(--node-x) - ${(stop.offsetLeft-prev.offsetLeft)*(1-Number(icon.dataset.progress))}px)`);
+  return;
+ }
  const center=row=>row.offsetTop+row.offsetHeight/2;
  const distance=center(stop)-center(prev);
  icon.style.top=`${stop.offsetHeight/2-distance*(1-Number(icon.dataset.progress))}px`;
@@ -368,7 +408,7 @@ function updateEstimate(card,a){
 function closeRoute(resort=true){
  if(!openRouteCard)return;
  const card=openRouteCard;openRouteCard=null;
- card.setAttribute('aria-expanded','false');card.querySelector('.route-panel')?.remove();
+ card.setAttribute('aria-expanded','false');removeSheet(card);card.routePanel?.remove();card.routePanel=null;
  if(resort&&card.pin&&current)render(current,{updateStatus:false});
 }
 const directionKey=(data,a)=>JSON.stringify([data.station?.id,a.line,a.destination]);
@@ -391,8 +431,12 @@ function pinnedRows(data,rows,pin){
  return kept.sort((a,b)=>index(a)-index(b));
 }
 function render(data,{updateStatus=true}={}){
- const previousList=openRouteCard?.querySelector('.route-list');
- const previousScroll=previousList?.scrollTop,previousTrip=openRouteCard?.dataset.trip;
+ const previousList=panelList();
+ const previousScroll=routePosition(previousList),previousTrip=openRouteCard?.dataset.trip;
+ const active=document.activeElement,wasInSheet=openRouteCard?.routeSheet?.contains(active);
+ const action=wasInSheet?active.dataset.routeAction:null;
+ const focusStop=wasInSheet?active.closest('.route-stop')?.dataset.routeStop:null;
+ const focusControl=wasInSheet?active.dataset.routeFocus:null;
  const expanded=openRouteCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
  const pin=openRouteCard?.pin;
  const passed=pin&&Date.parse(data.passedTrips?.[pin.train.tripId])>Date.now();
@@ -437,12 +481,14 @@ function render(data,{updateStatus=true}={}){
   fragment.append(card);
   const decorate=()=>notices?.decorate(card,a,data,path?.staticOnly?null:path);
   card.dataset.trip=String(a.tripId??'');
-  function expand(scroll){
+  function expand(scroll,reveal=false){
    card.setAttribute('aria-expanded','true');openRouteCard=card;
    if(renfe&&a.tripId&&path?.stops?.length){
     card.pin={station:data.station.id,train:a,path,order:rows.map(r=>directionKey(data,r))};
    }
-   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.append(panel);wireStops(panel,path,a.line);decorate();
+   const panel=routeView(a,data,renfe,lang,el,badge,stations);card.routePanel=panel;card.append(panel);wireStops(panel,path,a.line);decorate();
+   card.sheetOptions={lang,line:a.line,destination:direction.querySelector('.destination').textContent,closeLabel:t('close'),badge,onClose:closeAndRefocus};
+   layoutRoute(card);
    const list=panel.querySelector('.route-list');
    if(renfe&&a.movement&&list){
     const i=path.stopIds?.indexOf(a.movement.stopId);
@@ -460,18 +506,27 @@ function render(data,{updateStatus=true}={}){
    if(list)requestAnimationFrame(()=>{
     if(!list.isConnected)return;
     placeTrain(list);
-    const selectedStop=list.querySelector('.train-location')??list.querySelector('[aria-current]');
-    list.scrollTop=scroll??Math.max(0,selectedStop.offsetTop-list.clientHeight*.28);
+    positionRoute(list,scroll);
+    if(reveal&&card.routeSheet){
+     // Reveal only as much as needed; a live update must never yank the page.
+     const bottom=list.getBoundingClientRect().bottom+12;
+     if(bottom>innerHeight)window.scrollBy({top:Math.min(bottom-innerHeight,Math.max(0,card.getBoundingClientRect().top-10)),behavior:'instant'});
+    }
    });
   }
   card.addEventListener('click',()=>{
    const wasOpen=openRouteCard===card;closeRoute(wasOpen);
-   if(!wasOpen)expand();
+   if(!wasOpen)expand(undefined,true);
   });
   card.addEventListener('keydown',event=>{
    if(openRouteCard!==card)return;
-   const list=card.querySelector('.route-list');
+   const list=panelList(card);
    if(!list)return;
+   if(card.routeSheet){
+    const shift={ArrowLeft:-120,ArrowRight:120,Home:-list.scrollWidth,End:list.scrollWidth};
+    if(Object.hasOwn(shift,event.key)){event.preventDefault();list.scrollLeft+=shift[event.key];}
+    return;
+   }
    const offsets={ArrowDown:40,ArrowUp:-40,Home:-list.scrollHeight,End:list.scrollHeight};
    if(Object.hasOwn(offsets,event.key)){event.preventDefault();list.scrollTop+=offsets[event.key];}
   });
@@ -490,17 +545,25 @@ function render(data,{updateStatus=true}={}){
   if(!directionsExpanded)controls.append(el('p','directions-summary',t('hiddenNearest',{minutes:waitValue(board.nextHidden.minutes,lang)})));
   fragment.append(controls);
  }
- $('arrivals').replaceChildren(fragment);if(renfe&&openRouteCard)placeTrain(openRouteCard.querySelector('.route-list'));if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
- const list=openRouteCard?.querySelector('.route-list');
+ $('arrivals').replaceChildren(fragment);layoutRoute();if(renfe)placeTrain(panelList());if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
+ const list=panelList();
+ if(wasInSheet&&openRouteCard?.routeSheet){
+  const stop=focusStop?[...list?.children??[]].find(row=>row.dataset.routeStop===focusStop):null;
+  const control=focusControl&&stop?[...stop.querySelectorAll('[data-route-focus]')].find(b=>b.dataset.routeFocus===focusControl&&b.tabIndex>=0):null;
+  const toolbar=action?[...openRouteCard.routeSheet.querySelectorAll('[data-route-action]')].find(b=>b.dataset.routeAction===action):null;
+  // Do not turn Enter on an incident or a transfer into an unrelated station click.
+  // If that action disappeared from the new board, keep focus on its station.
+  (toolbar??control??(stop?.tabIndex>=0?stop:list))?.focus({preventScroll:true});
+ }
  if(keep&&list&&oldTop!==undefined){
-  list.scrollTop=previousScroll;
+  positionRoute(list,previousScroll);
   const delta=list.getBoundingClientRect().top-oldTop;
   if(delta)window.scrollBy({top:delta,behavior:'instant'});
  }
  $('updated-at').textContent=data.updatedAt||t('unknownTime');if(updateStatus)status(!renfe);
 }
- document.addEventListener('click',event=>{if(openRouteCard&&!event.composedPath().includes(openRouteCard)&&!event.composedPath().includes($('refresh')))closeRoute();});
- document.addEventListener('keydown',event=>{if(event.key==='Escape')closeRoute();});
+ document.addEventListener('click',event=>{if(openRouteCard&&!event.composedPath().includes(openRouteCard)&&!event.composedPath().includes(openRouteCard.routeSheet)&&!event.composedPath().includes($('refresh')))closeRoute();});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&openRouteCard){if(openRouteCard.routeSheet?.contains(document.activeElement))closeAndRefocus();else closeRoute();}});
 class MetroSourceError extends Error {}
 // Match only the upstream errors returned by /api/arrivals, not arbitrary text.
 const upstreamErrors=new Set([
@@ -647,7 +710,7 @@ if(deepLinkId){
 favorites=initFavorites({network,selected:()=>selected,language:()=>lang,select:fav=>selectStation(stations.find(s=>String(s.id)===fav.id)??fav,true)});
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=79').then(({initIncidents})=>{
+import('./incidents.mjs?v=92').then(({initIncidents})=>{
  notices=initIncidents({network,fare,jumpButton,lang:()=>lang,station:()=>({...selected,allLines:selected.lines,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});

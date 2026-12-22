@@ -76,6 +76,22 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.store.subscriptions(),[])
         self.store.remove(self.url,self.reg['token']) # idempotent
 
+    def test_removed_targets_do_not_block_remaining_watches(self):
+        self.store.save(dict(self.reg, stations=['metro:410','metro:999'],
+                             lines=['metro:3','metro:99','renfe:C4b','renfe:C99']), *self.valid)
+        row,_ = self.store.ready(self.url,'event',0)
+        self.assertEqual(json.loads(row['stations']), ['metro:410'])
+        self.assertEqual(json.loads(row['lines']), ['metro:3','renfe:C4b'])
+        for field, values in [('stations', ['metro:unknown']), ('stations', ['metro:999']*401),
+                              ('lines', ['bogus:C5']), ('lines', ['renfe:C99']*41),
+                              ('stations', [None]), ('lines', 'metro:3')]:
+            with self.subTest(field=field, values=values[:3]), self.assertRaises(p.Invalid):
+                self.store.save(dict(self.reg, **{field:values}), *self.valid)
+        self.store.save(dict(self.reg, stations=['metro:999'], lines=['metro:99']), *self.valid)
+        row,_ = self.store.ready(self.url,'event',0)
+        self.assertEqual(json.loads(row['stations']), [])
+        self.assertEqual(json.loads(row['lines']), [])
+
     def test_reject_arbitrary_urls_and_bad_keys(self):
         for url in ('http://fcm.googleapis.com/fcm/send/a','https://127.0.0.1/x',
                     'https://fcm.googleapis.com.evil.example/fcm/send/fixture',
@@ -211,6 +227,16 @@ class HTTPTest(unittest.IsolatedAsyncioTestCase):
         endpoint=reg['subscription']['endpoint']
         self.assertEqual((await self.client.delete(url,json=dict(endpoint=endpoint,token=p.encode(b'c'*32)),headers=header)).status,403)
         self.assertEqual((await self.client.delete(url,json=dict(endpoint=endpoint,token=reg['token']),headers=header)).status,200)
+
+    async def test_catalogue_changed_between_client_refresh_and_post(self):
+        url='/api/push/subscriptions'
+        header={'Origin':self.control.origin}
+        reg=registration(stations=['metro:410', 'metro:999'], lines=['metro:3', 'metro:99'])
+        self.assertEqual((await self.client.post(url,json=reg,headers=header)).status,200)
+        row = p.Store(Path(self.temp.name)/'push.sqlite3').candidates()[0]
+        self.assertEqual(json.loads(row['stations']), ['metro:410'])
+        self.assertEqual(json.loads(row['lines']), ['metro:3'])
+        self.assertEqual((await self.client.post(url,json=dict(reg,lines=['unknown']),headers=header)).status,400)
 
     async def test_unconfigured_has_no_db(self):
         with TemporaryDirectory() as tmp:

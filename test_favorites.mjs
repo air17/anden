@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addFavorite,derivedLines,emptyFavorites,HOUR,WEEK,lineFamilies,lineCodes,recordView,removeFavorite,watches} from './public/favorites.mjs';
+import {addFavorite,derivedLines,emptyFavorites,HOUR,WEEK,lineFamilies,lineCodes,recordView,reconcileCatalog,removeFavorite,watches} from './public/favorites.mjs';
 const atochaMetro={id:'432',name:'Atocha',lines:['1']};
 const atochaRenfe={id:'18000',name:'Atocha',lines:['C1','C2','C3','C4','C4a','C4b','C5','C7','C8','C8a','C8b','C10']};
 const branch={id:'22',name:'Branch',lines:['C4','C4a','C4b','C5','C8a']};
@@ -61,4 +61,26 @@ test('generic parent cannot bypass independent muted branches across favorite st
  assert.deepEqual(watches(s).lines,['renfe:C4b']);
  s.lines['renfe:C4a']=true;
  assert.deepEqual(watches(s).lines,['renfe:C4a','renfe:C4b']);
+});
+
+
+test('successful catalog refresh removes stale stations and updates current ones without touching the other network',()=>{
+ const s=emptyFavorites();
+ addFavorite(s,'metro',atochaMetro,true);
+ addFavorite(s,'metro',{id:'999',name:'Retired',lines:['9']});
+ addFavorite(s,'renfe',atochaRenfe);
+ s.stations['metro:432'].enabled=false;s.lines['metro:1']=false;s.removed['metro:123']=true;
+ assert.equal(reconcileCatalog(s,'metro',[]),false);
+ assert.equal(reconcileCatalog(s,'metro',[{id:'432',name:'Invalid'}]),false);
+ assert.ok(s.stations['metro:999']);
+ assert.equal(reconcileCatalog(s,'metro',[{...atochaMetro,name:'Atocha updated',lines:['1','2']}]),true);
+ assert.equal(s.stations['metro:999'],undefined);
+ assert.equal(s.stations['metro:432'].name,'Atocha updated');
+ assert.equal(s.stations['metro:432'].enabled,false);
+ assert.equal(s.stations['metro:432'].auto,true);
+ assert.ok(s.stations['renfe:18000']);
+ assert.equal(s.lines['metro:1'],false);
+ assert.equal(s.removed['metro:123'],true);
+ assert.equal(s.removed['metro:999'],undefined);
+ assert.deepEqual(watches(s).lines.filter(line=>line.startsWith('metro:')),['metro:2']);
 });

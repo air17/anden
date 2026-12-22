@@ -33,6 +33,23 @@ export function removeFavorite(state,key){
  if(!state.stations[key])return;
  delete state.stations[key];delete state.views[key];state.removed[key]=true;
 }
+// Only reconcile the network covered by a successful complete catalog response.
+// This must never run on an empty/error response or a cached fallback.
+export function reconcileCatalog(state,network,stations){
+ if(!Array.isArray(stations)||!stations.length||stations.some(s=>!s||!/^\d+$/.test(String(s.id))||typeof s.name!=='string'||!Array.isArray(s.lines)))return false;
+ const byId=new Map(stations.map(station=>[String(station.id),station]));
+ let changed=false;
+ for(const [key,fav] of Object.entries(state.stations)){
+  if(fav.network!==network)continue;
+  const station=byId.get(fav.id);
+  if(!station){delete state.stations[key];delete state.views[key];changed=true;continue;}
+  const lines=lineCodes(network,station.lines);
+  if(fav.name!==station.name||JSON.stringify(fav.lines)!==JSON.stringify(lines)){
+   fav.name=station.name;fav.lines=lines;changed=true;
+  }
+ }
+ return changed;
+}
 export function pruneViews(state,now=Date.now()){
  for(const [key,visits] of Object.entries(state.views)){
   const current=visits.filter(time=>Number.isFinite(time)&&time>=now-WEEK&&time<=now).sort((a,b)=>a-b);
@@ -295,16 +312,8 @@ export function initFavorites({network,selected,language,select}){
   },VIEW_MS);
  }
  function catalog(stations){
-  let changed=false;
   const s=current();
-  for(const station of stations){
-   const fav=s.stations[stationKey(network,station.id)];if(!fav)continue;
-   const lines=lineCodes(network,station.lines);
-   if(fav.name!==station.name||JSON.stringify(fav.lines)!==JSON.stringify(lines)){
-    fav.name=station.name;fav.lines=lines;changed=true;
-   }
-  }
-  if(changed){try{save(FAVORITES_KEY,s);sync();}catch{error=true;}}
+  if(reconcileCatalog(s,network,stations)){try{save(FAVORITES_KEY,s);sync();}catch{error=true;}}
   render();
  }
  render();if(read(PUSH_KEY,null)?.active||read(PUSH_KEY,null)?.pendingDelete)sync();
