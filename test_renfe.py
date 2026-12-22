@@ -70,6 +70,22 @@ class ParserTests(unittest.TestCase):
         self.assertIsNotNone(renfe.provider_time('25-10-2026 02:30:00'))
         self.assertIsNone(renfe.provider_time('00:01:00'))
 
+    def test_madrid_clock_change_uses_elapsed_time_and_orders_mixed_forecasts(self):
+        # Excerpts in the same shape as row(); the times are controlled variants.
+        # Madrid jumps from 01:59 CET to 03:00 CEST on 29 March 2026.
+        fetched = datetime(2026, 3, 29, 0, 59, tzinfo=timezone.utc)
+        data = board([
+            row(tripId='later', horaSalidaReal='29-03-2026 03:04:00'),
+            row(tripId='gone', horaSalidaReal='29-03-2026 01:58:59'),
+            row(tripId='next', horaSalidaReal=None, horaSalida='29-03-2026 03:01:00'),
+        ])
+        data['fechaActualizacion'] = '29-03-2026 01:59:00'
+        for record in data['estacion']['salidas']:
+            record['horaSalidaPlanificada'] = None
+        result = renfe.parse_arrivals(data, STATION, 'fixture', fetched)
+        self.assertEqual([(r['tripId'], r['minutes'], r['realtime']) for r in result['arrivals']],
+                         [('next', 2, False), ('later', 5, True)])
+
     def test_empty_and_past_are_not_failures(self):
         self.assertEqual(self.parse(board([]))['arrivals'], [])
         self.assertEqual(self.parse(board([row(horaSalidaReal='03-12-2026 11:59:00')]))['arrivals'], [])

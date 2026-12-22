@@ -50,3 +50,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --config playwright.fixtures.cjs
+
+  container:
+    name: Backend image and offline smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build --tag anden-backend:ci .
+      - run: bash tests/container-smoke.sh anden-backend:ci

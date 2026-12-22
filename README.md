@@ -208,6 +208,23 @@ Adapt the domain, install paths, virtual environment, and port to your host. Ser
 
 The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 
+### Docker backend
+
+Build from the checkout root and run the same Python entry point as the systemd service:
+
+```sh
+docker build -t anden-backend .
+docker run --rm --name anden -p 127.0.0.1:8788:8788 anden-backend
+```
+
+Open http://localhost:8788/. The image serves the API, bundled station catalogues and the public UI. It runs as UID/GID 10001:10001. Its health check reads only the local HTTP shell, **not** provider availability. No external services, tokens or database server are needed to start; live arrival requests nevertheless need operator network access. No image is published or deployed by CI.
+
+Optional persistent usage statistics: add `-v anden-state:/var/lib/anden -e ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3` before the image name. For a bind mount, pre-create the directory with owner 10001:10001 and mode 0700. Keep it outside the checkout and never serve it. Private controls are off by default; enabling them additionally requires `ANDEN_STATE=/var/lib/anden` and `ANDEN_ORIGIN` set to the exact external HTTPS origin. The image does not run systemd, host maintenance timers, or build the optional GTFS index; keep those separate and supply their outputs via read-only mounts when needed.
+
+Use a reverse proxy for public HTTPS. The app trusts the forwarded client-IP header only from a loopback peer; with Docker bridge networking the backend may see the bridge gateway and group requests under a shared client rate limit. Do not expose the container port publicly or trust arbitrary forwarded headers. Existing systemd deployment files are unchanged.
+
+To repeat the CI image test locally: `bash tests/container-smoke.sh anden-backend`. It runs with networking isolated, uses a disposable named volume, and removes it afterwards.
+
 ### Route restrictions
 
 Manual DeepSeek and scheduled Codex processing share the same category instructions and validation. Delay-only reports are omitted; live arrivals remain authoritative. The diagram distinguishes suspended service, fully closed stations, unavailable transfers, transfers without a street exit, non-stop trains, lifts, escalators and other access restrictions. A verified platform change shows the old number struck through beside the new number. A short turn dims the remaining route only when the original direction and new terminus are identifiable on an unambiguous path. These annotations do not modify operator forecasts.
