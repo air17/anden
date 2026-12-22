@@ -3,8 +3,9 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: ['**']
+    branches-ignore: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

@@ -1,0 +1,43 @@
+name: Deploy production
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: anden-production
+  cancel-in-progress: false
+jobs:
+  tests:
+    if: github.repository == 'air17/anden' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    uses: ./.github/workflows/test.yml
+  deploy:
+    name: Publish tested main
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Wake deployment watcher (no shell access)
+        env:
+          TRIGGER: ${{ secrets.ANDEN_DEPLOY_TRIGGER }}
+        run: |
+          if [[ -z "$TRIGGER" ]]; then exit 0; fi
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key" "$key.hosts"' EXIT
+          printf '%s\n' "$TRIGGER" > "$key"
+          printf '%s\n' 'anden.air17.eu.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAZV3aYVJmOsQmEuLJ9QqkAAzo70kLLd/ZzO1zowwROb' > "$key.hosts"
+          ssh -T -o BatchMode=yes -o ConnectTimeout=8 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key.hosts" -i "$key" air17@anden.air17.eu.org wake || echo '::warning::Using timer fallback'
+      - name: Wait for server to confirm this run and revision
+        run: |
+          for i in {1..60}; do
+            result=$(curl -fsS --max-time 5 "https://anden.air17.eu.org/release.txt?run=$GITHUB_RUN_ID&poll=$i" || true)
+            if [[ "$result" == "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT" ]]; then
+              echo "Verified $result"
+              exit 0
+            fi
+            sleep 12
+          done
+          echo 'No confirmation. Check main revision and journalctl -u anden-deploy.' >&2
+          exit 1

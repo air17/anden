@@ -9,11 +9,14 @@ from scheduled_analysis import peer, receive, send
 
 
 def update():
-    pid=int(subprocess.check_output(['systemctl','show','anden.service','-p','MainPID','--value']))
+    from pathlib import Path
+    marker=Path('/run/anden-docker/pid')
+    docker=marker.exists()
+    pid=int(marker.read_text() if docker else subprocess.check_output(['systemctl','show','anden.service','-p','MainPID','--value']))
     with socket.socket(socket.AF_UNIX) as conn:
         conn.settimeout(200)
-        conn.connect('\0anden-analysis-'+str(pid))
-        if not pid or peer(conn)[0]!=pid:
+        conn.connect('\0anden-analysis-'+str(1 if docker else pid))
+        if not pid or peer(conn)[0]!=pid or (docker and peer(conn)[1]!=10001):
             raise RuntimeError('Unexpected server')
         with conn.makefile('rwb') as stream:
             send(stream,{'action':'analyze'})

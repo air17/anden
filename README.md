@@ -206,7 +206,7 @@ Example configuration lives in [`deploy/`](deploy/):
 
 Adapt the domain, install paths, virtual environment, and port to your host. Serve **both** the Python API and static assets; GitHub Pages alone cannot run this backend. The API limits bursts per client IP and caps outstanding work; overload returns `429` or `503` with `Retry-After`. Usage events go through a bounded in-memory queue into batched SQLite transactions. Run `python bench_async_api.py` to exercise local HTTP and SQLite with simulated operator latency and no real operator calls.
 
-The production instance uses a separate runtime directory. A Git push does **not** deploy it automatically. After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
+The production instance uses a separate runtime directory. Pushes to main deploy after passing CI (see Production deployment below). After backend changes, restart the application service; after frontend changes, publish the assets and bump the service-worker cache version so installed clients receive the update.
 
 ### Docker backend
 
@@ -217,13 +217,19 @@ docker build -t anden-backend .
 docker run --rm --name anden -p 127.0.0.1:8788:8788 anden-backend
 ```
 
-Open http://localhost:8788/. The image serves the API, bundled station catalogues and the public UI. It runs as UID/GID 10001:10001. Its health check reads only the local HTTP shell, **not** provider availability. No external services, tokens or database server are needed to start; live arrival requests nevertheless need operator network access. No image is published or deployed by CI.
+Open http://localhost:8788/. The image serves the API, bundled station catalogues and the public UI. It runs as UID/GID 10001:10001. Its health check reads only the local HTTP shell, **not** provider availability. No external services, tokens or database server are needed to start; live arrival requests nevertheless need operator network access. The CI test image is not pushed to a registry; production builds locally.
 
 Optional persistent usage statistics: add `-v anden-state:/var/lib/anden -e ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3` before the image name. For a bind mount, pre-create the directory with owner 10001:10001 and mode 0700. Keep it outside the checkout and never serve it. Private controls are off by default; enabling them additionally requires `ANDEN_STATE=/var/lib/anden` and `ANDEN_ORIGIN` set to the exact external HTTPS origin. The image does not run systemd, host maintenance timers, or build the optional GTFS index; keep those separate and supply their outputs via read-only mounts when needed.
 
 Use a reverse proxy for public HTTPS. The app trusts the forwarded client-IP header only from a loopback peer; with Docker bridge networking the backend may see the bridge gateway and group requests under a shared client rate limit. Do not expose the container port publicly or trust arbitrary forwarded headers. Existing systemd deployment files are unchanged.
 
 To repeat the CI image test locally: `bash tests/container-smoke.sh anden-backend`. It runs with networking isolated, uses a disposable named volume, and removes it afterwards.
+
+### Production deployment (maintainer)
+
+Actions → Deploy production → Run workflow → main, as the repository owner. Pushes to main also deploy automatically. The optional ANDEN_DEPLOY_TRIGGER Actions secret can only wake the watcher via forced-command SSH; a 150-second timer is the fallback. The host verifies public Actions metadata: only a main push or owner dispatch with all three test jobs green and the SHA still at main is eligible. No interactive server access, Actions write permission or self-hosted runner is needed. The server builds locally, switches the static tree and API together, and restores the previous release on failed startup or smoke checks. The workflow waits for the exact revision, run and attempt at `/release.txt`. For failure diagnostics see `journalctl -u anden-deploy -u anden`. Redeploy a reverted main to roll back manually. Data migrations need separate planning; code rollback does not revert SQLite.
+
+The host-installed templates under `deploy/docker/` are not self-updating. They assume Caddy serves `/srv/anden/current/public`, systemd owns the API lifecycle, host networking with explicit loopback binding, private state UID 10001, cache jobs UID 985 and a scheduler UID drop-in. Keep the existing timers/path units. Install the trusted scheduler client separately; it verifies the API host PID and UID. Do not mount the Docker socket in the application. Review host configuration changes separately before installing.
 
 ### Route restrictions
 

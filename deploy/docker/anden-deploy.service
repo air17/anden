@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for an authorized Anden deployment
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/anden/publish.py
+TimeoutStartSec=10min
+PrivateTmp=true
+ProtectHome=true

@@ -1,0 +1,11 @@
+[Unit]
+Description=Anden catalogues refresh
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/anden/current/image.env
+ExecStart=/usr/bin/docker run --rm --name anden-catalogues --pull never --user 985:985 --read-only --tmpfs /tmp:size=128m --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 64 -v /var/cache/anden-catalogues:/var/cache/anden-catalogues:rw ${IMAGE} python catalogue_update.py --publish
+ExecStopPost=-/usr/bin/docker rm -f anden-catalogues
+TimeoutStartSec=300
+Nice=10

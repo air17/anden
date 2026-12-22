@@ -1,0 +1,7 @@
+[Unit]
+Description=Wake Anden deploy checks on restricted SSH trigger
+[Path]
+PathChanged=/home/air17/.ssh/anden-deploy-wake
+Unit=anden-deploy.service
+[Install]
+WantedBy=multi-user.target

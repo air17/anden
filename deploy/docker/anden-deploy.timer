@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch manual Anden production runs
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=150s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

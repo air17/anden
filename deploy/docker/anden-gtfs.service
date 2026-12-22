@@ -1,0 +1,11 @@
+[Unit]
+Description=Anden gtfs refresh
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/anden/current/image.env
+ExecStart=/usr/bin/docker run --rm --name anden-gtfs --pull never --user 985:985 --read-only --tmpfs /tmp:size=128m --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 64 -v /var/cache/anden-gtfs:/var/cache/anden-gtfs:rw ${IMAGE} python renfe_directions.py
+ExecStopPost=-/usr/bin/docker rm -f anden-gtfs
+TimeoutStartSec=300
+Nice=10
