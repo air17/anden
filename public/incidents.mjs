@@ -353,7 +353,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    for(const marker of group){
     const kind=marker.kind;
     const icon=el('span','incident-icon');icon.append(symbol(kind));
-    icon.dataset.kind=kind;
+    icon.dataset.kind=kind;icon.dataset.routeFocus=JSON.stringify(['incident',marker.id]);
     icon.setAttribute('role','img');icon.setAttribute('aria-label',summary(marker));icon.title=summary(marker);
     row.querySelector('.route-name').after(icon);bind(icon,group);
     if(kind==='skipStop')row.classList.add('incident-skip');
@@ -362,7 +362,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
      const text=kind==='suspension'?copy.noService:kind==='shortTurn'&&i===cut?copy.terminus:copy[kind];
      const label=el('span','impact-text',kind==='platform'?'':text);
      if(kind==='platform')label.append(platformChange(marker));
-     label.dataset.kind=kind;bind(label,group);row.append(label);
+     label.dataset.kind=kind;label.dataset.routeFocus=JSON.stringify(['impact',marker.id]);bind(label,group);row.append(label);
     }
    }
    const closures=active.filter(a=>a.stations.includes(ids[i]));
@@ -371,7 +371,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    for(const badge of row.querySelectorAll('.route-transfers .line-badge')){
     const blocked=active.filter(a=>closures.includes(a)&&matches(a.lines,badge.textContent)||interrupted(a,ids[i],badge.textContent));
     if(!closed&&!blocked.length)continue;
-    if(!closed)bind(badge,blocked);
+    if(!closed){badge.dataset.routeFocus=JSON.stringify(['transfer',badge.textContent]);bind(badge,blocked);}
     badge.classList.add('incident-transfer');badge.title=copy.transfer;
     badge.setAttribute('aria-label',`${badge.textContent}: ${copy.transfer}`);
    }
@@ -382,7 +382,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    if(a.bus&&!rows[start].querySelector('.route-bus')){
     const number=busCode(a),bus=el('span','route-bus',number);
     bus.prepend(symbol('bus'));bus.title=join([copy.bus,number]);bus.setAttribute('aria-label',bus.title);
-    bind(bus,[a]);rows[start].querySelector('.route-name').after(bus);
+    bus.dataset.routeFocus=JSON.stringify(['bus',a.id]);bind(bus,[a]);rows[start].querySelector('.route-name').after(bus);
    }
    for(let i=start;i<end;i++){
     if(rows[i].querySelector('.incident-edge'))continue;

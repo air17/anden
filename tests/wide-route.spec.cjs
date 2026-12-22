@@ -11,12 +11,13 @@ function makeBoard(r){
   minutes:2+i,departureAt:new Date(now+(2+i)*60000).toISOString(),realtime:true,...(r?{routeIndex:0}:{})}));
  return {station:r?renfe:metro,arrivals,routes,fetchedAt:new Date(now).toISOString()};
 }
-async function open(page,r=false){
+async function open(page,r=false,{alerts=[],extraStations=[]}={}){
  const data=makeBoard(r);await page.clock.setFixedTime(new Date(now));
  await page.addInitScript(s=>localStorage.setItem(s.key,JSON.stringify(s.station)),{key:r?'anden-renfe-station':'anden-station',station:data.station});
  await page.route('**/*',route=>{
   const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
-  if(u.pathname.endsWith('/stations'))return route.fulfill({json:{stations:[data.station]}});
+  if(u.pathname.endsWith('/stations'))return route.fulfill({json:{stations:[data.station,...extraStations]}});
+  if(u.pathname.endsWith('/incidents'))return route.fulfill({json:{alerts,updatedAt:new Date(now).toISOString(),stale:false}});
   if(u.pathname.endsWith('/arrivals'))return route.fulfill({json:data});
   return route.continue();
  });
@@ -74,4 +75,55 @@ test.describe('wide touch screens use the same breakpoint as the arrival grid',(
   await page.setViewportSize({width:700,height:960});await expect(sheet).toBeVisible();
   expect(await page.locator('.arrival').nth(1).evaluate(b=>b.offsetTop===b.previousElementSibling.offsetTop)).toBe(true);
  });
+});
+
+test('a replacement bus remains connected on the horizontal rail without station gaps',async({page})=>{
+ const data=makeBoard(true),ids=data.routes[0].stopIds;
+ const alert={id:'bus',kind:'suspension',lines:['C5'],stations:[ids[4]],segment:[ids[3],ids[5]],bus:true,planned:false,start:null,end:null,text:'Servicio especial de autobús SE723 entre Orcasitas y Villaverde Alto.'};
+ await open(page,true,{alerts:[alert]});
+ await expect(page.locator('.incident-warning').first()).toBeVisible();
+ await page.locator('.arrival').first().click();
+ const wide=page.locator('.wide-route-sheet'),list=wide.locator('.route-list');
+ await expect(wide.locator('.route-bus')).toHaveText('SE723');
+ await expect(wide.locator('.bus-bypass')).toHaveCount(4);
+ expect(await list.locator('.route-stop').evaluateAll(rows=>rows.every((row,i)=>{
+  if(i===rows.length-1)return true;
+  return Math.abs(row.getBoundingClientRect().right-rows[i+1].getBoundingClientRect().left)<1;
+ }))).toBe(true);
+ await wide.locator('.route-bus').click();
+ await expect(page.locator('#incidents-dialog')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await page.setViewportSize({width:390,height:844});
+ const narrow=page.locator('.arrival').first().locator('.route-list');
+ await expect(narrow.locator('.route-bus')).toBeVisible();
+ expect(await narrow.locator('.route-stop').first().evaluate(row=>getComputedStyle(row).marginLeft)).toBe('54px');
+});
+
+test('live refresh restores the exact alert and transfer control, rather than a station',async({page})=>{
+ const data=makeBoard(true),ids=data.routes[0].stopIds;
+ const suspension={id:'bus',kind:'suspension',lines:['C5'],stations:[ids[4]],segment:[ids[3],ids[5]],bus:true,planned:false,start:null,end:null,text:'Replacement bus along C5'};
+ const transfer={...suspension,id:'transfer',kind:'closure',lines:['C10'],stations:[ids[3]],segment:[],bus:false,text:'Closed C10 transfer'};
+ const extraStations=data.routes[0].stops.flatMap((name,i)=>i===2?[]:[{id:ids[i],name,lines:i===3?['C5','C10']:['C5']}]);
+ await open(page,true,{alerts:[suspension,transfer],extraStations});
+ await expect(page.locator('.incident-warning').first()).toBeVisible();
+ await page.locator('.arrival').first().click();
+ const sheet=page.locator('.wide-route-sheet'),dialog=page.locator('#incidents-dialog');
+ for(const [selector,expected] of [
+  ['.route-bus','Replacement bus along C5'],
+  ['.incident-icon','Replacement bus along C5'],
+  ['.impact-text','Replacement bus along C5'],
+  ['.incident-transfer','Closed C10 transfer'],
+ ]){
+  const control=sheet.locator(selector).first();
+  await expect(control).toBeVisible();
+  await control.focus();
+  const old=await control.elementHandle();
+  await page.evaluate(()=>document.getElementById('refresh').click());
+  await expect.poll(()=>old.evaluate(node=>node.isConnected)).toBe(false);
+  await expect(control).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[lang=es]')).toHaveText(expected);
+  await page.keyboard.press('Escape');
+ }
 });

@@ -41,3 +41,42 @@ test('Navigation is still cached offline, and 404s do not get replaced',async()=
  assert.equal(await (await worker({offline:true}).request('/')).text(),'cached shell');
  assert.equal((await worker({status:404}).request('/')).status,404);
 });
+
+function pushWorker(openClients=[]){
+ const handlers={},shown=[],opened=[];
+ const scope={
+  location:{origin:'https://anden.test'},
+  registration:{showNotification:async(...args)=>{shown.push(args);}},
+  clients:{matchAll:async()=>openClients,openWindow:async url=>{opened.push(url);}},
+  addEventListener:(type,fn)=>{handlers[type]=fn;}
+ };
+ runInNewContext(source,{URL,self:scope});
+ return {shown,opened,async fire(type,data){
+  let pending;
+  handlers[type]({...data,waitUntil:p=>{pending=p;}});
+  await pending;
+ }};
+}
+
+test('A genuine push renders a single system notification and opens its typed station',async()=>{
+ const app=pushWorker();
+ const msg={title:'Andén · C5',body:'Suspensión entre dos estaciones',tag:'anden-c5',network:'renfe',station:'35702'};
+ await app.fire('push',{data:{json:()=>msg}});
+ assert.equal(app.shown.length,1);
+ const [title,options]=app.shown[0];
+ assert.equal(title,msg.title); assert.equal(options.body,msg.body); assert.equal(options.tag,msg.tag);
+ let closed=false;
+ await app.fire('notificationclick',{notification:{data:options.data,close:()=>{closed=true;}}});
+ assert.ok(closed); assert.deepEqual(app.opened,['https://anden.test/renfe/?station=35702']);
+});
+
+test('A notification cannot open an arbitrary URL or interrupt another active board',async()=>{
+ let focused=0;
+ const app=pushWorker([{url:'https://anden.test/admin/',focus:()=>{throw Error('wrong tab');}},
+                       {url:'https://anden.test/',focus:()=>focused++}]);
+ await app.fire('notificationclick',{notification:{data:{network:'metro',url:'https://not-anden.invalid',station:'bad id'},close(){}}});
+ assert.equal(focused,1); assert.deepEqual(app.opened,[]);
+ for(const data of [null,{json:()=>{throw Error('invalid');}},{json:()=>({network:'other',body:'foo'})}])
+  await app.fire('push',{data});
+ assert.deepEqual(app.shown,[]);
+});

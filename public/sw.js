@@ -1,4 +1,4 @@
-const CACHE='anden-shell-v91';const ASSETS=['/','/renfe/','/theme.js?v=86','/theme.css?v=86','/style.css?v=91','/routes.mjs?v=84','/incidents.mjs?v=79','/incidents.css?v=86','/device.mjs?v=54','/device.css?v=86','/metro-lines.mjs?v=41','/app.mjs?v=91','/wide-route.mjs?v=91','/fare-zones.mjs?v=66','/utils.mjs?v=41','/utils.mjs?v=75','/location-utils.mjs?v=41','/board-filters.mjs?v=88','/operator-metro.png','/operator-cercanias.svg','/i18n.mjs?v=41','/zh-i18n.mjs?v=41','/zh-i18n.mjs?v=72','/renfe-i18n.mjs?v=72','/renfe-utils.mjs?v=87','/line-colors.mjs?v=47','/manifest.webmanifest','/icon-train-board.svg','/icon-train-board-192.png','/icon-train-board-512.png','/icon-train-board-maskable.png'];
+const CACHE='anden-shell-v92';const ASSETS=['/','/renfe/','/theme.js?v=86','/theme.css?v=86','/style.css?v=92','/routes.mjs?v=84','/incidents.mjs?v=92','/incidents.css?v=92','/device.mjs?v=54','/device.css?v=86','/metro-lines.mjs?v=41','/app.mjs?v=92','/fare-zones.mjs?v=66','/utils.mjs?v=41','/utils.mjs?v=75','/location-utils.mjs?v=41','/board-filters.mjs?v=88','/wide-route.mjs?v=91','/favorites.mjs?v=92','/install-ios.mjs?v=92','/install-ios.css?v=1','/operator-metro.png','/operator-cercanias.svg','/i18n.mjs?v=41','/zh-i18n.mjs?v=41','/zh-i18n.mjs?v=72','/renfe-i18n.mjs?v=72','/renfe-utils.mjs?v=87','/line-colors.mjs?v=47','/manifest.webmanifest','/icon-train-board.svg','/icon-train-board-192.png','/icon-train-board-512.png','/icon-train-board-maskable.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
@@ -14,4 +14,34 @@ self.addEventListener('fetch',event=>{
   }
   return response;
  }).catch(()=>caches.match(request).then(cached=>cached||(request.mode==='navigate'?caches.match(shell):Response.error()))));
+});
+
+// Push messages contain display text and typed station references, never a URL to follow.
+function boardForNotice(data) {
+ const renfe=data?.network==='renfe';
+ const target=new URL(renfe?'/renfe/':'/',self.location.origin);
+ const station=data?.station;
+ if(typeof station==='string' && (renfe?/^[0-9]{5}$/:/^[0-9]{1,8}$/).test(station))target.searchParams.set('station',station);
+ return target.href;
+}
+self.addEventListener('push',event=>{
+ let msg;
+ try { msg=event.data?.json(); } catch { return; }
+ if(!msg || !['metro','renfe'].includes(msg.network) || typeof msg.body!=='string' || !msg.body.trim())return;
+ const data={network:msg.network,station:msg.station};
+ const title=typeof msg.title==='string'&&msg.title.trim()?msg.title.slice(0,120):'Andén';
+ const tag=typeof msg.tag==='string'&&msg.tag?msg.tag.slice(0,160):undefined;
+ event.waitUntil(self.registration.showNotification(title,{
+  body:msg.body.slice(0,480),icon:'/icon-train-board-192.png',tag,data
+ }));
+});
+self.addEventListener('notificationclick',event=>{
+ event.notification.close();
+ const target=boardForNotice(event.notification.data);
+ event.waitUntil((async()=>{
+  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  // Do not navigate an unrelated board or an admin tab away from its current work.
+  for(const client of windows)if(client.url===target && 'focus' in client)return client.focus();
+  return self.clients.openWindow(target);
+ })());
 });

@@ -1,3 +1,4 @@
+import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=92';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
@@ -7,6 +8,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
+import {initFavorites} from './favorites.mjs?v=92';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
@@ -19,13 +21,16 @@ import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
-// A browser offer is the only signal that installation is actionable.
+let installGuide=null;
 const installButton=document.getElementById('install-app');
 if(installButton){
  const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
  let offer=null,installed=false;
  const unavailable=()=>installed||standalone.matches||navigator.standalone===true;
  const invitation=document.getElementById('install-return');
+ const confirm=document.getElementById('install-confirm');
+ const ios=iosPlatform(navigator);
+ if(ios && invitation && confirm && !unavailable())installGuide=iosInstallGuide(ios,installButton,invitation,confirm);
  const firstKey='anden-first-visit',shownKey='anden-install-invited';
  // Freeze eligibility on entry: a long-running first visit is not a return.
  let eligible=false;
@@ -53,29 +58,37 @@ if(installButton){
   }catch{/* Blocked storage: keep only the manual button. */}
  }
  function invite(){
-  if(!eligible||!invitation||!offer||unavailable()||document.hidden)return;
+  if(!eligible||!invitation||(!offer&&!installGuide)||unavailable()||document.hidden)return;
   try{
    if(localStorage.getItem(shownKey))return;
    localStorage.setItem(shownKey,'1');
    invitation.hidden=false;
   }catch{/* Do not repeat an invitation we cannot remember. */}
  }
- function hideInstall(){offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
+ function hideInstall(){installGuide?.close();offer=null;installButton.hidden=true;if(invitation)invitation.hidden=true;}
  enter();
+ if(installGuide&&!unavailable()){installButton.hidden=false;invite();}
+ window.addEventListener('pageshow',()=>{if(unavailable())hideInstall();});
  let awaySince=null;
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){awaySince=Date.now();return;}
   if(awaySince!==null&&Date.now()-awaySince>=300000)enter();
   awaySince=null;invite();
  });
- document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;});
+ document.getElementById('install-dismiss')?.addEventListener('click',()=>{invitation.hidden=true;if(installGuide)installButton.focus({preventScroll:true});});
  window.addEventListener('beforeinstallprompt',event=>{
   if(unavailable()||typeof event.prompt!=='function')return;
   event.preventDefault();offer=event;installButton.hidden=false;invite();
  });
  window.addEventListener('appinstalled',()=>{installed=true;hideInstall();});
  standalone.addEventListener?.('change',()=>{if(unavailable())hideInstall();});
- async function requestInstall(){
+ async function requestInstall(event){
+  if(unavailable())return;
+  if(!offer && installGuide){
+   try{localStorage.setItem(shownKey,'1');}catch{}
+   installGuide.open(event.currentTarget);
+   return;
+  }
   const pending=offer;hideInstall();
   if(!pending||unavailable())return;
   try{localStorage.setItem(shownKey,'1');}catch{}
@@ -91,6 +104,7 @@ const timeLabel=minutes=>baseTimeLabel(minutes,lang);
 const $=id=>document.getElementById(id);
 function localizeStatic(){
 document.documentElement.lang=lang;
+installGuide?.localize(lang);
 for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
 for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));
 for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
@@ -114,7 +128,14 @@ let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
 const savedStations=read(`${storagePrefix}-stations`,[]);
 if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
-let stationsReady,notices;
+let stationsReady,notices,favorites;
+let deepLinkId=new URLSearchParams(location.search).get('station');
+if(!/^\d+$/.test(deepLinkId??''))deepLinkId=null;
+function consumeDeepLink(){
+ deepLinkId=null;
+ const url=new URL(location.href);
+ if(url.searchParams.has('station')){url.searchParams.delete('station');history.replaceState(null,'',url.pathname+url.search+url.hash);}
+}
 function useTopology(meta){
  loadColors(meta?.colors);
  if(!renfe)loadMetroDiagram(meta?.lines,stations);
@@ -165,7 +186,7 @@ function emptyBoard(key){
  if(key==='failed')staticDiagrams(board);
 }
 function stationHeading(){
- notices?.update();
+ favorites?.render();notices?.update();
  $('station-name').textContent=selected.name;
  const lines=selected.lines||[];
  const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
@@ -275,7 +296,7 @@ function jumpButton(id,dialog,withName=true){
  const button=el('button','jump-go',jumpCopy[lang][1]+(withName?' · '+dest.name:''));
  if(withName)tagged(button,dest.id);
  button.type='button';button.onclick=()=>{
-  dialog.close();selectStation(dest);
+  dialog.close();selectStation(dest,true);
   $('station-button').focus({preventScroll:true});window.scrollTo(0,0);
  };
  return button;
@@ -298,8 +319,13 @@ function askStation(id,line){
  d.onclose=()=>d.remove();d.showModal();
 }
 function wireStops(panel,path,line){
+ const occurrences=new Map();
  panel.querySelectorAll('.route-stop').forEach((row,i)=>{
   const id=path?.stopIds?.[i];
+  const stopKey=String(id??path?.stops?.[i]??i),occurrence=occurrences.get(stopKey)??0;
+  occurrences.set(stopKey,occurrence+1);
+  // A circular line can contain the same station twice.
+  row.dataset.routeStop=JSON.stringify([stopKey,occurrence]);
   tagged(row.querySelector('.route-name'),id,path?.stops?.[i]);
   row.onclick=e=>{e.stopPropagation();if(id)askStation(id,line);};
   if(!id||String(id)===String(selected.id)||!stations.some(s=>String(s.id)===String(id)))return;
@@ -409,7 +435,8 @@ function render(data,{updateStatus=true}={}){
  const previousScroll=routePosition(previousList),previousTrip=openRouteCard?.dataset.trip;
  const active=document.activeElement,wasInSheet=openRouteCard?.routeSheet?.contains(active);
  const action=wasInSheet?active.dataset.routeAction:null;
- const focusStop=wasInSheet?Array.from(previousList?.children??[]).indexOf(active.closest('.route-stop')):-1;
+ const focusStop=wasInSheet?active.closest('.route-stop')?.dataset.routeStop:null;
+ const focusControl=wasInSheet?active.dataset.routeFocus:null;
  const expanded=openRouteCard?.dataset.rowKey,focusKey=document.activeElement?.dataset.rowKey,focusToggle=document.activeElement?.id==='directions-toggle';
  const pin=openRouteCard?.pin;
  const passed=pin&&Date.parse(data.passedTrips?.[pin.train.tripId])>Date.now();
@@ -521,8 +548,12 @@ function render(data,{updateStatus=true}={}){
  $('arrivals').replaceChildren(fragment);layoutRoute();if(renfe)placeTrain(panelList());if(focusToggle)$('directions-toggle')?.focus({preventScroll:true});if(focusKey){Array.from($('arrivals').children).find(c=>c.dataset.rowKey===focusKey)?.focus({preventScroll:true});}
  const list=panelList();
  if(wasInSheet&&openRouteCard?.routeSheet){
-  const restored=action?[...openRouteCard.routeSheet.querySelectorAll('[data-route-action]')].find(b=>b.dataset.routeAction===action):focusStop>=0?list?.children[focusStop]:list;
-  restored?.focus({preventScroll:true});
+  const stop=focusStop?[...list?.children??[]].find(row=>row.dataset.routeStop===focusStop):null;
+  const control=focusControl&&stop?[...stop.querySelectorAll('[data-route-focus]')].find(b=>b.dataset.routeFocus===focusControl&&b.tabIndex>=0):null;
+  const toolbar=action?[...openRouteCard.routeSheet.querySelectorAll('[data-route-action]')].find(b=>b.dataset.routeAction===action):null;
+  // Do not turn Enter on an incident or a transfer into an unrelated station click.
+  // If that action disappeared from the new board, keep focus on its station.
+  (toolbar??control??(stop?.tabIndex>=0?stop:list))?.focus({preventScroll:true});
  }
  if(keep&&list&&oldTop!==undefined){
   positionRoute(list,previousScroll);
@@ -579,16 +610,19 @@ async function refresh(options={}){
  }finally{
   busy=false;
   if(!silent){$('refresh').disabled=false;$('refresh-label').textContent=t('refresh');$('refresh-icon').classList.remove('spinning');$('arrivals').setAttribute('aria-busy','false');}
-  if(pendingStation){const next=pendingStation;pendingStation=null;selectStation(next);}
+  if(pendingStation){const next=pendingStation;pendingStation=null;selectStation(next.station,next.explicit);}
   else status();
  }
 }
-function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(tagged(el('span','',station.name),station.id));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
+function showResults(){const results=filterStations(stations,$('search').value);$('search-count').textContent=stations.length?t('found',{count:results.length}):t('loadingStations');const fragment=document.createDocumentFragment();for(const station of results){const button=el('button','station-option');button.type='button';button.setAttribute('aria-current',String(String(station.id)===String(selected.id)));button.append(tagged(el('span','',station.name),station.id));const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));button.append(lines);button.addEventListener('click',()=>selectStation(station,true));fragment.append(button);}if(!results.length&&stations.length)fragment.append(el('p','empty-search',t('emptySearch')));$('station-results').replaceChildren(fragment);}
 async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);
  const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
  if(current)render(current);
+ favorites?.catalog(stations);
+ const linked=deepLinkId&&stations.find(s=>String(s.id)===deepLinkId);
+ if(linked){consumeDeepLink();if(String(linked.id)!==String(selected.id))selectStation(linked,false);}
  const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();if(!current&&loadError)emptyBoard('failed');}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
-function selectStation(station){closeRoute(false);selectionRevision++;if(busy){pendingStation=station;notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');refresh();}
+function selectStation(station,explicit=false){favorites?.cancelView();if(explicit)consumeDeepLink();closeRoute(false);selectionRevision++;if(busy){pendingStation={station,explicit};notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');if(explicit)favorites?.startView();refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
 // Background refresh: a visible tab asks for new data every 15 s without
@@ -661,16 +695,22 @@ $('language-select').addEventListener('change',event=>{
  languagePreference=event.target.value;
  save('anden-language',languagePreference);
  lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
- localizeStatic();stationHeading();
+ localizeStatic();stationHeading();favorites?.sync();
  if(pendingStation)notice(t('switching'),'switching');
  if(current)render(current);
  else emptyBoard(navigator.onLine===false||loadError==='source'||loadError==='server'?'failed':'loading');
  $('refresh-label').textContent=t($('refresh').disabled?'refreshing':'refresh');
  showResults();locationMessage($('locate').disabled?t('locating'):'');status();
 });
+// Resolve cached deep links immediately, then refresh metadata from the catalog.
+if(deepLinkId){
+ const linked=stations.find(s=>String(s.id)===deepLinkId);
+ if(linked){selected=linked;selectedLines=readLineFilters();save(`${storagePrefix}-station`,selected);consumeDeepLink();}
+}
+favorites=initFavorites({network,selected:()=>selected,language:()=>lang,select:fav=>selectStation(stations.find(s=>String(s.id)===fav.id)??fav,true)});
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
-import('./incidents.mjs?v=79').then(({initIncidents})=>{
+import('./incidents.mjs?v=92').then(({initIncidents})=>{
  notices=initIncidents({network,fare,jumpButton,lang:()=>lang,station:()=>({...selected,allLines:selected.lines,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});

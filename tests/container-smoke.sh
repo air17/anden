@@ -29,9 +29,17 @@ docker exec -i "$name" python - <<'PY'
 import os, json
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+from pywebpush import webpush
+from py_vapid import Vapid
 assert os.geteuid() != 0
 assert ZoneInfo('Europe/Madrid')
 base = 'http://127.0.0.1:8788'
+# Real dependency imports above verify the installed binary-only package stack.
+# No keys are mounted in CI, so the public feature must start disabled.
+with urlopen(base+'/api/push/config', timeout=3) as response:
+    config = json.load(response)
+    assert config['enabled'] is False, config
+    assert config.get('publicKey') is None, config
 headers = {'User-Agent':'ci-smoke', 'X-Anden-Language':'es', 'X-Anden-Language-Mode':'manual'}
 for route, station in [('/api/stations','410'),('/api/renfe/stations','35702')]:
     with urlopen(Request(base+route, headers=headers), timeout=3) as response:

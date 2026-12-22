@@ -15,6 +15,7 @@ from aiohttp import web
 
 from admin_control import handle as admin_request
 from line_outages import annotate
+from push_service import install_push
 import renfe_provider
 from server import ROOT, UpstreamError, fetch_arrivals, log_usage
 from usage_log import UsageWriter
@@ -288,6 +289,7 @@ def create_app(http):
     for path in ('/api/incidents','/api/stations','/api/renfe/stations','/api/arrivals','/api/renfe/arrivals'):
         app.router.add_get(path,api)
     app.router.add_post('/api/admin',admin)
+    install_push(app,http)  # Optional. No worker or private storage until configured.
     app.router.add_route('*','/api',unknown)
     app.router.add_route('*','/api/{tail:.*}',unknown)
     app.router.add_get('/{path:.*}',static)

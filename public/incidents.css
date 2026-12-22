@@ -46,6 +46,8 @@
 .incident-edge,.incident-edge-in{position:absolute;left:13px;width:4px;height:50%;background:var(--night-surface,white);border-left:4px dotted var(--night-danger,#bd2f23);cursor:pointer}
 .incident-edge{bottom:0}.incident-edge-in{top:0}
 .route-list:has(.route-bus) .route-stop{margin-left:54px}
+/* A horizontal diagram draws the detour below the rail, not in a side gutter. */
+.wide-route-sheet .route-list:has(.route-bus) .route-stop{margin-left:0}
 .bus-bypass{position:absolute;left:-42px;top:-.5px;bottom:-.5px;width:3px;border-left:3px solid #1769c4}
 .bus-out,.bus-in{width:42px}
 .bus-out{top:-1.5px;border-top:3px solid #1769c4;border-top-left-radius:14px}
