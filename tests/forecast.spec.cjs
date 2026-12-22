@@ -14,8 +14,8 @@ test('real API Metro route opens without forecast hint and shows conditional sec
  for(let i=0;i<arrivals.length;i++){
   const a=arrivals[i],card=cards.nth(i);
   if(typeof a.nextMinutes==='number')await expect(card.locator('.next-train')).toContainText(a.nextMinutes===0?'прибывает':String(a.nextMinutes));else await expect(card.locator('.next-train')).toHaveCount(0);
-  await card.click();await expect(card.locator('.forecast-hint')).toHaveCount(0);await expect(card.locator('.route-panel')).toBeVisible();
-  await page.keyboard.press('Escape');await expect(card.locator('.route-panel')).not.toBeVisible();
+  await card.click();await expect(card.locator('.forecast-hint')).toHaveCount(0);await expect(card).toHaveAttribute('aria-expanded','true');await expect(page.locator('#arrivals .route-panel')).toBeVisible();
+  await page.keyboard.press('Escape');await expect(card).toHaveAttribute('aria-expanded','false');
  }
  await cards.first().click();await page.screenshot({path:'artifacts/metro-route.png',fullPage:true});
 });
@@ -28,8 +28,8 @@ test('fixture: second train 0 and 7 appear, null absent; routes tap toggle and k
  {line:'3',destination:'Test direction B',minutes:0,nextMinutes:0,generatedAt:null},
  {line:'3',destination:'Test direction C',minutes:4,nextMinutes:null,generatedAt:null}]}}));
  await page.goto(base);const cards=page.locator('.arrival');await expect(cards).toHaveCount(3);await expect(cards.nth(0).locator('.next-train')).toHaveText('Следующий: через 7 мин');await expect(cards.nth(1).locator('.next-train')).toHaveText('Следующий: прибывает');await expect(cards.nth(2).locator('.next-train')).toHaveCount(0);
- await cards.nth(0).click();await expect(cards.nth(0).locator('.route-panel')).toBeVisible();await cards.nth(0).locator('.destination').click();await expect(cards.nth(0).locator('.route-panel')).not.toBeVisible();
- await cards.nth(1).focus();await page.keyboard.press('Enter');await expect(cards.nth(1).locator('.route-panel')).toBeVisible();await cards.nth(2).click();await expect(cards.nth(1).locator('.route-panel')).not.toBeVisible();await page.locator('h1').click();await expect(cards.nth(2).locator('.route-panel')).not.toBeVisible();
+ await cards.nth(0).click();await expect(cards.nth(0)).toHaveAttribute('aria-expanded','true');await expect(page.locator('#arrivals .route-panel')).toBeVisible();await cards.nth(0).locator('.destination').click();await expect(cards.nth(0)).toHaveAttribute('aria-expanded','false');
+ await cards.nth(1).focus();await page.keyboard.press('Enter');await expect(cards.nth(1)).toHaveAttribute('aria-expanded','true');await expect(page.locator('#arrivals .route-panel')).toBeVisible();await cards.nth(2).click();await expect(cards.nth(1)).toHaveAttribute('aria-expanded','false');await page.locator('h1').click();await expect(cards.nth(2)).toHaveAttribute('aria-expanded','false');
 });
 test('fixture: missing primary promotes second once; route opens',async({page})=>{
  await page.route('**/api/stations',r=>r.fulfill({json:{stations:[]}}));

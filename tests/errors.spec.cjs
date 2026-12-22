@@ -26,10 +26,10 @@ test('Plaza Elíptica: L6 platform, L11 without forecast and static diagrams on 
  down=false;await page.locator('#refresh').click();
  await expect(page.locator('.static-diagram')).toHaveCount(0);
  const cards=page.locator('.arrival');await cards.first().locator('.destination').click();
- await expect(cards.first().locator('.route-name').nth(1)).toHaveText('Usera');
+ await expect(page.locator('#arrivals .route-panel .route-name').nth(1)).toHaveText('Usera');
  await expect(cards.last().locator('.destination')).toHaveText('La Fortuna');
  await cards.last().locator('.destination').click();
- await expect(cards.last().locator('.route-name').nth(1)).toHaveText('Abrantes');
+ await expect(page.locator('#arrivals .route-panel .route-name').nth(1)).toHaveText('Abrantes');
  await expect(cards.last().locator('.eta-number')).toHaveCount(0);
 });
 async function expectNotice(page,key,lang='en',closed=false){
