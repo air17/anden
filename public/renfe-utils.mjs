@@ -15,10 +15,11 @@ export function currentTrain(a,now){
  if(row.movement&&(row.movement.source!=='coordinates'||!(Date.parse(row.movement.expiresAt)>now)))row={...row,movement:null};
  return row;
 }
-export function displayRenfeArrivals(arrivals,now=Date.now()){
+export function displayRenfeArrivals(arrivals,now=Date.now(),selectVisible=rows=>rows){
  const groups=new Map();
- const upcoming=arrivals.map(a=>currentTrain(a,now)).filter(a=>a.movement?.here||(a.positionOnly&&a.delayed&&a.movement)||(!a.positionOnly&&Date.parse(a.departureAt)>=now))
-  .sort((a,b)=>Number(!!b.movement?.here)-Number(!!a.movement?.here)||Date.parse(a.departureAt)-Date.parse(b.departureAt));
+ // An expired or otherwise invisible position must never suppress a different branch.
+ const visible=arrivals.map(a=>currentTrain(a,now)).filter(a=>a.movement?.here||(a.positionOnly&&a.delayed&&a.movement)||(!a.positionOnly&&Date.parse(a.departureAt)>=now));
+ const upcoming=selectVisible(visible,now).sort((a,b)=>Number(!!b.movement?.here)-Number(!!a.movement?.here)||Date.parse(a.departureAt)-Date.parse(b.departureAt));
  for(const a of upcoming){
   // A direction is a line + destination; each departure retains its own platform.
   const key=JSON.stringify([a.line,a.destination]);

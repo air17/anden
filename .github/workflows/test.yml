@@ -2,9 +2,7 @@ name: Tests
 
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
-  workflow_dispatch:
+  # Reused by Deploy production to verify the exact main revision before release.
   workflow_call:
 
 permissions:
