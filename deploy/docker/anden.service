@@ -6,12 +6,12 @@ PartOf=docker.service
 [Service]
 RuntimeDirectory=anden-docker
 EnvironmentFile=/srv/anden/current/image.env
-ExecStartPre=-/usr/bin/docker rm -f anden-api
-ExecStart=/usr/bin/docker run --rm --name anden-api --pull never --network host --user 10001:10001 --read-only --tmpfs /tmp:size=32m,noexec,nosuid --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 64 -v /var/lib/private/anden:/var/lib/anden:rw -v /var/cache/anden-catalogues:/var/cache/anden-catalogues:ro -v /var/cache/anden-gtfs:/var/cache/anden-gtfs:ro -e ANDEN_STATE=/var/lib/anden -e ANDEN_USAGE_DB=/var/lib/anden/usage.sqlite3 -e ANDEN_ORIGIN=https://anden.air17.eu.org -e ANDEN_SCHEDULER_UID ${IMAGE} python server.py --host 127.0.0.1 --port 8788
+WorkingDirectory=/srv/anden/current
+ExecStart=/usr/bin/docker compose -p anden -f compose.yaml up --no-build --pull never --abort-on-container-exit --remove-orphans
 ExecStartPost=/usr/local/lib/anden/ready
-ExecStop=/usr/bin/docker stop -t 20 anden-api
-TimeoutStartSec=40
-TimeoutStopSec=30
+ExecStop=/usr/bin/docker compose -p anden -f compose.yaml down --timeout 20 --remove-orphans
+TimeoutStartSec=50
+TimeoutStopSec=45
 Restart=always
 RestartSec=4
 [Install]

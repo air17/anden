@@ -1,7 +1,11 @@
 #!/bin/bash
 set -eu
-for i in {1..60}; do
+for i in {1..80}; do
   pid=$(docker inspect -f '{{.State.Pid}}' anden-api 2>/dev/null || true)
+  if [[ -f maintenance.enabled ]] && ! docker inspect -f '{{.State.Health.Status}}' anden-maintenance 2>/dev/null | grep -qx healthy; then
+    sleep .3
+    continue
+  fi
   if [[ $pid =~ ^[1-9][0-9]*$ ]] && curl -fs --max-time 1 http://127.0.0.1:8788/api/stations >/dev/null; then
     printf '%s\n' "$pid" > /run/anden-docker/pid
     exit 0

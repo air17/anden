@@ -62,3 +62,5 @@ jobs:
           persist-credentials: false
       - run: docker build --tag anden-backend:ci .
       - run: bash tests/container-smoke.sh anden-backend:ci
+      - run: IMAGE=anden-backend:ci ANDEN_SCHEDULER_UID=1000 docker compose config --quiet
+      - run: docker run --rm --network none --read-only --tmpfs /tmp -v "$PWD:/tests:ro" -w /tests anden-backend:ci python -m unittest discover -q

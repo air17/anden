@@ -1,22 +1,34 @@
 """Hermes cron: use only the Codex subscription, never the manual DeepSeek key."""
 import json
 import socket
-import subprocess
+import struct
 import sys
 from agent.auxiliary_client import call_llm
-sys.path.insert(0,'/opt/anden')
-from scheduled_analysis import peer, receive, send
+
+
+def peer(sock):
+    return struct.unpack('3i',sock.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
+
+
+def send(stream,data):
+    stream.write(json.dumps(data,ensure_ascii=False).encode()+b'\n')
+    stream.flush()
+
+
+def receive(stream):
+    line=stream.readline(1000001)
+    if not line.endswith(b'\n') or len(line)>1000000:
+        raise ValueError('Invalid scheduler frame')
+    return json.loads(line)
 
 
 def update():
     from pathlib import Path
-    marker=Path('/run/anden-docker/pid')
-    docker=marker.exists()
-    pid=int(marker.read_text() if docker else subprocess.check_output(['systemctl','show','anden.service','-p','MainPID','--value']))
+    pid=int(Path('/run/anden-docker/pid').read_text())
     with socket.socket(socket.AF_UNIX) as conn:
         conn.settimeout(200)
-        conn.connect('\0anden-analysis-'+str(1 if docker else pid))
-        if not pid or peer(conn)[0]!=pid or (docker and peer(conn)[1]!=10001):
+        conn.connect('\0anden-analysis-1')
+        if not pid or peer(conn)[:2] != (pid,10001):
             raise RuntimeError('Unexpected server')
         with conn.makefile('rwb') as stream:
             send(stream,{'action':'analyze'})

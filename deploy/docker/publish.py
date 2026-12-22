@@ -38,6 +38,52 @@ def ready(run_id, attempt):
             and any(j['name'] == 'Publish tested main' and j['status'] == 'in_progress' for j in jobs))
 
 
+def validate(policy, candidate):
+    # Never let a repo change grant host access through privileged Compose fields.
+    approved = json.loads(json.dumps(policy))
+    for key, service in approved['services'].items():
+        proposed = candidate['services'][key]
+        for field in ('mem_limit', 'pids_limit', 'cpus'):
+            if field not in proposed:
+                continue
+            value = proposed[field]
+            if ((field == 'mem_limit' and re.fullmatch(r'[1-9][0-9]{2}m', str(value)) and 128 <= int(value[:-1]) <= 768)
+                    or (field == 'pids_limit' and type(value) is int and 32 <= value <= 128)
+                    or (field == 'cpus' and type(value) in (float, int) and 0.25 <= value <= 2)):
+                service[field] = value
+            else:
+                raise ValueError('Unsafe resource limit')
+    if json.dumps(approved, sort_keys=True) != json.dumps(candidate, sort_keys=True):
+        raise ValueError('Compose change requires host review')
+
+
+def compose(source):
+    import yaml
+    if source.is_symlink() or source.stat().st_size > 32768:
+        raise ValueError('Invalid Compose file')
+    policy = yaml.safe_load(Path('/usr/local/lib/anden/compose.yaml').read_text())
+    config = yaml.safe_load(source.read_text())
+    validate(policy, config)
+    return json.dumps(config, indent=2)
+
+
+def expired(root, current, previous):
+    releases = sorted((p for p in root.iterdir() if not p.is_symlink() and p.is_dir()
+                       and re.fullmatch(r'[a-f0-9]{40}-[0-9]+-[0-9]+', p.name)
+                       and (p/'image.env').is_file() and p not in (current, previous)),
+                      key=lambda p:p.stat().st_mtime, reverse=True)
+    return releases[1:]
+
+
+def cleanup(current, previous):
+    for old in expired(ROOT, current, previous):
+        tag = 'anden-backend:' + old.name
+        if (old/'image.env').read_text().strip() != 'IMAGE=' + tag:
+            continue
+        if sp.run(['docker','image','rm',tag],timeout=30).returncode == 0:
+            shutil.rmtree(old)
+
+
 def switch(release):
     link = ROOT / '.next'
     link.unlink(missing_ok=True)
@@ -66,14 +112,20 @@ def deploy(run):
         public = Path(tmp) / 'public'
         if public.is_symlink() or any(p.is_symlink() for p in public.rglob('*')):
             raise RuntimeError('Static links forbidden')
+        config = compose(Path(tmp)/'compose.yaml')
         image = 'anden-backend:' + release.name
         sp.run(['docker', 'build', '--pull', '-t', image, '.'], cwd=tmp, check=True, timeout=360)
         if not ready(rid, attempt) or sp.check_output(['git','ls-remote',REPO,'refs/heads/main'],text=True,timeout=20).split()[0] != sha:
+            sp.run(['docker', 'image', 'rm', image], timeout=30)
             raise RuntimeError('Dispatch expired or main moved')
-        release.mkdir()
-        shutil.copytree(public, release / 'public')
-        (release / 'public/release.txt').unlink(missing_ok=True)
-        (release / 'image.env').write_text('IMAGE=' + image + '\n')
+        staged = Path(tmp)/'.anden-release'
+        staged.mkdir()
+        (staged/'compose.yaml').write_text(config)
+        (staged/'maintenance.enabled').touch()
+        shutil.copytree(public, staged / 'public')
+        (staged / 'public/release.txt').unlink(missing_ok=True)
+        (staged / 'image.env').write_text('IMAGE=' + image + '\n')
+        staged.rename(release)
     try:
         switch(release)
         (release / 'public/release.txt').write_text(f'{sha} {rid} {attempt}\n')
@@ -81,6 +133,10 @@ def deploy(run):
     except Exception:
         switch(previous)
         raise
+    try:
+        cleanup(release, previous)
+    except (OSError, sp.SubprocessError) as error:
+        print('Retention deferred:', type(error).__name__)
 
 
 def main():

@@ -81,7 +81,10 @@ class Control:
             job['state']='success'
         elif name in ('catalogues','gtfs'):
             try:
-                (self.directory/('refresh-'+name)).write_text(str(now))
+                folder = Path(os.environ.get('ANDEN_REQUESTS', self.directory))
+                tmp = folder/('.refresh-'+name)
+                tmp.write_text(str(now))
+                tmp.replace(folder/('refresh-'+name))
             except OSError:
                 job['state']='error'
 
