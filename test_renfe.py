@@ -129,10 +129,22 @@ class NetworkTests(unittest.TestCase):
     @patch('rail_backup.warm')
     @patch('rail_backup.optional_feeds',return_value=((None,{}),(None,{})))
     def test_fetch_cache_busting_and_source(self, _feeds, _warm):
-        with patch.object(renfe, 'official_json', return_value=board([])) as get:
+        with (patch.object(renfe, 'official_json', return_value=board([])) as get,
+              patch.object(renfe.time, 'time', return_value=FETCHED.timestamp())):
             result = renfe.fetch_arrivals(STATION)
         self.assertRegex(get.call_args.args[0], r'/35702.json\?v=\d+$')
         self.assertTrue(result['source'].endswith('/35702.json'))
+
+    @patch('rail_backup.warm')
+    @patch('rail_backup.fetch')
+    def test_old_empty_board_uses_backup(self, backup, _warm):
+        backup.return_value = {'arrivals': [{'tripId': 'fallback'}]}
+        with (patch.object(renfe, 'official_json', return_value=board([])),
+              patch.object(renfe.time, 'time', return_value=FETCHED.timestamp() + 301)):
+            result = renfe.fetch_arrivals(STATION)
+        backup.assert_called_once_with(STATION)
+        self.assertEqual(result['backupReason'], 'outdated')
+        self.assertEqual(result['arrivals'], [{'tripId': 'fallback'}])
 
 
 class ServiceTests(unittest.TestCase):

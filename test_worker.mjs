@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const source=readFileSync(new URL('./public/sw.js',import.meta.url),'utf8');
+
+function worker({status=503,saved=true,offline=false}={}){
+ const matched=[];
+ let handle;
+ runInNewContext(source,{
+  URL,Response,
+  self:{location:{origin:'https://anden.test'},addEventListener:(type,fn)=>{if(type==='fetch')handle=fn;}},
+  fetch:async()=>{if(offline)throw new TypeError('offline');return new Response('from network',{status});},
+  caches:{match:async key=>{
+   matched.push(key);
+   if(saved&&typeof key==='string')return new Response('cached shell');
+  }}
+ });
+ return {matched,request(path,mode='navigate'){
+  let result;
+  const request={url:new URL(path,'https://anden.test').href,method:'GET',mode};
+  handle({request,respondWith:p=>{result=p;}});
+  return result;
+ }};
+}
+
+test('A 503 opening the Cercanías page falls back to its saved shell',async()=>{
+ const app=worker();
+ assert.equal(await (await app.request('/renfe/?from=home')).text(),'cached shell');
+ assert.deepEqual(app.matched,['/renfe/']);
+});
+
+test('A 503 without a saved shell remains a 503; API requests are not intercepted',async()=>{
+ const app=worker({saved:false});
+ assert.equal((await app.request('/')).status,503);
+ assert.equal(app.request('/api/arrivals?station=410'),undefined);
+});
+
+test('Navigation is still cached offline, and 404s do not get replaced',async()=>{
+ assert.equal(await (await worker({offline:true}).request('/')).text(),'cached shell');
+ assert.equal((await worker({status:404}).request('/')).status,404);
+});

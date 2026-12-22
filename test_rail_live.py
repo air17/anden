@@ -83,7 +83,7 @@ class Live(unittest.TestCase):
 
     @patch('rail_backup.warm')
     def test_optional_failure(self, _warm):
-        primary=dict(arrivals=[],routes=[],station=self.station)
+        primary=dict(arrivals=[],routes=[],station=self.station,generatedAt=rb.iso(time.time()))
         with patch.object(rp,'_renfe_board',return_value=(primary,False)), \
              patch.object(rb,'optional_feeds',side_effect=TimeoutError) as feeds:
             self.assertIs(rp.fetch_arrivals({'id':'18000'}),primary)

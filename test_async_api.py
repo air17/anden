@@ -1,5 +1,6 @@
 import asyncio, time, unittest, tempfile, sqlite3, threading
 from pathlib import Path
+from datetime import datetime, timezone
 from aiohttp.test_utils import TestClient, TestServer
 from async_api import create_app, Limiter
 from server import UpstreamError, services
@@ -72,7 +73,8 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats['sources']['renfe_gtfs']['success'],1)
         self.assertEqual((stats['calls'],stats['hits'],stats['failed']),(1,1,0))
         self.http.renfe_service.cache.clear()
-        with patch('renfe_provider._renfe_board',return_value=({'arrivals':[]},False)), \
+        fresh={'arrivals':[], 'generatedAt':datetime.now(timezone.utc).isoformat()}
+        with patch('renfe_provider._renfe_board',return_value=(fresh,False)), \
              patch('rail_backup.fetch') as reserve:
             self.assertNotIn('backup',await (await self.client.get(url)).json())
             reserve.assert_not_called()

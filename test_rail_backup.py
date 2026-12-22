@@ -92,7 +92,13 @@ class Fallback(unittest.TestCase):
         with patch.object(rp,'_renfe_board',return_value=(old,True)), \
                 patch('rail_backup.fetch',return_value={'backup':True}):
             self.assertEqual(rp.fetch_arrivals(self.station)['backupReason'],'outdated')
-        with patch.object(rp,'_renfe_board',return_value=(old,False)), \
-                patch('rail_backup.fetch') as reserve:
-            self.assertIs(rp.fetch_arrivals(self.station),old)
+        empty = dict(old, arrivals=[])
+        at = datetime.fromisoformat(old['generatedAt']).timestamp()
+        with patch.object(rp,'_renfe_board',return_value=(empty,False)), \
+                patch('rail_backup.fetch',return_value={'backup':True}) as reserve, \
+                patch.object(rp.time,'time',return_value=at+300) as clock:
+            self.assertIs(rp.fetch_arrivals(self.station),empty)
             reserve.assert_not_called()
+            clock.return_value=at+301
+            self.assertEqual(rp.fetch_arrivals(self.station)['backupReason'],'outdated')
+            reserve.assert_called_once_with(self.station)
