@@ -460,7 +460,7 @@ function render(data,{updateStatus=true}={}){
     card.pin={station:data.station.id,train:a,path,order:rows.map(r=>directionKey(data,r))};
    }
    const panel=routeView(a,data,renfe,lang,el,badge,stations);card.routePanel=panel;card.append(panel);wireStops(panel,path,a.line);decorate();
-   card.sheetOptions={lang,line:a.line,destination:t('direction')+' '+direction.querySelector('.destination').textContent,closeLabel:t('close'),badge,onClose:closeAndRefocus};
+   card.sheetOptions={lang,line:a.line,destination:direction.querySelector('.destination').textContent,closeLabel:t('close'),badge,onClose:closeAndRefocus};
    layoutRoute(card);
    const list=panel.querySelector('.route-list');
    if(renfe&&a.movement&&list){

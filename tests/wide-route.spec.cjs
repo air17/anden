@@ -60,3 +60,18 @@ test('Cercanías: preserve horizontal position and selected trip on refresh; nar
  await page.setViewportSize({width:900,height:844});await expect(sheet).toBeVisible();await expect(card.locator('.route-list')).toHaveCount(0);
  await page.setViewportSize({width:390,height:844});await expect(card.locator('.route-list')).toBeVisible();await expect(sheet).toHaveCount(0);
 });
+
+test.describe('wide touch screens use the same breakpoint as the arrival grid',()=>{
+ test.use({isMobile:true,hasTouch:true,viewport:{width:720,height:960},deviceScaleFactor:2});
+ test('fold or unfold an open route across the boundary',async({page})=>{
+  await open(page);const card=page.locator('.arrival').first(),sheet=page.locator('.wide-route-sheet');
+  await card.tap();await expect(sheet).toBeVisible();
+  expect(await sheet.locator('button').first().evaluate(b=>b.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
+  await expect(sheet.locator('[aria-current]')).toBeInViewport();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.setViewportSize({width:699,height:960});await expect(sheet).toHaveCount(0);
+  await expect(card.locator('.route-list')).toBeVisible();
+  await page.setViewportSize({width:700,height:960});await expect(sheet).toBeVisible();
+  expect(await page.locator('.arrival').nth(1).evaluate(b=>b.offsetTop===b.previousElementSibling.offsetTop)).toBe(true);
+ });
+});

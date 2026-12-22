@@ -50,7 +50,9 @@ export function positionRoute(list,saved){
  const selected=(horizontal?null:list.querySelector('.train-location'))??list.querySelector('[aria-current]');
  if(!selected)return;
  if(horizontal){
-  list.scrollLeft+=selected.getBoundingClientRect().left-list.getBoundingClientRect().left-list.clientWidth*.20;
+  // Start with a whole stop, not the last few letters of the preceding name.
+  const first=selected.previousElementSibling??selected;
+  list.scrollLeft+=first.getBoundingClientRect().left-list.getBoundingClientRect().left;
  }else list.scrollTop=Math.max(0,selected.offsetTop-list.clientHeight*.28);
 }
 export function routePosition(list){
