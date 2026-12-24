@@ -24,13 +24,27 @@ async function open(page,r=false,{alerts=[],extraStations=[]}={}){
  await page.goto(r?'/renfe/':'/');
  await expect(page.locator('.arrival').first()).toBeVisible();
 }
+// Read the whole pair and its detail row in one synchronous layout snapshot.
+// Opening the wide route can scroll the viewport in requestAnimationFrame;
+// separate boundingBox() calls may otherwise mix pre- and post-scroll positions.
+async function spreadGeometry(page){
+ return page.evaluate(()=>{
+  const [first,second]=document.querySelectorAll('#arrivals > .arrival');
+  const sheet=document.querySelector('#arrivals > .wide-route-sheet');
+  const x=window.scrollX,y=window.scrollY;
+  const rect=node=>{const r=node.getBoundingClientRect();return {x:r.x+x,y:r.y+y,width:r.width,height:r.height};};
+  return {a:rect(first),b:rect(second),s:rect(sheet)};
+ });
+}
+function expectSpread({a,b,s},neighborHeight){
+ expect(Math.abs(a.y-b.y)).toBeLessThan(2);expect(Math.abs(neighborHeight-b.height)).toBeLessThan(2);
+ expect(s.y).toBeGreaterThanOrEqual(b.y+b.height);expect(s.width).toBeGreaterThan(1.9*b.width);
+}
 test('Metro: a spread follows the selected pair, with compact siblings and no page overflow',async({page})=>{
  await open(page);const cards=page.locator('.arrival'),sheet=page.locator('.wide-route-sheet');
  const neighbor=await cards.nth(1).boundingBox();await cards.first().click();
  await expect(sheet).toBeVisible();await expect(cards.first()).toHaveAttribute('aria-controls','expanded-wide-route');
- const a=await cards.first().boundingBox(),b=await cards.nth(1).boundingBox(),s=await sheet.boundingBox();
- expect(Math.abs(a.y-b.y)).toBeLessThan(2);expect(Math.abs(neighbor.height-b.height)).toBeLessThan(2);
- expect(s.y).toBeGreaterThanOrEqual(b.y+b.height);expect(s.width).toBeGreaterThan(1.9*b.width);
+ expectSpread(await spreadGeometry(page),neighbor.height);
  const list=sheet.locator('.route-list');await expect(list.locator('[aria-current]')).toBeInViewport();
  expect(await list.evaluate(l=>l.scrollWidth>l.clientWidth)).toBe(true);
  await cards.nth(3).click();await expect(sheet).toHaveCount(1);await expect(sheet).toHaveAttribute('data-column','2');
@@ -46,6 +60,35 @@ test('Metro: a spread follows the selected pair, with compact siblings and no pa
  await page.locator('#lines [data-line="1"]').click();
  await expect(sheet).toHaveCount(0);await expect(cards).toHaveCount(2);
  await cards.first().click();await expect(sheet).toContainText('Pinar de Chamartín');
+});
+test('Metro: wide spread geometry stays coherent across delayed automatic reveal scrolling',async({page})=>{
+ await page.setViewportSize({width:1280,height:720});
+ await open(page);const cards=page.locator('.arrival'),sheet=page.locator('.wide-route-sheet');
+ const neighbor=await cards.nth(1).boundingBox();
+ // Defer only the next scrollBy call until after the first geometry sample.
+ // It still executes with the original arguments; this deterministically
+ // exercises the race seen in CI without disabling the real reveal scroll.
+ await page.evaluate(()=>{
+  const scrollBy=window.scrollBy.bind(window);
+  window.scrollBy=(...args)=>{window.__releaseWideReveal=()=>scrollBy(...args);window.scrollBy=scrollBy;};
+ });
+ await cards.first().click();await expect(sheet).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>typeof window.__releaseWideReveal)).toBe('function');
+ const firstViewportY=(await cards.first().boundingBox()).y;
+ const before=await spreadGeometry(page);
+ const startScroll=await page.evaluate(()=>scrollY);
+ expectSpread(before,neighbor.height);
+ await page.evaluate(()=>{window.__releaseWideReveal();delete window.__releaseWideReveal;});
+ await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(startScroll+2);
+ const secondViewportY=(await cards.nth(1).boundingBox()).y;
+ // This is the old test's mixed viewport sample; demonstrate the failure.
+ expect(Math.abs(firstViewportY-secondViewportY)).toBeGreaterThanOrEqual(2);
+ const after=await spreadGeometry(page);expectSpread(after,neighbor.height);
+ expect(Math.abs(before.a.y-after.a.y)).toBeLessThan(2);
+ expect(Math.abs(before.b.y-after.b.y)).toBeLessThan(2);
+ expect(Math.abs(before.s.y-after.s.y)).toBeLessThan(2);
+ await expect(sheet.locator('[aria-current]')).toBeInViewport();
+ expect(await sheet.evaluate(e=>e.previousElementSibling===document.querySelectorAll('.arrival')[1])).toBe(true);
 });
 test('Cercanías: preserve horizontal position and selected trip on refresh; narrow layout remains inline',async({page})=>{
  await open(page,true);const card=page.locator('.arrival').first(),sheet=page.locator('.wide-route-sheet');
