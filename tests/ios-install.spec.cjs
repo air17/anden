@@ -198,6 +198,7 @@ for(const [width,height,theme] of [[320,568,'dark'],[390,844,'light']]){
     // Evidence from the real fixture browser, not pre-rendered product assets.
     const bottom=await guide.evaluate(g=>g.getBoundingClientRect().bottom);
     expect(fit.cards[2][1]).toBeLessThanOrEqual(bottom+1);
+    expect(await guide.locator('.ios-done').evaluate(e=>e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(bottom+1);
     await page.screenshot({path:testInfo.outputPath('ios-guide-'+lang+'.png')});
    }
    await guide.locator('.ios-done').click();await expect(guide).toBeHidden();
