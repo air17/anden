@@ -38,7 +38,7 @@ test('stale platform counts down from original provider time, expires and promot
   {line:'3',platform:'2',destination:'El Casar',minutes:7,nextMinutes:null,generatedAt:null},
  ]}}));
  await page.goto(base);
- const card=page.locator('.arrival').first();
+ const card=page.locator('.arrival').filter({hasText:'Moncloa'});
  await expect(card.locator('.eta-number')).toHaveText('1');
  await expect(card.locator('.next-train')).toHaveText('Следующий: через 3 мин');
  await card.click();await expect(card.locator('.forecast-hint')).toHaveCount(0);await expect(card).toHaveAttribute('aria-expanded','true');await expect(page.locator('#arrivals .route-panel')).toBeVisible();
@@ -53,8 +53,8 @@ test('stale platform counts down from original provider time, expires and promot
  await page.clock.runFor(60000);
  await expect(card.locator('.eta-word')).toHaveText('Прибывает');
  await page.clock.runFor(60000);
- await expect(card.locator('.eta-word')).toHaveText('Нет прогноза');
- await expect(page.locator('.arrival').nth(1).locator('.eta-number')).toHaveText('7');
+ await expect(card).toHaveCount(0);
+ await expect(page.locator('.arrival').filter({hasText:'El Casar'}).locator('.eta-number')).toHaveText('3');
  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('anden-snapshot-410')));
  expect(stored.arrivals[0].minutes).toBe(2);expect(stored.arrivals[0].nextMinutes).toBe(4);
 });
