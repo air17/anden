@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime, time as wall_time
+from datetime import datetime, time as wall_time, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -285,17 +285,60 @@ def parse_dt(value):
     return date.astimezone(MADRID)
 
 
-def incident_event(network, alert):
-    if alert.get('kind') not in ('closure', 'suspension'):
+# Only explicitly validated service-hour rows are eligible for a broadcast.
+# A local station notice must never be treated as a line/network announcement.
+def hours_event(network, alert):
+    closing, opening = alert.get('closing'), alert.get('opening')
+    if alert.get('kind') != 'change' or bool(closing) == bool(opening):
         return None
-    # Validated snapshots carry full affected station IDs, explicit lines and dates.
-    if alert.get('closing') or alert.get('opening'):
+    clock = closing or opening
+    if not isinstance(clock, str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', clock):
         return None
-    # The validated 'stations' field means fully closed stations, even if an
-    # operator bulletin is classified as a broader service suspension.
-    stations = {f'{network}:{s}' for s in alert.get('stations', [])}
+    start, end = parse_dt(alert.get('start')), parse_dt(alert.get('end'))
+    if not start or not end or start.time() != wall_time(0):
+        return None
+    day = datetime.combine(start.date(), wall_time(0), MADRID)
+    h, m = map(int, clock.split(':'))
+    # A late-night closing before 05:00 belongs to the preceding service day.
+    boundary = day.replace(hour=h, minute=m) + timedelta(days=int(bool(closing) and h < 5))
+    if boundary <= day or boundary > end:
+        return None
+    stations = {f'{network}:{s}' for s in alert.get('affected', [])}
     lines = {normalize_line(network, line) for line in alert.get('lines', [])}
-    if not stations and not lines:
+    wide = alert.get('networkWide') is True
+    if wide and (stations or not lines):
+        return None
+    mode = 'network' if wide else 'station' if stations else 'line'
+    if not wide and not stations and not lines:
+        return None
+    # Notify before the changed time, not throughout the UI's display grace.
+    # Morning changes are useful before the usual first journeys; evening
+    # closures use the existing 08:00 service-day notification policy.
+    trigger = day.replace(hour=8 if closing else 5)
+    if boundary <= trigger:
+        trigger = day
+    scope = [network, 'hours', 'closing' if closing else 'opening', mode,
+             sorted(stations), [] if wide else sorted(lines), day.date().isoformat(),
+             boundary.isoformat()]
+    key = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+    return dict(key=key, network=network, stations=stations, lines=lines,
+                start=day, end=boundary, trigger=trigger, mode=mode,
+                hours='closing' if closing else 'opening', alert=alert)
+
+
+def incident_event(network, alert):
+    if alert.get('closing') or alert.get('opening'):
+        return hours_event(network, alert)
+    kind = alert.get('kind')
+    if kind not in ('closure', 'suspension', 'skipStop', 'transferOnly'):
+        return None
+    # For fully closed stations and interruptions retain the original OR match
+    # and exact original fingerprint to preserve the successful-send ledger.
+    station_only = kind in ('skipStop', 'transferOnly')
+    field = 'affected' if station_only else 'stations'
+    stations = {f'{network}:{s}' for s in alert.get(field, [])}
+    lines = {normalize_line(network, line) for line in alert.get('lines', [])}
+    if (station_only and not stations) or (not stations and not lines):
         return None
     start, end = parse_dt(alert.get('start')), parse_dt(alert.get('end'))
     if alert.get('planned') and not start:
@@ -304,16 +347,20 @@ def incident_event(network, alert):
     # legitimately need a new notification. If dates are unknown, the same scope
     # remains one event until it disappears from a fresh validated snapshot.
     segment = sorted(alert.get('segment', []))
-    scope = [network, alert['kind'], sorted(stations), sorted(lines), segment,
+    scope = [network, kind, sorted(stations), sorted(lines), segment,
              start.isoformat() if start else None, end.isoformat() if end else None]
+    if station_only:
+        scope.append(alert.get('directionId') if kind == 'skipStop' else None)
     key = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
     return dict(key=key, network=network, stations=stations, lines=lines,
-                start=start, end=end, alert=alert)
+                start=start, end=end, mode='station' if station_only else 'both', alert=alert)
 
 
 def due(event, now):
     if event['end'] and event['end'] <= now:
         return False
+    if event.get('trigger') is not None:
+        return now >= event['trigger']
     if not event['start']:
         return True
     start = event['start']
@@ -338,8 +385,16 @@ def matching_stations(row, event):
 
 
 def matches(row, event):
-    return bool(matching_stations(row, event)) or any(
-        line_match(w, i) for w in json.loads(row['lines']) for i in event['lines'])
+    mode = event.get('mode', 'both')
+    if mode == 'network':
+        # The store contains activated push endpoints, including those with no
+        # station/line watches. Whole-network hours reach all of them.
+        return True
+    if mode != 'line' and matching_stations(row, event):
+        return True
+    if mode == 'station':
+        return False
+    return any(line_match(w, i) for w in json.loads(row['lines']) for i in event['lines'])
 
 
 def payload(row, event):
@@ -353,6 +408,19 @@ def payload(row, event):
     text = alert.get('summary', {}).get(language) or alert.get('summary', {}).get('es')
     if not text:
         return None
+    if event.get('hours'):
+        # The analysis may split a bulletin into multiple service days/scope
+        # rows. Put the exact validated boundary ahead of the generated text.
+        labels = {
+            'es': ('Cierre', 'Apertura'), 'en': ('Closes', 'Opens'),
+            'fr': ('Fermeture', 'Ouverture'), 'uk': ('Закриття', 'Відкриття'),
+            'ru': ('Закрытие', 'Открытие'), 'zh': ('关闭', '开放'),
+        }
+        label = labels[language][0 if event['hours'] == 'closing' else 1]
+        network = 'Metro' if event['network'] == 'metro' else 'Cercanías'
+        lines = ', '.join(sorted(line.split(':', 1)[1] for line in event['lines']))
+        scope = network + (' ' + lines if event['mode'] == 'line' else '')
+        text = f"{scope} · {label} {event['end']:%d/%m %H:%M}. {text}"
     notice = dict(title=TITLE[language], body=text[:300], tag=event['key'][:32], network=event['network'])
     if matched_stations:
         notice['station'] = matched_stations[0].split(':', 1)[1]
