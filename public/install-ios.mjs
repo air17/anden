@@ -10,6 +10,36 @@ export function iosPlatform({userAgent='',platform='',maxTouchPoints=0}={}) {
  return {pushSupport};
 }
 
+const pushExplanation={
+ "en": [
+  "Notifications do not work in an iPhone or iPad browser tab. First add Andén to the Home Screen, then open it from its icon. Push requires iOS or iPadOS 16.4 or later.",
+  "This iOS or iPadOS version does not support web push. You can still add Andén to the Home Screen, but notifications need version 16.4 or later."
+ ],
+ "es": [
+  "Las notificaciones no funcionan en una pestaña del navegador del iPhone o iPad. Primero añade Andén a la pantalla de inicio y ábrela desde su icono. Se necesita iOS o iPadOS 16.4 o posterior.",
+  "Esta versión de iOS o iPadOS no admite notificaciones web. Puedes añadir Andén a la pantalla de inicio, pero las notificaciones requieren la versión 16.4 o posterior."
+ ],
+ "ru": [
+  "Во вкладке браузера на iPhone или iPad уведомления не работают. Сначала добавь Andén на экран «Домой» и открой приложение с иконки. Для пушей нужна iOS или iPadOS 16.4 или новее.",
+  "Эта версия iOS или iPadOS не поддерживает веб-уведомления. Andén можно добавить на экран «Домой», но для пушей нужна версия 16.4 или новее."
+ ],
+ "fr": [
+  "Les notifications ne fonctionnent pas dans un onglet du navigateur sur iPhone ou iPad. Ajoutez d’abord Andén à l’écran d’accueil et ouvrez-la depuis son icône. iOS ou iPadOS 16.4 ou ultérieur est nécessaire.",
+  "Cette version d’iOS ou d’iPadOS ne prend pas en charge les notifications web. Vous pouvez ajouter Andén à l’écran d’accueil, mais il faut la version 16.4 ou ultérieure pour les notifications."
+ ],
+ "uk": [
+  "У вкладці браузера на iPhone або iPad сповіщення не працюють. Спершу додай Andén на початковий екран і відкрий застосунок за його іконкою. Потрібна iOS або iPadOS 16.4 чи новіша.",
+  "Ця версія iOS або iPadOS не підтримує вебсповіщення. Andén можна додати на початковий екран, але для сповіщень потрібна версія 16.4 чи новіша."
+ ],
+ "zh": [
+  "在 iPhone 或 iPad 的浏览器标签页中无法接收推送通知。请先将 Andén 添加到主屏幕，再从图标打开。推送通知需要 iOS 或 iPadOS 16.4 或更高版本。",
+  "当前 iOS 或 iPadOS 版本不支持网页推送。仍可将 Andén 添加到主屏幕，但通知需要 16.4 或更高版本。"
+ ]
+};
+export function iosPushExplanation(platform, lang){
+ return (pushExplanation[lang]??pushExplanation.es)[platform?.pushSupport==='unsupported'?1:0];
+}
+
 // Banner title, banner/detail copy, guide title, each of three instructions,
 // legacy benefit, Done. Browser menu labels are localized in the OS, not Andén.
 const copy={
@@ -49,7 +79,7 @@ export function iosInstallGuide(platform,manual,banner,confirm){
  const rows=icons.map((path,i)=>{const li=element('li',''),glyph=element('span','ios-glyph'),num=element('span','ios-num'),txt=element('span','');glyph.append(icon(path));num.textContent=String(i+1);num.setAttribute('aria-hidden','true');li.append(num,txt,glyph);list.append(li);return txt;});
  const note=element('p','ios-note'),done=element('button','ios-done');done.type='button';
  dialog.append(badge,title,description,list,note,done);document.body.append(dialog);
- let origin;
+ let origin,language='es',pushEntry=false;
  function close(){if(dialog.close)dialog.close();else {dialog.removeAttribute('open');restore();}}
  function restore(){if(origin===confirm)banner.hidden=true;(origin?.isConnected && origin.getClientRects().length?origin:manual).focus({preventScroll:true});}
  dialog.addEventListener('close',restore);
@@ -60,10 +90,10 @@ export function iosInstallGuide(platform,manual,banner,confirm){
  }
  done.addEventListener('click',close);
  dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();});
- function localize(lang){const [h,b,t,s1,s2,s3,n,l,d,legacyHead]=copy[lang]??copy.es;
+ function localize(lang){language=lang;const [h,b,t,s1,s2,s3,n,l,d,legacyHead]=copy[lang]??copy.es;
   const supported=platform.pushSupport==='supported',unsupported=platform.pushSupport==='unsupported';
-  headline.textContent=supported?h:legacyHead;benefit.textContent=description.textContent=supported?b:l;title.textContent=t;
+  headline.textContent=supported?h:legacyHead;benefit.textContent=supported?b:l;description.textContent=pushEntry?iosPushExplanation(platform,lang):benefit.textContent;title.textContent=t;
   [s1,s2,s3].forEach((text,i)=>rows[i].textContent=text);note.textContent=unsupported?'':n;note.hidden=unsupported;done.textContent=d;
  }
- return {localize,close(){if(dialog.open)close();},open(from){origin=from;if(dialog.open)return;if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');title.focus();}};
+ return {localize,close(){if(dialog.open)close();},open(from,{push=false}={}){if(dialog.open)return;origin=from;pushEntry=push;localize(language);if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');title.focus();}};
 }

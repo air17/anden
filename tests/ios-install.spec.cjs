@@ -68,3 +68,95 @@ for(const version of ['16.3','17.0'])test('desktop mode iPad without OS version 
  await page.locator('#install-confirm').click();await expect(sheet(page)).toContainText('16.4 or later');
  await expect(sheet(page)).toContainText('enable notifications if available');
 });
+
+async function pushEnvironment(page, options={}){
+ const http=[];
+ await page.route('**/api/push/**',route=>{
+  const path=new URL(route.request().url()).pathname;
+  http.push([route.request().method(),path]);
+  return route.fulfill({json:path.endsWith('/config')?{enabled:true,publicKey:'AA'}:{ok:true}});
+ });
+ await page.addInitScript(options=>{
+  if(options.ua)Object.defineProperty(navigator,'userAgent',{value:options.ua});
+  if(options.macTouch!==undefined){
+   Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+   Object.defineProperty(navigator,'maxTouchPoints',{value:options.macTouch});
+  }
+  if(options.standalone)Object.defineProperty(navigator,'standalone',{value:true});
+  if(options.displayStandalone){
+   const media=window.matchMedia.bind(window);
+   window.matchMedia=q=>{const m=media(q);if(q.includes('display-mode: standalone'))Object.defineProperty(m,'matches',{value:true});return m;};
+  }
+  window.__pushProbe={permission:0,subscribe:0,read:0};
+  let permission=options.permission||'default',subscription=null;
+  Object.defineProperty(window,'Notification',{configurable:true,value:options.noAPI?undefined:{
+   get permission(){return permission;},requestPermission:async()=>{++window.__pushProbe.permission;return permission='granted';}
+  }});
+  Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});
+  const manager={getSubscription:async()=>{++window.__pushProbe.read;return subscription;},
+   subscribe:async()=>{++window.__pushProbe.subscribe;return subscription={endpoint:'https://push.example.test/device',toJSON(){return {endpoint:this.endpoint,keys:{auth:'fake',p256dh:'fake'}}}};}};
+  const registration={active:{},pushManager:manager};
+  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>registration,getRegistration:async()=>registration,ready:Promise.resolve(registration),addEventListener(){}}});
+  if(options.stored)localStorage.setItem('anden-push-v1',JSON.stringify({active:true,endpoint:'https://push.example.test/device',token:'fake'}));
+ },options);
+ return http;
+}
+async function alerts(page,path='/'){
+ await page.goto(path);
+ await page.locator('#favorites-button').click();
+ const d=page.locator('#favorites-dialog');
+ await d.getByRole('tab',{name:'Alerts and lines'}).click();
+ return d;
+}
+for(const [path,opts] of [['/',{stored:true}],['/renfe/',{noAPI:true}]]){
+ test('push CTA in iPhone browser opens existing localized guide, never permission or HTTP '+path,async({page})=>{
+  const http=await pushEnvironment(page,opts);
+  const d=await alerts(page,path);
+  const button=d.getByRole('button',{name:'Activate push notifications',exact:true});
+  await expect(button).toBeEnabled();await button.focus();await page.keyboard.press('Enter');
+  const g=sheet(page);await expect(g).toBeVisible();await expect(d).not.toBeVisible();
+  await expect(g).toContainText('browser tab');await expect(g).toContainText('Home Screen');
+  await expect(g.getByRole('listitem')).toHaveCount(3);await expect(g.locator('h2')).toBeFocused();
+  await page.keyboard.press('Escape');await expect(g).toBeHidden();
+  await expect(page.locator('#favorites-button')).toBeFocused();
+  await manual(page).click();await expect(sheet(page)).toBeVisible();
+  await expect(sheet(page).locator('.ios-summary')).not.toContainText('browser tab');
+  expect(http).toEqual([]);expect(await page.evaluate(()=>window.__pushProbe)).toEqual({permission:0,subscribe:0,read:0});
+ });
+}
+for(const [name,opts,explanation] of [
+ ['iPad/unknown OS',{ua:mac,macTouch:5},'16.4 or later'],
+ ['older iOS',{ua:phone.replace('17_0','16_3')},'does not support web push']
+]){
+ test(name+' browser can open guide without promising push',async({page})=>{
+  const http=await pushEnvironment(page,opts),d=await alerts(page);
+  await d.getByRole('button',{name:'Activate push notifications'}).click();
+  await expect(sheet(page)).toContainText(explanation);
+  await sheet(page).getByRole('button',{name:'Done'}).click();
+  await expect(page.locator('#favorites-button')).toBeFocused();
+  expect(http).toEqual([]);expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
+ });
+}
+for(const mode of ['standalone','displayStandalone'])test('installed supported iOS uses existing explicit permission and subscription path: '+mode,async({page})=>{
+ const http=await pushEnvironment(page,{[mode]:true}),d=await alerts(page);
+ const button=d.getByRole('button',{name:'Activate push notifications'});
+ await expect(button).toBeEnabled();expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
+ await button.click();await expect(d.getByRole('button',{name:'Turn off push notifications'})).toBeEnabled();
+ expect(http).toContainEqual(['POST','/api/push/subscriptions']);
+ expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(1);
+ expect(await page.evaluate(()=>window.__pushProbe.subscribe)).toBe(1);
+ await expect(page.locator('#ios-install-guide')).toHaveCount(0);
+});
+for(const [name,opts,msg] of [
+ ['denied standalone',{standalone:true,permission:'denied'},'Permission blocked'],
+ ['legacy standalone',{standalone:true,ua:phone.replace('17_0','16_3')},'does not support web push'],
+ ['unsupported non-iOS',{ua:mac,macTouch:0,noAPI:true},'This browser does not support push notifications']
+]){
+ test(name+' does not misroute a disabled action to the installation guide',async({page})=>{
+  const http=await pushEnvironment(page,opts),d=await alerts(page);
+  await expect(d.getByRole('button',{name:'Activate push notifications'})).toBeDisabled();
+  await expect(d.locator('#favorites-alerts-panel')).toContainText(msg);
+  if(name!=='denied standalone')expect(http).toEqual([]);
+  expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
+ });
+}

@@ -1,4 +1,4 @@
-import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=92';
+import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=94';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
@@ -8,7 +8,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
-import {initFavorites} from './favorites.mjs?v=93';
+import {initFavorites} from './favorites.mjs?v=94';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
@@ -21,17 +21,24 @@ import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
 let shareMessage=null;
-let installGuide=null;
+let installGuide=null,openPushInstallGuide=null;
+const ios=iosPlatform(navigator);
+const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
+const isHomeScreen=()=>standalone.matches||navigator.standalone===true;
 const installButton=document.getElementById('install-app');
 if(installButton){
- const standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
  let offer=null,installed=false;
- const unavailable=()=>installed||standalone.matches||navigator.standalone===true;
+ const unavailable=()=>installed||isHomeScreen();
  const invitation=document.getElementById('install-return');
  const confirm=document.getElementById('install-confirm');
- const ios=iosPlatform(navigator);
  if(ios && invitation && confirm && !unavailable())installGuide=iosInstallGuide(ios,installButton,invitation,confirm);
  const firstKey='anden-first-visit',shownKey='anden-install-invited';
+ if(installGuide)openPushInstallGuide=from=>{
+  if(isHomeScreen())return;
+  try{localStorage.setItem(shownKey,'1');}catch{}
+  invitation.hidden=true;
+  installGuide.open(from,{push:true});
+ };
  // Freeze eligibility on entry: a long-running first visit is not a return.
  let eligible=false;
  function enter(){
@@ -707,7 +714,7 @@ if(deepLinkId){
  const linked=stations.find(s=>String(s.id)===deepLinkId);
  if(linked){selected=linked;selectedLines=readLineFilters();save(`${storagePrefix}-station`,selected);consumeDeepLink();}
 }
-favorites=initFavorites({network,selected:()=>selected,language:()=>lang,select:fav=>selectStation(stations.find(s=>String(s.id)===fav.id)??fav,true)});
+favorites=initFavorites({network,ios,isHomeScreen,openPushInstallGuide,selected:()=>selected,language:()=>lang,select:fav=>selectStation(stations.find(s=>String(s.id)===fav.id)??fav,true)});
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
 import('./incidents.mjs?v=92').then(({initIncidents})=>{
