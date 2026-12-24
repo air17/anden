@@ -1,6 +1,7 @@
 import asyncio
 import json
-from datetime import datetime
+import sqlite3
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
@@ -119,13 +120,151 @@ class StoreTest(unittest.TestCase):
         self.store.outcome(row,'event',True,n,60)
         reopened=p.Store(self.store.path)
         self.assertIsNone(reopened.ready(self.url,'event',10**7))
-        reopened.prune({'event'})
+        reopened.prune({'event'}, 10**7)
         self.assertIsNone(reopened.ready(self.url,'event',10**7))
-        reopened.prune(set())
+        reopened.prune(set(), 10**7)
+        self.assertIsNone(reopened.ready(self.url,'event',10**7 + 1))
+        reopened.prune(set(), 10**7 + p.MISSING_EVENT_GRACE)
         self.assertIsNotNone(reopened.ready(self.url,'event',10**7))
         reopened.remove(self.url,self.reg['token'])
         reopened.outcome(row,'event',True,n,100)
         self.assertIsNone(reopened.ready(self.url,'event',100))
+
+    def test_grace_reappearance_restarts_clock_but_absent_ticks_do_not(self):
+        row, n = self.store.ready(self.url, 'e', 0)
+        self.store.outcome(row, 'e', True, n, 0)
+        start, window = 3_000_000, p.MISSING_EVENT_GRACE
+        self.store.prune({'e'}, start)  # long-lived event is never aged from send time
+        self.assertIsNone(self.store.ready(self.url, 'e', start))
+        self.store.prune(set(), start)
+        self.store.prune(set(), start + 30)
+        reopened = p.Store(self.store.path)
+        reopened.prune({'e'}, start + window - 1)
+        self.assertIsNone(reopened.ready(self.url, 'e', start + window))
+        second = start + window
+        reopened.prune(set(), second)
+        reopened.prune(set(), second + window - 1)
+        self.assertIsNone(reopened.ready(self.url, 'e', second + window - 1))
+        # No worker at the deadline: reappearance itself must start a new episode.
+        reopened.prune({'e'}, second + window)
+        self.assertIsNotNone(reopened.ready(self.url, 'e', second + window))
+        with reopened.db() as db:
+            self.assertEqual(list(db.execute('SELECT * FROM push_missing_events')), [])
+
+    def test_legacy_ledger_upgrade_is_additive_and_idempotent(self):
+        path = Path(self.temp.name) / 'legacy.sqlite3'
+        # Exact pre-upgrade tables, created without running the new initializer.
+        with sqlite3.connect(path) as old:
+            old.executescript("""
+                CREATE TABLE subscribers(endpoint TEXT PRIMARY KEY, owner TEXT NOT NULL,
+                    subscription TEXT NOT NULL, stations TEXT NOT NULL, lines TEXT NOT NULL,
+                    language TEXT NOT NULL);
+                CREATE TABLE delivered(endpoint TEXT NOT NULL REFERENCES subscribers(endpoint)
+                    ON DELETE CASCADE, event TEXT NOT NULL, sent INTEGER NOT NULL,
+                    retry_after REAL NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(endpoint,event));
+            """)
+            old.execute('INSERT INTO subscribers VALUES (?,?,?,?,?,?)',
+                        (self.url,'fixture','{}','[]','[]','es'))
+            old.execute('INSERT INTO delivered VALUES (?,?,?,?,?)', (self.url,'legacy',1,0,1))
+        upgraded = p.Store(path)
+        upgraded.prune(set(), 1)
+        upgraded = p.Store(path)
+        upgraded.prune({'legacy'}, p.MISSING_EVENT_GRACE)
+        self.assertIsNone(upgraded.ready(self.url, 'legacy', p.MISSING_EVENT_GRACE))
+
+    def test_repeat_dropouts_per_endpoint_and_material_changes(self):
+        now = date('2026-12-24T10:00:00+01:00')
+        original = event(kind='closure', stations=['410'], start=None, end=None)
+        alerts = [original]
+        feeds = {'metro':{'alerts':alerts, 'stale':False}, 'renfe':{'alerts':[], 'stale':False}}
+        analysis = SimpleNamespace(lock=threading.RLock(), snapshot=feeds.get)
+        send = Mock(return_value=201)
+        run = p.Dispatcher(self.store, analysis, send).dispatch
+        run(now)
+        self.assertEqual(send.call_count, 1)  # same subscriber, matching station AND line
+        alerts.clear()
+        run(now + timedelta(minutes=1))
+        reg2 = registration(url='https://fcm.googleapis.com/fcm/send/another')
+        self.store.save(reg2, *self.valid)
+        revised = dict(original, id='reworded', summary={'es':'Una redacción distinta.'})
+        alerts[:] = [revised]
+        run(now + timedelta(hours=12))
+        self.assertEqual([c.args[0]['endpoint'] for c in send.call_args_list],
+                         [self.url, reg2['subscription']['endpoint']])
+        alerts[:] = [dict(revised, end='2026-12-30T00:00:00+01:00')]
+        run(now + timedelta(hours=13))
+        self.assertEqual(send.call_count, 4)  # changed time is still actionable for both
+        alerts.clear()
+        absent = now + timedelta(hours=14)
+        run(absent)
+        run(absent + timedelta(seconds=p.MISSING_EVENT_GRACE))  # expired while absent
+        alerts[:] = [original]
+        run(absent + timedelta(seconds=p.MISSING_EVENT_GRACE+1))
+        self.assertEqual(send.call_count, 6)
+
+    def test_second_network_stays_independent_of_missing_fingerprint(self):
+        now = date('2026-12-24T10:00:00+01:00')
+        self.store.save(dict(self.reg, lines=['metro:3','renfe:C4a']), *self.valid)
+        metro = event(start=None, end=None)
+        renfe = event(start=None,end=None,lines=['C4'],segment=[])
+        feeds = {'metro':{'alerts':[metro], 'stale':False}, 'renfe':{'alerts':[renfe], 'stale':False}}
+        send = Mock(return_value=201)
+        run = p.Dispatcher(self.store, SimpleNamespace(lock=threading.RLock(),snapshot=feeds.get),send).dispatch
+        run(now)
+        self.assertEqual(send.call_count, 2)
+        feeds['metro']['alerts'].clear()
+        run(now + timedelta(minutes=5))
+        run(now + timedelta(days=2))
+        feeds['metro']['alerts'].append(metro)
+        run(now + timedelta(days=2,minutes=1))
+        self.assertEqual([x.args[1]['network'] for x in send.call_args_list], ['metro','renfe','metro'])
+
+    def test_unknown_coverage_is_not_withdrawal(self):
+        now = date('2026-12-24T10:00:00+01:00')
+        alerts = [event(start=None,end=None)]
+        feeds = {'metro':{'alerts':alerts,'stale':False},'renfe':{'alerts':[],'stale':False}}
+        send = Mock(return_value=201)
+        run = p.Dispatcher(self.store, SimpleNamespace(lock=threading.RLock(),snapshot=feeds.get),send).dispatch
+        run(now)
+        alerts.clear()
+        for n, other in enumerate([None, {}, {'stale':False}, {'stale':True,'alerts':[]},
+                                   {'stale':False,'alerts':[], 'partial':True}]):
+            feeds['renfe'] = other
+            run(now + timedelta(days=n+1))
+            with self.store.db() as db:
+                self.assertEqual(list(db.execute('SELECT * FROM push_missing_events')), [])
+        feeds['renfe'] = {'alerts':[], 'stale':False}
+        alerts[:] = [event(start=None,end=None)]
+        run(now + timedelta(days=7))
+        self.assertEqual(send.call_count, 1)
+
+    def test_stale_cannot_expire_known_absence_and_failed_sends_are_not_deliveries(self):
+        now = date('2026-12-24T10:00:00+01:00')
+        alerts = [event(start=None,end=None)]
+        feeds = {'metro':{'alerts':alerts,'stale':False},'renfe':{'alerts':[], 'stale':False}}
+        send = Mock(return_value=201)
+        run = p.Dispatcher(self.store, SimpleNamespace(lock=threading.RLock(),snapshot=feeds.get),send).dispatch
+        run(now)
+        alerts.clear()
+        run(now + timedelta(seconds=1))
+        feeds['renfe']['stale'] = True
+        run(now + timedelta(days=2))
+        with self.store.db() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM delivered').fetchone()[0], 1)
+        # Repeated stale polls do not extend the clock either.
+        feeds['renfe']['stale'] = False
+        alerts[:] = [event(start=None,end=None)]
+        run(now + timedelta(days=3))
+        self.assertEqual(send.call_count, 2)
+        row, n = self.store.ready(self.url,'failed',0)
+        self.store.outcome(row,'failed',False,n,0)
+        self.store.prune(set(), 10)
+        self.assertIsNotNone(self.store.ready(self.url,'failed',11))
+        with self.store.db() as db:
+            self.assertIsNone(db.execute("SELECT event FROM push_missing_events WHERE event='failed'").fetchone())
+        self.store.remove(self.url,self.reg['token'])
+        with self.store.db() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM push_missing_events').fetchone()[0], 0)
 
     def test_dispatch_schedule_and_line_away_from_favorite(self):
         alerts=[event()]

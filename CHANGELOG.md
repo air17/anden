@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retain successful push deliveries across short gaps in validated incident snapshots without comparing translated text or changing normal alert eligibility.
+
 - Separate current-station favorite toggle from the header favorites list on both networks; wider station picker and a mobile bottom sheet with separate alerts settings.
 
 - Self-hosted installation from Compose with persistent storage, background catalogue and GTFS maintenance, and private admin enrollment.

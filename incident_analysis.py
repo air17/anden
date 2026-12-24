@@ -431,10 +431,13 @@ class Analysis:
         updated=saved.get('updatedAt')
         stale=not updated or time.time()-_date(updated).timestamp()>=86400
         rows=merge(network,None,saved)['alerts'] if saved.get('rows') else []
-        return dict(updatedAt=updated,stale=stale,alerts=[a for a in rows if a.get('kind')!='delay'])
+        return dict(updatedAt=updated,stale=stale,partial=bool((saved.get('report') or {}).get('partial')),
+                    alerts=[a for a in rows if a.get('kind')!='delay'])
 
     def public(self,network):
-        return active_only(self.snapshot(network))
+        feed = self.snapshot(network)
+        feed.pop('partial', None)  # Internal coverage signal, not a public API change.
+        return active_only(feed)
 
     def audit(self,**event):
         entry=dict(at=timestamp(time.time()).isoformat(),model=self.model,**event)

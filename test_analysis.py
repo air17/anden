@@ -170,6 +170,9 @@ class AnalysisTest(unittest.TestCase):
             self.ai.start(feed);self.ai.worker.join(3)
             self.assertIn('summary',self.ai.apply('metro',feed.get('metro'))['alerts'][0])
             self.assertIn('частично',self.ai.status()['message'])
+            self.assertTrue(self.ai.snapshot('metro')['partial'])
+            self.assertTrue(Analysis(self.path).snapshot('renfe')['partial'])
+            self.assertNotIn('partial',self.ai.public('metro'))
     def test_verified_date_cannot_be_replaced(self):
         row=dict(self.row,start='2026-12-19T00:00:00+01:00',end='2026-12-21T00:00:00+01:00')
         item=dict(RESULT,start='2026-12-01T00:00:00+01:00')
