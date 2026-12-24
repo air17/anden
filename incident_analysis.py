@@ -229,13 +229,20 @@ def anchor_extras(rows, records):
                 break
 
 
+def display_end(alert):
+    end=_date(alert.get('end'))
+    # Keep early-closing notices visible after the usual end of service,
+    # including notices already saved before this display rule took effect.
+    return end+timedelta(minutes=30) if end and alert.get('closing') else end
+
+
 def active_only(feed):
     now=time.time()
     active=[]
     delay=600
     for a in feed['alerts']:
         try:
-            start,end=(_date(a.get(k)) for k in ('start','end'))
+            start,end=_date(a.get('start')),display_end(a)
         except Failure:
             continue
         if end and end.timestamp()<=now:
@@ -248,7 +255,7 @@ def active_only(feed):
                 continue
             day=start.date()+timedelta(days=int(clock.hour<5))
             start=datetime.combine(day,clock,tzinfo=MADRID)
-            a=dict(a,start=start.isoformat())
+            a=dict(a,start=start.isoformat(),end=end.isoformat() if end else None)
         elif a.get('opening') and end:
             start=end
             a=dict(a,previewAt=end.isoformat())
@@ -267,11 +274,14 @@ def active_only(feed):
 
 
 def extra_valid(a,now):
+    end=display_end(a)
+    if a.get('closing') and end:
+        return end.timestamp()>now
     # A scheduled notice may start more than a day after discovery.
     checked=_date(a['analyzedAt']).timestamp()
     if a.get('start'):
         checked=max(checked,_date(a['start']).timestamp())
-    return now-checked<86400 and (not a.get('end') or _date(a['end']).timestamp()>now)
+    return now-checked<86400 and (not end or end.timestamp()>now)
 
 
 def merge(network, feed, saved):
@@ -524,7 +534,7 @@ class Analysis:
                     if item.get('hours'):
                         from service_hours import hours
                         now=timestamp(time.time()).isoformat()
-                        timetable=[r for r in hours(raw,item,cats,now) if _date(r['alert']['end'])>_date(now)]
+                        timetable=[r for r in hours(raw,item,cats,now) if display_end(r['alert'])>_date(now)]
                         rows.extend(timetable)
                         if not timetable:
                             skipped+=1

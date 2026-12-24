@@ -3,6 +3,22 @@ from test_analysis import CAT,RESULT
 from service_hours import hours
 
 class ServiceHours(unittest.TestCase):
+    def test_saved_early_closing_remains_visible_until_two(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from incident_analysis import active_only, merge
+
+        raw=dict(id='extra:h',network='metro',lines=[],text='El 24 de diciembre Metro de Madrid finalizará el servicio a las 22:00 horas.',url='https://www.metromadrid.es/')
+        item=dict(RESULT,hours=[dict(day='2026-12-24',close='22:00',networkWide=True)])
+        saved=dict(rows=hours(raw,item,CAT,'2026-12-23T16:30:00+01:00'))
+        for clock,expected in [('01:59:59',True),('02:00:00',False)]:
+            with self.subTest(clock=clock), patch('time.time',return_value=datetime.fromisoformat('2026-12-25T'+clock+'+01:00').timestamp()):
+                alerts=active_only(merge('metro',None,saved))['alerts']
+                self.assertEqual(bool(alerts),expected)
+                if expected:
+                    self.assertEqual(alerts[0]['end'],'2026-12-25T02:00:00+01:00')
+                    self.assertEqual(alerts[0]['closing'],'22:00')
+
     def test_public_hours_use_clock_not_service_day_midnight(self):
         from datetime import datetime
         from unittest.mock import patch
