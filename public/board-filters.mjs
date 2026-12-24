@@ -1,4 +1,4 @@
-import {displayArrivals} from './utils.mjs?v=75';
+import {displayArrivals,isStale} from './utils.mjs?v=75';
 import {displayRenfeArrivals} from './renfe-utils.mjs?v=87';
 
 // Heuristic display suppression, not proof that two source rows are one train.
@@ -19,7 +19,26 @@ function suppressFamilyDuplicates(arrivals,now){
  return arrivals.filter(a=>a.positionOnly||a.movement?.here||a.realtime===true||a.prediction==='estimated'||!(live.get(key(a))??[]).some(b=>b.line!==line(a)&&Math.abs(b.time-Date.parse(a.departureAt))<=300_000));
 }
 
-export function filterBoard(arrivals,network,lines=null,now=Date.now()){
+// Metro predictions are short-lived observations, unlike Renfe's absolute
+// timetable departures. An old cached board must not leave empty direction
+// cards indefinitely or restart a countdown when the same snapshot is read.
+const METRO_MAX_PREDICTION_AGE_MS=15*60_000;
+function metroRows(input,now,fetchedAt){
+ const timed=input.map(a=>{
+  const baseline=[a.generatedAt,a.boardUpdatedAt,a.registeredAt,fetchedAt].find(value=>Number.isFinite(Date.parse(value)));
+  if(!baseline)return a;
+  return {...a,generatedAt:a.generatedAt&&Number.isFinite(Date.parse(a.generatedAt))?a.generatedAt:null,boardUpdatedAt:baseline};
+ });
+ return displayArrivals(timed,now).filter(a=>{
+  const baseline=a.generatedAt??a.boardUpdatedAt;
+  // A fresh direction without a prediction is genuine operator information.
+  // Once stale, show only a still-upcoming estimate, and never for >15 min.
+  if(!baseline)return false;
+  if(now-Date.parse(baseline)>METRO_MAX_PREDICTION_AGE_MS)return false;
+  return !isStale(baseline,now)||Number.isFinite(a.minutes)||Number.isFinite(a.nextMinutes);
+ });
+}
+export function filterBoard(arrivals,network,lines=null,now=Date.now(),fetchedAt=null){
  const selected=lines===null?null:new Set(lines.map(line=>String(line).toUpperCase()));
  const input=arrivals.filter(a=>selected===null||selected.has(String(a.line).toUpperCase()));
  if(network==='renfe'){
@@ -27,7 +46,7 @@ export function filterBoard(arrivals,network,lines=null,now=Date.now()){
   return displayRenfeArrivals(input,now,suppressFamilyDuplicates).map(a=>a.nextArrival&&Date.parse(a.nextArrival.departureAt)-now>30*60000
    ?{...a,nextMinutes:null,nextArrival:null}:a);
  }
- return displayArrivals(input,now);
+ return metroRows(input,now,fetchedAt);
 }
 
 export function renfeBoardPage(directions,expanded=false){

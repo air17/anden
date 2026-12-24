@@ -56,3 +56,57 @@ test('Cercanías accepts a valid empty board without fabricating a departure',as
  await expect(page.locator('#live-status')).not.toHaveClass(/stale/);
  await expect(page.locator('.arrival')).toHaveCount(0);
 });
+
+test('Metro hides three-hour-old cached predictions but retains the early-closing notice and route diagram',async({page})=>{
+ const old='2026-12-24T18:47:03Z',now='2026-12-24T21:49:45Z';
+ await page.clock.setFixedTime(new Date(now));
+ const station={id:'410',name:'Almendrales',lines:['3']};
+ const cached={station,fetchedAt:old,updatedAt:'19:47:03',arrivals:[
+  {line:'3',destination:'Moncloa',minutes:4,nextMinutes:8,boardUpdatedAt:old},
+  {line:'3',destination:'El Casar',minutes:null,boardUpdatedAt:old}
+ ]};
+ await page.addInitScript(data=>localStorage.setItem('anden-snapshot-410',JSON.stringify(data)),cached);
+ let mode='source';
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());if(u.origin!=='http://127.0.0.1:8787')return r.abort();
+  if(u.pathname==='/api/arrivals'){
+   if(mode==='source')return r.fulfill({status:502,json:{error:'Metro Madrid is temporarily unavailable; no predictions were invented.'}});
+   if(mode==='fallback')return r.fulfill({json:{...cached,stale:true,staleReason:'source'}});
+   return r.fulfill({json:{station,fetchedAt:now,updatedAt:'22:49:45',arrivals:[{line:'3',destination:'Moncloa',minutes:4,boardUpdatedAt:now}]}});
+  }
+  if(u.pathname==='/api/incidents')return r.fulfill({json:{updatedAt:now,stale:false,alerts:[{id:'early-close',kind:'change',lines:['3'],stations:[],affected:[],segment:[],networkWide:true,closing:'22:00',start:null,end:'2026-12-24T23:00:00Z',planned:false,bus:false,text:'Metro hasta las 22:00',url:'https://www.metromadrid.es/'}]}});
+  return r.continue();
+ });
+ await page.goto('/');
+ const notice=page.locator('#notice'),cards=page.locator('.arrival'),hours=page.locator('#service-hours');
+ await expect(notice).toHaveText('Live arrival times from Metro are temporarily unavailable.');
+ await expect(cards).toHaveCount(0);await expect(page.locator('.static-diagram')).toBeVisible();
+ await expect(hours).toContainText('Today until 22:00');
+ await expect(page.locator('#live-status')).toHaveText('NOT LIVE');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('anden-snapshot-410')).arrivals[0].minutes)).toBe(4);
+ mode='fallback';await page.locator('#refresh').click();
+ await expect(notice).toHaveText('Live arrival times from Metro are temporarily unavailable.');await expect(cards).toHaveCount(0);
+ mode='fresh';await page.locator('#refresh').click();
+ await expect(cards).toHaveCount(1);await expect(cards.locator('.eta-number')).toHaveText('4');
+ await expect(notice).toBeHidden();await expect(hours).toContainText('Today until 22:00');
+});
+
+test('Metro removes expired cards on a clock tick without a successful refresh',async({page})=>{
+ const now=Date.parse('2026-12-24T18:47:03Z'),stamp=new Date(now).toISOString();
+ await page.clock.install({time:new Date(now-1000)});await page.clock.pauseAt(new Date(now));
+ let down=false;
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());if(u.origin!=='http://127.0.0.1:8787')return r.abort();
+  if(u.pathname==='/api/arrivals')return down?r.abort('failed'):r.fulfill({json:{station:{id:'410',name:'Almendrales'},fetchedAt:stamp,arrivals:[{line:'3',destination:'Moncloa',minutes:2,nextMinutes:4,boardUpdatedAt:stamp},{line:'3',destination:'El Casar',minutes:null,boardUpdatedAt:stamp}]}});
+  return r.continue();
+ });
+ await page.goto('/');
+ await expect(page.locator('.arrival')).toHaveCount(2);
+ down=true;await page.clock.fastForward(180000);
+ await expect(page.locator('.arrival')).toHaveCount(1);
+ await expect(page.locator('.arrival .eta-number')).toHaveText('1');
+ await page.clock.fastForward(120000);
+ await expect(page.locator('.arrival')).toHaveCount(0);
+ await expect(page.locator('.static-diagram')).toBeVisible();
+ await expect(page.locator('#notice')).not.toContainText('Showing the last saved');
+});
