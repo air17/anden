@@ -121,7 +121,15 @@ const copy={
  zh:['收藏','添加当前车站','车站','线路','推送通知','启用推送通知','关闭推送通知','暂无收藏车站。请选择车站并在此添加。','经常查看的车站会自动加入收藏。','收藏车站关闭或收藏线路中断时发送通知。计划停运将在当天通知。','移除','通知','自动添加','此处无法使用推送通知。iPhone 或 iPad 请将 Andén 添加至主屏幕。','通知权限被阻止。请在浏览器设置中允许通知。','无法连接通知服务。请重试。','此设备已启用通知。','通知服务尚未配置。','重试同步','关闭','已加入收藏：','线路通知与车站通知互相独立。','暂无收藏线路。','移除收藏车站'],
 };
 const KEYS='title add stations lines push activate deactivate empty auto note remove alerts added unsupported denied failed active unconfigured retry close toast independent emptyLines removeLabel'.split(' ');
-const words=lang=>Object.fromEntries(KEYS.map((key,i)=>[key,(copy[lang]??copy.en)[i]]));
+const layoutCopy={
+ es:{settings:'Avisos y líneas',choose:'Elige una estación para ver sus trenes.',empty:'No hay estaciones favoritas. Pulsa la estrella junto a la estación actual para añadirla.',pushOff:'Desactivadas. Configúralas en Avisos y líneas.'},
+ en:{settings:'Alerts and lines',choose:'Choose a station to see its trains.',empty:'No favorite stations. Tap the star beside your current station to add it.',pushOff:'Off. Configure them in Alerts and lines.'},
+ ru:{settings:'Уведомления и линии',choose:'Выберите станцию, чтобы увидеть поезда.',empty:'Нет избранных станций. Нажмите звёздочку рядом с текущей станцией, чтобы добавить её.',pushOff:'Отключены. Настройте их во вкладке «Уведомления и линии».'},
+ fr:{settings:'Alertes et lignes',choose:'Choisissez une station pour voir ses trains.',empty:'Aucune station favorite. Touchez l’étoile près de la station actuelle pour l’ajouter.',pushOff:'Désactivées. Configurez-les dans Alertes et lignes.'},
+ uk:{settings:'Сповіщення й лінії',choose:'Виберіть станцію, щоб побачити поїзди.',empty:'Немає обраних станцій. Натисніть зірочку біля поточної станції, щоб додати її.',pushOff:'Вимкнено. Налаштуйте їх у вкладці «Сповіщення й лінії».'},
+ zh:{settings:'通知与线路',choose:'选择车站以查看列车。',empty:'暂无收藏车站。点击当前车站旁的星标即可收藏。',pushOff:'已关闭。在通知与线路中进行设置。'},
+};
+const words=lang=>({...Object.fromEntries(KEYS.map((key,i)=>[key,(copy[lang]??copy.en)[i]])),...(layoutCopy[lang]??layoutCopy.en)});
 const element=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
 const labelOfNetwork=network=>network==='renfe'?'Cercanías':'Metro';
 const supported=()=>typeof Notification!=='undefined'&&'serviceWorker'in navigator&&'PushManager'in window&&!!window.crypto?.getRandomValues;
@@ -141,10 +149,13 @@ async function readyRegistration(){
  finally{clearTimeout(timer);}
 }
 export function initFavorites({network,selected,language,select}){
- const button=document.getElementById('favorites-button');
+ const button=document.getElementById('favorites-button'),stationToggle=document.getElementById('favorite-toggle');
  const dialog=document.getElementById('favorites-dialog');
  const title=dialog.querySelector('h2'),content=dialog.querySelector('.favorites-content'),toast=document.getElementById('favorites-status');
- const close=dialog.querySelector('.close');let config=null,loadingConfig=false,operation=false,error=false,queue=Promise.resolve(),timer=null,toastTimer=null;
+ const close=dialog.querySelector('.close'),tabList=dialog.querySelector('.favorites-tabs');
+ const tabs={stations:document.getElementById('favorites-stations-tab'),alerts:document.getElementById('favorites-alerts-tab')};
+ const panels={stations:document.getElementById('favorites-stations-panel'),alerts:document.getElementById('favorites-alerts-panel')};
+ let activeTab='stations',config=null,loadingConfig=false,operation=false,error=false,queue=Promise.resolve(),timer=null,toastTimer=null;
  let local=state();
  const visitsBefore=JSON.stringify(local.views);pruneViews(local);
  if(JSON.stringify(local.views)!==visitsBefore){try{save(FAVORITES_KEY,local);}catch{}}
@@ -176,46 +187,67 @@ export function initFavorites({network,selected,language,select}){
   input.setAttribute('aria-label',t().alerts+': '+name);input.addEventListener('change',()=>action(input.checked));
   label.append(input,element('span','',t().alerts));return label;
  }
+ function starIcon(){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  for(const [key,value] of Object.entries({width:'19',height:'19',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
+  path.setAttribute('d','m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L2.9 9.6l6.3-.9Z');
+  svg.append(path);return svg;
+ }
+ function stationMeta(fav,copy){
+  const meta=element('span','favorites-meta');
+  for(const line of fav.lines){const badge=element('span','line-badge',line);applyLineColor(badge,line);meta.append(badge);}
+  meta.append(element('small','',labelOfNetwork(fav.network)+(fav.auto?' · '+copy.added:'')));
+  return meta;
+ }
+ function chooseTab(tab,focus=false){
+  activeTab=tab;
+  for(const key of Object.keys(tabs)){
+   tabs[key].setAttribute('aria-selected',String(key===tab));
+   tabs[key].tabIndex=key===tab?0:-1;
+   panels[key].hidden=key!==tab;
+  }
+  content.scrollTop=0;
+  if(focus)tabs[tab].focus({preventScroll:true});
+ }
  function render(){
   const s=current(),copy=t(),station=selected(),key=stationKey(network,station.id),active=!!s.stations[key];
-  button.setAttribute('aria-label',copy.title);button.title=copy.title;button.classList.toggle('has-favorite',active);title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
+  // The global list button is never a toggle, even when the current station
+  // appears in the list. Keep the separate station star in sync across tabs.
+  button.setAttribute('aria-label',copy.title);button.title=copy.title;
+  stationToggle.setAttribute('aria-pressed',String(active));
+  const action=(active?copy.removeLabel:copy.add)+': '+station.name;
+  stationToggle.setAttribute('aria-label',action);stationToggle.title=action;
+  title.textContent=copy.title;close.setAttribute('aria-label',copy.close);tabList.setAttribute('aria-label',copy.title);
   if(!dialog.open)return;
-  // Keep the focused control when toggling an alert or an async status update.
-  const focusKey=document.activeElement?.dataset.favoriteFocus;
-  const root=document.createDocumentFragment(),top=element('section','favorites-section');
-  top.append(element('p','favorites-note',copy.auto));
-  const add=rowButton(copy.add+' · '+station.name,()=>{if(update(s=>addFavorite(s,network,station)))sync();},'favorites-primary');add.disabled=active;
-  add.dataset.favoriteFocus='add';top.append(add);root.append(top);
-  const stationSection=element('section','favorites-section');stationSection.append(element('h3','',copy.stations));
+  // Preserve the active tab, scroll and focused control on asynchronous status
+  // changes or alert edits. Fall back to the tab if a focused row was removed.
+  const focusKey=document.activeElement?.dataset.favoriteFocus,scrollTop=content.scrollTop;
   const items=Object.entries(s.stations).sort(([,a],[,b])=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
-  if(!items.length)stationSection.append(element('p','favorites-note',copy.empty));
+  tabs.stations.textContent=copy.stations+' · '+items.length;tabs.alerts.textContent=copy.settings;
+  const quick=document.createDocumentFragment(),stationSection=element('section','favorites-section');
+  stationSection.append(element('p','favorites-note',items.length?copy.choose:copy.empty));
   for(const [id,fav] of items){
-   const row=element('div','favorites-row'),info=element('div','favorites-info');
-   let name;
+   const row=element('div','favorites-row'+(id===key?' is-current':''));let name;
    if(fav.network===network){
-    name=rowButton(fav.name,()=>{dialog.close();select(fav);},'favorites-station');
+    name=rowButton('',()=>{dialog.close();select(fav);},'favorites-station');
    }else{
-    name=element('a','favorites-station',fav.name);name.href=(fav.network==='renfe'?'/renfe/':'/')+'?station='+encodeURIComponent(fav.id);
+    name=element('a','favorites-station');name.href=(fav.network==='renfe'?'/renfe/':'/')+'?station='+encodeURIComponent(fav.id);
    }
+   name.setAttribute('aria-label',fav.name);if(id===key)name.setAttribute('aria-current','true');
+   name.append(element('span','favorites-name',fav.name),stationMeta(fav,copy));
    name.dataset.favoriteFocus='open:'+id;
-   info.append(name,element('small','',labelOfNetwork(fav.network)+(fav.auto?' · '+copy.added:'')));
-   const controls=element('div','favorites-controls'),alert=toggle(fav.name+' · '+labelOfNetwork(fav.network),fav.enabled!==false,value=>changeWatch(s=>{if(s.stations[id])s.stations[id].enabled=value;}));
-   alert.firstChild.dataset.favoriteFocus='station:'+id;
-   const remove=rowButton('×',()=>changeWatch(s=>removeFavorite(s,id)),'favorites-remove');
-   remove.title=copy.removeLabel;remove.setAttribute('aria-label',copy.removeLabel+': '+fav.name);remove.dataset.favoriteFocus='remove:'+id;
-   controls.append(alert,remove);row.append(info,controls);stationSection.append(row);
+   const remove=rowButton('',()=>changeWatch(s=>removeFavorite(s,id)),'favorites-remove');
+   remove.append(starIcon());remove.title=copy.removeLabel;remove.setAttribute('aria-label',copy.removeLabel+': '+fav.name);remove.dataset.favoriteFocus='remove:'+id;
+   row.append(name,remove);stationSection.append(row);
   }
-  root.append(stationSection);
-  const lineSection=element('section','favorites-section');lineSection.append(element('h3','',copy.lines),element('p','favorites-note',copy.independent));
-  const lines=derivedLines(s);if(!lines.length)lineSection.append(element('p','favorites-note',copy.emptyLines));
-  for(const {key,line,network:name,enabled} of lines){
-   const row=element('div','favorites-row'),info=element('div','favorites-line'),badge=element('span','line-badge',line);
-   applyLineColor(badge,line);info.append(badge,element('small','',labelOfNetwork(name)));
-   const alert=toggle(labelOfNetwork(name)+' '+line,enabled,value=>changeWatch(s=>{s.lines[key]=value;}));
-   alert.firstChild.dataset.favoriteFocus='line:'+key;row.append(info,alert);lineSection.append(row);
-  }
-  root.append(lineSection);
-  const push=element('section','favorites-section favorites-push');push.append(element('h3','',copy.push),element('p','favorites-note',copy.note));
+  quick.append(stationSection,element('p','favorites-note favorites-auto',copy.auto));
+  const summary=element('section','favorites-section favorites-summary');
+  summary.append(element('h3','',copy.push),element('p','favorites-note',copy[status()]??copy.pushOff));
+  quick.append(summary);panels.stations.replaceChildren(quick);
+
+  // Editing notification subscriptions is separate from quick navigation.
+  const settings=document.createDocumentFragment(),push=element('section','favorites-section favorites-push');
+  push.append(element('h3','',copy.push),element('p','favorites-note',copy.note));
   const p=read(PUSH_KEY,null),keyStatus=status();
   if(keyStatus)push.append(element('p','favorites-note',copy[keyStatus]));
   const activating=!p?.active;
@@ -226,8 +258,31 @@ export function initFavorites({network,selected,language,select}){
   if(error){
    const retry=rowButton(copy.retry,()=>{error=false;fetchConfig();if(p?.active||p?.pendingDelete)sync();},'favorites-secondary');retry.dataset.favoriteFocus='retry';push.append(retry);
   }
-  root.insertBefore(push,stationSection);content.replaceChildren(root);
-  if(focusKey)Array.from(content.querySelectorAll('[data-favorite-focus]')).find(el=>el.dataset.favoriteFocus===focusKey)?.focus({preventScroll:true});
+  settings.append(push);
+  const stationAlerts=element('section','favorites-section');stationAlerts.append(element('h3','',copy.stations));
+  if(!items.length)stationAlerts.append(element('p','favorites-note',copy.empty));
+  for(const [id,fav] of items){
+   const row=element('div','favorites-row'),info=element('div','favorites-info');
+   info.append(element('span','favorites-name',fav.name),stationMeta(fav,copy));
+   const alert=toggle(fav.name+' · '+labelOfNetwork(fav.network),fav.enabled!==false,value=>changeWatch(s=>{if(s.stations[id])s.stations[id].enabled=value;}));
+   alert.firstChild.dataset.favoriteFocus='station:'+id;
+   row.append(info,alert);stationAlerts.append(row);
+  }
+  settings.append(stationAlerts);
+  const lineSection=element('section','favorites-section');lineSection.append(element('h3','',copy.lines),element('p','favorites-note',copy.independent));
+  const lines=derivedLines(s);if(!lines.length)lineSection.append(element('p','favorites-note',copy.emptyLines));
+  for(const {key,line,network:name,enabled} of lines){
+   const row=element('div','favorites-row'),info=element('div','favorites-line'),badge=element('span','line-badge',line);
+   applyLineColor(badge,line);info.append(badge,element('small','',labelOfNetwork(name)));
+   const alert=toggle(labelOfNetwork(name)+' '+line,enabled,value=>changeWatch(s=>{s.lines[key]=value;}));
+   alert.firstChild.dataset.favoriteFocus='line:'+key;row.append(info,alert);lineSection.append(row);
+  }
+  settings.append(lineSection);panels.alerts.replaceChildren(settings);
+  if(focusKey){
+   const target=Array.from(panels[activeTab].querySelectorAll('[data-favorite-focus]')).find(el=>el.dataset.favoriteFocus===focusKey);
+   (target??tabs[activeTab]).focus({preventScroll:true});
+  }
+  content.scrollTop=scrollTop;
  }
  async function fetchConfig(){
   if(loadingConfig||!supported())return;
@@ -293,7 +348,22 @@ export function initFavorites({network,selected,language,select}){
   });
   return queue;
  }
- button.addEventListener('click',()=>{cancelView();dialog.showModal();render();fetchConfig();if(read(PUSH_KEY,null)?.pendingDelete)sync();});
+ stationToggle.addEventListener('click',()=>{
+  const station=selected(),key=stationKey(network,station.id);cancelView();
+  if(update(s=>{
+   if(s.stations[key]){removeFavorite(s,key);toast.hidden=true;}
+   else addFavorite(s,network,station);
+  }))sync();
+ });
+ for(const [key,tab] of Object.entries(tabs)){
+  tab.addEventListener('click',()=>chooseTab(key,true));
+  tab.addEventListener('keydown',event=>{
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   chooseTab(event.key==='Home'?'stations':event.key==='End'?'alerts':key==='stations'?'alerts':'stations',true);
+  });
+ }
+ button.addEventListener('click',()=>{cancelView();chooseTab('stations');dialog.showModal();render();fetchConfig();if(read(PUSH_KEY,null)?.pendingDelete)sync();});
  close.addEventListener('click',()=>dialog.close());
  dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
  window.addEventListener('storage',event=>{if(event.key===FAVORITES_KEY){render();sync();}else if(event.key===PUSH_KEY)render();});

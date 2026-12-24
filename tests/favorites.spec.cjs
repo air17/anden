@@ -52,6 +52,7 @@ test('ignored restores, short selections and polls; four explicit hourly 10s vie
   if(i<3){const current=await state(page);expect(current.views?.['metro:432']).toHaveLength(i+1);expect(current.stations?.['metro:432']).toBeUndefined();}
  }
  await expect(page.locator('#favorites-status')).toContainText('Atocha');
+ await expect(page.locator('#favorite-toggle')).toHaveAttribute('aria-pressed','true');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.locator('#favorites-button').click();
  const dia=page.locator('#favorites-dialog');
@@ -70,7 +71,12 @@ test('Renfe hub not auto-added; manual add shows independent branch switches and
  expect((await state(page)).stations?.['renfe:18000']).toBeUndefined();
  await page.locator('#favorites-button').click();
  const dia=page.locator('#favorites-dialog');
- await dia.getByRole('button',{name:/Add current station/}).click();
+ await dia.getByRole('button',{name:'Close',exact:true}).click();
+ await page.locator('#favorite-toggle').click();
+ await expect(page.locator('#favorite-toggle')).toHaveAttribute('aria-pressed','true');
+ await expect(dia).not.toBeVisible();
+ await page.locator('#favorites-button').click();
+ await dia.getByRole('tab',{name:'Alerts and lines',exact:true}).click();
  await expect(dia.getByRole('checkbox',{name:'Alerts: Cercanías C4a',exact:true})).toBeChecked();
  await expect(dia.getByRole('checkbox',{name:'Alerts: Cercanías C4b',exact:true})).toBeChecked();
  expect(await page.evaluate(()=>window.__permissionRequests)).toBe(0);expect(calls).toHaveLength(0);
@@ -85,6 +91,18 @@ test('Renfe hub not auto-added; manual add shows independent branch switches and
  expect(await page.evaluate(()=>window.__permissionRequests)).toBe(1);
  await dia.getByRole('checkbox',{name:'Alerts: Cercanías C4b',exact:true}).uncheck();
  await expect.poll(()=>calls.at(-1)?.body.lines?.includes('renfe:C4b')).toBe(false);
+ // Direct station star must update an already active subscription, without
+ // a second permission prompt; remembered per-line switches still apply.
+ await dia.getByRole('button',{name:'Close',exact:true}).click();
+ await page.locator('#favorite-toggle').click();
+ await expect.poll(()=>calls.at(-1)?.body.lines).toEqual([]);
+ await page.locator('#favorite-toggle').click();
+ await expect.poll(()=>calls.at(-1)?.body.stations).toEqual(['renfe:18000']);
+ expect(calls.at(-1).body.lines).not.toContain('renfe:C4a');
+ expect(calls.at(-1).body.lines).not.toContain('renfe:C4b');
+ expect(await page.evaluate(()=>window.__permissionRequests)).toBe(1);
+ await page.locator('#favorites-button').click();
+ await dia.getByRole('tab',{name:'Alerts and lines',exact:true}).click();
  await dia.getByRole('button',{name:'Turn off push notifications',exact:true}).click();
  await expect.poll(()=>calls.at(-1)?.method).toBe('DELETE');
 });
@@ -116,7 +134,90 @@ test('catalog refresh clears retired favorites from the dialog and sends the rem
  await expect(dia.getByRole('button',{name:'Almendrales',exact:true})).toBeVisible();
  await expect(dia.getByText('Retired Metro station')).toHaveCount(0);
  await expect(dia.getByRole('link',{name:'Doce de Octubre'})).toBeVisible();
+ await dia.getByRole('tab',{name:'Alerts and lines',exact:true}).click();
  await dia.getByRole('button',{name:'Activate push notifications',exact:true}).click();
  await expect.poll(()=>calls.at(-1)?.body?.stations).toEqual(['metro:410','renfe:35702']);
  expect(calls.at(-1).body.lines).toEqual(['metro:3','renfe:C5']);
+});
+
+
+test('header opener stays neutral; current-station star toggles without opening the dialog',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:844});
+ const calls=await open(page,'/renfe/');
+ const opener=page.locator('#favorites-button'),star=page.locator('#favorite-toggle'),dialog=page.locator('#favorites-dialog');
+ const iconStyle=()=>opener.evaluate(e=>({color:getComputedStyle(e).color,starFill:getComputedStyle(e.querySelector('path')).fill}));
+ const initial=await iconStyle();
+ await expect(opener).toHaveAttribute('aria-label','Favorites');
+ await expect(opener).not.toHaveAttribute('aria-pressed',/./);
+ await expect(star).toHaveAttribute('aria-pressed','false');
+ const dim=await page.locator('#station-button').boundingBox();
+ expect(dim.width).toBeGreaterThan(210);
+ await star.click();
+ await expect(star).toHaveAttribute('aria-pressed','true');
+ await expect(star).toHaveAccessibleName('Remove favorite station: Doce de Octubre');
+ await expect(dialog).not.toBeVisible();
+ expect(await iconStyle()).toEqual(initial);
+ expect((await state(page)).stations['renfe:35702'].name).toBe('Doce de Octubre');
+ await testInfo.attach('mobile-station-controls',{body:await page.screenshot(),contentType:'image/png'});
+ await opener.click();
+ await expect(dialog).toBeVisible();
+ expect(await iconStyle()).toEqual(initial);
+ await expect(dialog.getByRole('tab',{name:'Stations · 1'})).toHaveAttribute('aria-selected','true');
+ await expect(dialog.getByRole('button',{name:'Doce de Octubre',exact:true})).toBeVisible();
+ await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+ const box=await dialog.boundingBox();
+ expect(Math.abs(box.y+box.height-844)).toBeLessThanOrEqual(2);
+ expect(box.width).toBeGreaterThanOrEqual(388);
+ await testInfo.attach('mobile-favorites-sheet',{body:await page.screenshot(),contentType:'image/png'});
+ const listTab=dialog.getByRole('tab',{name:'Stations · 1'});
+ await listTab.focus();await page.keyboard.press('ArrowRight');
+ await expect(dialog.getByRole('tab',{name:'Alerts and lines'})).toHaveAttribute('aria-selected','true');
+ await expect(dialog.getByRole('checkbox',{name:'Alerts: Doce de Octubre · Cercanías'})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Activate push notifications'})).toBeEnabled();
+ await page.keyboard.press('Home');
+ await expect(listTab).toHaveAttribute('aria-selected','true');
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await select(page,'Atocha');
+ await expect(star).toHaveAttribute('aria-pressed','false');
+ await select(page,'Doce de Octubre');
+ await expect(star).toHaveAttribute('aria-pressed','true');
+ await star.click();
+ await expect(star).toHaveAttribute('aria-pressed','false');
+ expect((await state(page)).removed['renfe:35702']).toBe(true);
+ await star.click();
+ expect((await state(page)).removed['renfe:35702']).toBeUndefined();
+ await expect(star).toHaveAttribute('aria-pressed','true');
+ expect(calls).toHaveLength(0);
+ expect(await page.evaluate(()=>window.__permissionRequests)).toBe(0);
+ await page.reload();
+ await expect(star).toHaveAttribute('aria-pressed','true');
+});
+
+test('favorites controls fit 320px and desktop; cross-network list navigation retains identity',async({page}, testInfo)=>{
+ await page.setViewportSize({width:320,height:760});await open(page);
+ const star=page.locator('#favorite-toggle'),opener=page.locator('#favorites-button'),dialog=page.locator('#favorites-dialog');
+ await star.click();
+ await select(page,'Avenida de América');
+ await expect(star).toHaveAttribute('aria-pressed','false');
+ expect(await page.locator('.station-choice').evaluate(e=>e.children.length)).toBe(2);
+ expect((await page.locator('#station-button').boundingBox()).width).toBeGreaterThan(175);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ const top=await opener.boundingBox();expect(top.x+top.width).toBeLessThanOrEqual(320);
+ await opener.click();expect(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+ await dialog.getByRole('button',{name:'Close'}).click();
+ await page.goto('/renfe/');
+ await expect(star).toHaveAttribute('aria-pressed','false');
+ await star.click();
+ await opener.click();
+ await expect(dialog.getByRole('link',{name:'Almendrales',exact:true})).toHaveAttribute('href','/?station=410');
+ await dialog.getByRole('link',{name:'Almendrales',exact:true}).click();
+ await expect(page.locator('#station-name')).toHaveText('Almendrales');
+ await expect(star).toHaveAttribute('aria-pressed','true');
+ await page.setViewportSize({width:1024,height:840});
+ await opener.click();
+ const box=await dialog.boundingBox();
+ expect(box.width).toBeLessThanOrEqual(520);
+ expect(Math.abs(box.x+box.width/2-512)).toBeLessThanOrEqual(2);
+ expect(box.y+box.height).toBeLessThan(840);
+ await testInfo.attach('desktop-favorites-dialog',{body:await page.screenshot(),contentType:'image/png'});
 });

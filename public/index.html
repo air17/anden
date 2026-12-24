@@ -9,8 +9,8 @@ setTimeout(()=>{
  retry.textContent=({ru:'Не удалось запустить Andén. Перезагрузить',es:'Andén no se inició. Volver a cargar',fr:'Andén ne démarre pas. Recharger',uk:'Не вдалося запустити Andén. Перезавантажити',zh:'Andén 未能启动。重新加载'})[lang]||'Andén did not start. Reload';
  retry.className='loading-card';board.replaceChildren(retry);board.setAttribute('aria-busy','false');
 },8000);
-</script><link rel="stylesheet" href="/style.css?v=92"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" media="print" onload="this.media='all'"><link rel="stylesheet" href="/incidents.css?v=92"><link rel="stylesheet" href="/device.css?v=86"><script type="module" src="/app.mjs?v=92"></script><link rel="stylesheet" href="/theme.css?v=86"><link rel="stylesheet" href="/install-ios.css?v=1"></head>
-<body><main class="shell"><header class="topbar"><a class="brand" href="/" aria-label="Andén — inicio" data-i18n-label="home"><img class="brand-mark" src="/icon-train-board.svg" width="36" height="36" alt="">andén</a><span class="city">MADRID <span> / </span> METRO</span></header>
+</script><link rel="stylesheet" href="/style.css?v=93"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" media="print" onload="this.media='all'"><link rel="stylesheet" href="/incidents.css?v=92"><link rel="stylesheet" href="/device.css?v=86"><script type="module" src="/app.mjs?v=93"></script><link rel="stylesheet" href="/theme.css?v=86"><link rel="stylesheet" href="/install-ios.css?v=1"></head>
+<body><main class="shell"><header class="topbar"><a class="brand" href="/" aria-label="Andén — inicio" data-i18n-label="home"><img class="brand-mark" src="/icon-train-board.svg" width="36" height="36" alt="">andén</a><div class="topbar-actions"><span class="city">MADRID <span> / </span> METRO</span><button id="favorites-button" class="favorites-button" type="button" aria-haspopup="dialog" aria-controls="favorites-dialog" aria-label="Favoritos" title="Favoritos"><svg width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path fill="currentColor" stroke-width="1.2" d="m9 5 2.3 4.8 5.2.8-3.8 3.7.9 5.2L9 17l-4.6 2.5.9-5.2-3.8-3.7 5.2-.8Z"/><path d="M19 8h6M19 13h6M19 18h6" opacity=".8"/></svg></button></div></header>
 <nav class="network-nav" aria-label="Metro / Cercanías"><a href="/" aria-current="page"><img class="operator-logo operator-metro" src="/operator-metro.png" width="40" height="24" alt="">Metro</a><a href="/renfe/"><img class="operator-logo" src="/operator-cercanias.svg" width="24" height="24" alt="">Cercanías</a></nav>
 <div id="install-return" hidden><button type="button" id="install-confirm"><img src="/icon-train-board.svg" width="30" height="30" alt=""><span data-i18n="installApp">Instalar Andén</span></button><button type="button" id="install-dismiss" data-i18n-label="close" aria-label="Cerrar">×</button></div>
 <section class="intro"><h1><span data-i18n="heroFirst">Tu próximo</span><br><span data-i18n="heroLast">tren</span><span class="orange">.</span></h1><p data-i18n="subtitle">Tiempos de llegada del Metro de Madrid.</p></section>
@@ -24,14 +24,12 @@ setTimeout(()=>{
     <button id="locate" class="locate-button" type="button" title="Elegir la estación más cercana" aria-label="Elegir la estación más cercana" data-i18n-label="locate" data-i18n-title="locate">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2.5V5m0 14v2.5M2.5 12H5m14 0h2.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
     </button>
-    <button id="favorites-button" class="favorites-button" type="button" aria-haspopup="dialog" aria-controls="favorites-dialog" aria-label="Favoritos" title="Favoritos">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L2.9 9.6l6.3-.9Z"/></svg>
-    </button>
   </div>
   <p id="favorites-status" role="status" hidden></p>
   <p id="location-status" class="location-status" role="status" hidden></p>
   <div class="station-bottom">
     <div id="lines" class="lines"><span class="line-badge" style="--line:#fdd700;--line-ink:#07131d">3</span></div>
+    <button id="favorite-toggle" class="favorite-toggle" type="button" aria-pressed="false" aria-label="Añadir estación actual" title="Añadir estación actual"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L2.9 9.6l6.3-.9Z"/></svg></button>
   </div>
 </section>
 <section class="departures"><div class="section-heading"><h2 data-i18n="departures">Próximos trenes</h2><span id="live-status" class="live stale"><i></i> SIN ACTUALIZAR</span></div><p id="notice" class="notice" role="status" hidden></p><div id="arrivals" class="cards" aria-live="polite" aria-busy="true"><div class="loading-card"><span class="spinner"></span><span data-i18n="loading">Consultando las próximas llegadas…</span></div></div><div class="update-row"><div><span class="update-caption" data-i18n="updated">ACTUALIZADO</span><div id="updated-at" class="updated-time">—</div></div><button id="refresh" class="refresh"><span id="refresh-icon" aria-hidden="true">↻</span><span id="refresh-label" data-i18n="refresh">Actualizar</span></button></div></section>
@@ -47,5 +45,12 @@ setTimeout(()=>{
   <div id="station-results" class="station-results"></div>
 </dialog><dialog id="favorites-dialog" aria-labelledby="favorites-title">
  <div class="dialog-header"><h2 id="favorites-title">Favoritos</h2><button class="close" type="button" aria-label="Cerrar" autofocus>×</button></div>
- <div class="favorites-content"></div>
+ <div class="favorites-tabs" role="tablist" aria-label="Favoritos">
+  <button id="favorites-stations-tab" type="button" role="tab" aria-controls="favorites-stations-panel" aria-selected="true">Estaciones</button>
+  <button id="favorites-alerts-tab" type="button" role="tab" aria-controls="favorites-alerts-panel" aria-selected="false" tabindex="-1">Avisos y líneas</button>
+ </div>
+ <div class="favorites-content">
+  <div id="favorites-stations-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-stations-tab"></div>
+  <div id="favorites-alerts-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-alerts-tab" hidden></div>
+ </div>
 </dialog></body></html>
