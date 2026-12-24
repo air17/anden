@@ -32,6 +32,13 @@ def event(**kwargs):
     return dict(alert, **kwargs)
 
 
+
+def hours_alert(**kwargs):
+    alert=dict(kind='change',stations=[],affected=[],lines=['3'],segment=[],networkWide=False,
+               start='2026-12-24T00:00:00+01:00',end='2026-12-25T01:30:00+01:00',
+               closing='22:00',summary={'es':'Horario especial.'})
+    return dict(alert, **kwargs)
+
 def date(value):
     return datetime.fromisoformat(value).astimezone(p.MADRID)
 
@@ -336,6 +343,106 @@ class StoreTest(unittest.TestCase):
         row,_=self.store.ready(self.url,'e',0)
         self.assertIsNone(p.payload(row,p.incident_event('renfe',event(lines=['C4b']))))
         self.assertIsNotNone(p.payload(row,p.incident_event('renfe',event(lines=['C4']))))
+
+
+    def test_hours_match_scope_and_expire_at_actual_boundary(self):
+        def row(stations=(),lines=()):
+            return dict(stations=json.dumps(stations),lines=json.dumps(lines),language='es')
+        line=p.incident_event('metro',hours_alert())
+        station=p.incident_event('metro',hours_alert(affected=['410']))
+        wide=p.incident_event('metro',hours_alert(networkWide=True,lines=['3','5']))
+        for endpoint,expected in [
+            (row(),(False,False,True)),
+            (row(['metro:410']),(False,True,True)),
+            (row(['metro:999'],['metro:3']),(True,False,True)),
+            (row(['metro:410'],['metro:3']),(True,True,True)),
+            (row(['renfe:410'],['renfe:C3']),(False,False,True)),
+        ]:
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(tuple(p.matches(endpoint,e) for e in (line,station,wide)),expected)
+        self.assertEqual(p.payload(row(['metro:410']),station)['station'],'410')
+        self.assertNotIn('station',p.payload(row(),wide))
+        self.assertIn('22:00',p.payload(row(),wide)['body'])
+        self.assertFalse(p.due(wide,date('2026-12-24T07:59:59+01:00')))
+        self.assertTrue(p.due(wide,date('2026-12-24T08:00:00+01:00')))
+        self.assertFalse(p.due(wide,date('2026-12-24T22:00:00+01:00')))
+        midnight=p.incident_event('metro',hours_alert(closing='00:30'))
+        self.assertTrue(p.due(midnight,date('2026-12-25T00:29:59+01:00')))
+        self.assertFalse(p.due(midnight,date('2026-12-25T00:30:00+01:00')))
+        opening=p.incident_event('metro',hours_alert(closing=None,opening='08:00',end='2026-12-24T08:00:00+01:00'))
+        self.assertFalse(p.due(opening,date('2026-12-24T04:59:59+01:00')))
+        self.assertTrue(p.due(opening,date('2026-12-24T05:00:00+01:00')))
+        self.assertFalse(p.due(opening,date('2026-12-24T08:00:00+01:00')))
+        early=p.incident_event('metro',hours_alert(closing=None,opening='04:30',end='2026-12-24T04:30:00+01:00'))
+        self.assertTrue(p.due(early,date('2026-12-24T00:00:00+01:00')))
+        for invalid in [hours_alert(affected=[],lines=[]),hours_alert(networkWide=True,affected=['410']),
+                        hours_alert(networkWide=True,lines=[]),hours_alert(start='2026-12-24T20:00:00+01:00'),
+                        hours_alert(start=None),hours_alert(closing='bad'),hours_alert(opening='08:00'),
+                        hours_alert(kind='closure'),hours_alert(end='2026-12-24T20:00:00+01:00')]:
+            self.assertIsNone(p.incident_event('metro',invalid))
+
+    def test_station_only_and_hours_dedup_never_change_legacy_identity(self):
+        original=event()
+        import hashlib
+        legacy_scope=['metro','suspension',[],['metro:3'],['1','2'],
+                      date(original['start']).isoformat(),date(original['end']).isoformat()]
+        self.assertEqual(p.incident_event('metro',original)['key'],hashlib.sha256(json.dumps(legacy_scope).encode()).hexdigest())
+        skip=event(kind='skipStop',affected=['410'],segment=[],directionId='2')
+        transfer=dict(skip,kind='transferOnly')
+        for alert in (skip,transfer):
+            e=p.incident_event('metro',alert)
+            self.assertFalse(p.matches(dict(stations='[]',lines='["metro:3"]'),e))
+            self.assertTrue(p.matches(dict(stations='["metro:410"]',lines='[]'),e))
+            self.assertFalse(p.matches(dict(stations='["metro:999"]',lines='["metro:3"]'),e))
+            self.assertIsNone(p.incident_event('metro',dict(alert,affected=[])))
+            self.assertEqual(p.incident_event('metro',dict(alert,summary={'es':'Otro texto'},id='new'))['key'],e['key'])
+        self.assertNotEqual(p.incident_event('metro',skip)['key'],p.incident_event('metro',dict(skip,directionId='1'))['key'])
+        self.assertNotEqual(p.incident_event('metro',skip)['key'],p.incident_event('metro',transfer)['key'])
+        wide=hours_alert(networkWide=True)
+        a=p.incident_event('metro',wide)
+        for changed in [dict(wide,summary={'es':'Nueva redacción'},id='new',lines=['3','5']),
+                        dict(wide,end='2026-12-25T02:00:00+01:00')]:
+            self.assertEqual(p.incident_event('metro',changed)['key'],a['key'])
+        self.assertNotEqual(p.incident_event('metro',dict(wide,closing='23:00'))['key'],a['key'])
+        self.assertNotEqual(p.incident_event('metro',dict(wide,networkWide=False))['key'],a['key'])
+        renfe=p.incident_event('renfe',hours_alert(lines=['C4a']))
+        self.assertTrue(p.matches(dict(stations='[]',lines='["renfe:C4"]'),renfe))
+        self.assertFalse(p.matches(dict(stations='[]',lines='["renfe:C4b"]'),renfe))
+
+    def test_dispatch_new_events_exact_audience_and_no_duplicate(self):
+        valid_stations,valid_lines={'metro:410','metro:999','renfe:35702'},{'metro:3','metro:5','renfe:C5'}
+        endpoints={}
+        for name,stations,lines in [
+            ('empty',[],[]),('station',['metro:410'],[]),('line',[],['metro:3']),
+            ('both',['metro:410'],['metro:3']),('other',['metro:999'],['metro:5']),
+            ('renfe',['renfe:35702'],['renfe:C5']),
+        ]:
+            reg=registration('https://fcm.googleapis.com/fcm/send/'+name,stations=stations,lines=lines)
+            self.store.save(reg,valid_stations,valid_lines)
+            endpoints[name]=reg['subscription']['endpoint']
+        # Existing fixture subscriber should not be mistaken for a seventh audience member.
+        self.store.remove(self.url,self.reg['token'])
+        now=date('2026-12-24T09:00:00+01:00')
+        samples=[
+            (hours_alert(networkWide=True),set(endpoints)),
+            (hours_alert(),{'line','both'}),
+            (hours_alert(affected=['410']),{'station','both'}),
+            (event(kind='skipStop',affected=['410'],segment=[],start=None,end=None),{'station','both'}),
+            (event(kind='transferOnly',affected=['410'],segment=[],start=None,end=None),{'station','both'}),
+            (event(kind='shortTurn',affected=['410'],segment=[],start=None,end=None),set()),
+        ]
+        for alert,expected in samples:
+            with self.subTest(kind=alert['kind'],scope=alert.get('affected'),wide=alert.get('networkWide')):
+                alerts=[alert]
+                sender=Mock(return_value=201)
+                analysis=SimpleNamespace(lock=threading.RLock(),snapshot=lambda n: {'alerts':alerts if n=='metro' else [],'stale':False})
+                dispatch=p.Dispatcher(self.store,analysis,sender).dispatch
+                dispatch(now)
+                dispatch(now+timedelta(seconds=30))
+                self.assertEqual({c.args[0]['endpoint'] for c in sender.call_args_list},{endpoints[n] for n in expected})
+                self.assertEqual(sender.call_count,len(expected))
+                if alert.get('affected') and expected:
+                    self.assertTrue(all(c.args[1]['station']=='410' for c in sender.call_args_list))
 
 
 class HTTPTest(unittest.IsolatedAsyncioTestCase):
