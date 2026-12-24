@@ -208,8 +208,12 @@
 #subscriptions-dialog{position:fixed;inset:0 0 0 auto;margin:0;width:min(440px,calc(100% - 24px));max-width:100%;height:100vh;height:100dvh;max-height:100dvh;border-radius:20px 0 0 20px;border-width:0 0 0 1px;padding:max(20px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) 18px}
 #subscriptions-dialog::before{display:none}
 #subscriptions-dialog[open]{animation:subscriptions-enter .2s ease-out}
+#subscriptions-dialog[open].is-closing{animation:subscriptions-exit .2s ease-in both}
+#subscriptions-dialog[open].is-closing::backdrop{animation:subscriptions-backdrop-exit .2s ease-in both}
 @keyframes subscriptions-enter{from{transform:translateX(100%)}to{transform:none}}
-@media(prefers-reduced-motion:reduce){#subscriptions-dialog[open]{animation:none}}
+@keyframes subscriptions-exit{from{transform:var(--subscriptions-exit-from,none)}to{transform:translateX(100%)}}
+@keyframes subscriptions-backdrop-exit{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#subscriptions-dialog[open],#subscriptions-dialog[open].is-closing,#subscriptions-dialog[open].is-closing::backdrop{animation:none}}
 .subscriptions-panel.subscriptions-content{display:flex;flex-direction:column;gap:14px}
 .subscriptions-tabs{margin-bottom:0}
 .subscriptions-remove{color:var(--night-secondary,#52636f)}
