@@ -250,3 +250,37 @@ test('already subscribed device migrates enabled watches using original ownershi
  expect(await page.evaluate(()=>[window.__permissionRequests,window.__newSubscriptions])).toEqual([0,0]);
  expect(calls.some(c=>c.method==='DELETE')).toBe(false);
 });
+
+for(const path of ['/','/renfe/'])test('notification drawer slides out right before closing, including Escape and backdrop '+path,async({page})=>{
+ await page.setViewportSize({width:390,height:844});await open(page,path);
+ const drawer=page.locator('#subscriptions-dialog'),opener=page.locator('#subscriptions-button');
+ async function show(){
+  await opener.click();
+  await expect.poll(()=>drawer.evaluate(d=>Math.abs(d.getBoundingClientRect().right-innerWidth)<1)).toBe(true);
+ }
+ await show();
+ const motion=await drawer.evaluate(d=>{
+  const before=d.getBoundingClientRect();
+  d.querySelector('.close').click();
+  const exit=d.getAnimations().find(a=>a.animationName==='subscriptions-exit');
+  if(!exit)return {open:d.open,animation:false};
+  exit.pause();exit.currentTime=100;
+  const mid=d.getBoundingClientRect();
+  const result={open:d.open,animation:true,dx:mid.left-before.left,width:before.width,backdrop:getComputedStyle(d,'::backdrop').animationName};
+  exit.play();return result;
+ });
+ expect(motion.open).toBe(true);expect(motion.animation).toBe(true);
+ expect(motion.dx).toBeGreaterThan(0);expect(motion.dx).toBeLessThan(motion.width);
+ expect(motion.backdrop).toBe('subscriptions-backdrop-exit');
+ await expect(drawer).toBeHidden();await expect(opener).toBeFocused();
+ for(const dismiss of [()=>page.keyboard.press('Escape'),()=>page.mouse.click(5,400)]){
+  await show();
+  await drawer.evaluate(d=>{window.__drawerExit=false;function started(e){if(e.animationName==='subscriptions-exit'){window.__drawerExit=d.open;d.removeEventListener('animationstart',started);}}d.addEventListener('animationstart',started);});
+  await dismiss();
+  await expect(drawer).toBeHidden();await expect(opener).toBeFocused();
+  expect(await page.evaluate(()=>window.__drawerExit)).toBe(true);
+ }
+ await page.emulateMedia({reducedMotion:'reduce'});await show();
+ expect(await drawer.evaluate(d=>{d.querySelector('.close').click();return d.open;})).toBe(false);
+ await expect(opener).toBeFocused();
+});
