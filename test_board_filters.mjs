@@ -20,10 +20,10 @@ test('line selection is independent of case and never mutates source',()=>{
 });
 test('Metro retains every selected direction and following train regardless of minutes',()=>{
  const rows=[{line:'3',minutes:30,nextMinutes:31},{line:'5',minutes:61},{line:'2',minutes:null}];
- const result=filterBoard(rows,'metro',null,now);
+ const result=filterBoard(rows,'metro',null,now,new Date(now).toISOString());
  assert.equal(result.length,3);assert.equal(result[0].nextMinutes,31);
- assert.equal(filterBoard(rows,'metro',['5'],now)[0].minutes,61);
- assert.equal(filterBoard(rows,'metro',['2'],now)[0].minutes,null);
+ assert.equal(filterBoard(rows,'metro',['5'],now,new Date(now).toISOString())[0].minutes,61);
+ assert.equal(filterBoard(rows,'metro',['2'],now,new Date(now).toISOString())[0].minutes,null);
 });
 test('timetable-only directions remain available regardless of count and delay',()=>{
  const rows=Array.from({length:9},(_,i)=>({...departure(2400+i*60,'C'+i),realtime:false}));
@@ -57,4 +57,32 @@ test('only visible position-only trains can suppress scheduled sibling branches'
  assert.deepEqual(lines({...atStation,expiresAt:time(0)}),['C4b']);
  assert.deepEqual(lines(null),['C4b']);
  assert.deepEqual(lines({...atStation,source:'unverified'}),['C4b']);
+});
+
+test('Metro hides expired cached cards, keeps a still-upcoming following train and never restarts estimates',()=>{
+ const stamp=new Date(now).toISOString(), rows=[
+  {line:'3',destination:'Moncloa',minutes:2,nextMinutes:5,boardUpdatedAt:stamp},
+  {line:'3',destination:'El Casar',minutes:null,boardUpdatedAt:stamp},
+ ];
+ const saved=structuredClone(rows);
+ assert.equal(filterBoard(rows,'metro',null,now,stamp).length,2);
+ const later=filterBoard(rows,'metro',null,now+180000,stamp);
+ assert.equal(later.length,1);assert.equal(later[0].minutes,2);assert.equal(later[0].nextMinutes,null);
+ assert.deepEqual(filterBoard(rows,'metro',null,now+360000,stamp),[]);
+ assert.deepEqual(filterBoard(rows,'metro',null,now+3*3600000,new Date(now+3*3600000).toISOString()),[]);
+ assert.deepEqual(rows,saved);
+});
+
+test('Metro source time outranks fetch time; unknown generation falls back to original fetch, absolute backup expires',()=>{
+ const stamp=new Date(now).toISOString();
+ const fetched={line:'3',minutes:4};
+ assert.equal(filterBoard([fetched],'metro',null,now+180000,stamp)[0].minutes,1);
+ assert.deepEqual(filterBoard([fetched],'metro',null,now+300000,stamp),[]);
+ assert.deepEqual(filterBoard([fetched],'metro',null,now),[]);
+ const absolute={line:'3',minutes:2,arrivalAt:new Date(now+120000).toISOString(),registeredAt:stamp};
+ assert.equal(filterBoard([absolute],'metro',null,now+60000,stamp)[0].minutes,1);
+ assert.deepEqual(filterBoard([absolute],'metro',null,now+121000,stamp),[]);
+ const long={line:'3',minutes:40,generatedAt:stamp};
+ assert.equal(filterBoard([long],'metro',null,now+900000,stamp)[0].minutes,25);
+ assert.deepEqual(filterBoard([long],'metro',null,now+900001,stamp),[]);
 });
