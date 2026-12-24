@@ -24,6 +24,8 @@ MADRID = ZoneInfo('Europe/Madrid')
 LANGS = ('es', 'en', 'fr', 'uk', 'ru', 'zh')
 MAX_SUBSCRIPTIONS = 5000
 MAX_REQUEST = 16384
+# Longer than the overnight gap between scheduled analyses (16:30 -> 05:00).
+MISSING_EVENT_GRACE = 24 * 60 * 60
 TITLE = {
     'es': 'Anden · Aviso de servicio', 'en': 'Anden · Service alert',
     'fr': 'Anden · Alerte trafic', 'uk': 'Anden · Зміни руху',
@@ -157,6 +159,17 @@ class Store:
                     retry_after REAL NOT NULL, attempts INTEGER NOT NULL,
                     PRIMARY KEY(endpoint,event)
                 );
+                CREATE INDEX IF NOT EXISTS delivered_by_event ON delivered(event);
+                -- Additive upgrade: keep previously delivered rows and their schema intact.
+                CREATE TABLE IF NOT EXISTS push_missing_events (
+                    event TEXT PRIMARY KEY, first_missing REAL NOT NULL
+                );
+                CREATE TRIGGER IF NOT EXISTS clear_missing_after_delivery_delete
+                AFTER DELETE ON delivered
+                WHEN NOT EXISTS (SELECT 1 FROM delivered WHERE event=OLD.event)
+                BEGIN
+                    DELETE FROM push_missing_events WHERE event=OLD.event;
+                END;
             """)
 
     @contextmanager
@@ -234,13 +247,33 @@ class Store:
                 retry_after=excluded.retry_after,attempts=excluded.attempts''',
                 (row['endpoint'], event, int(ok), now + (min(3600, 60 * 2 ** min(attempts, 6)) if not ok else 0), attempts + 1))
 
-    def prune(self, active):
-        # Dedup across restarts for the lifetime of a still-known incident.
-        # Discard disappeared incidents only after a fully fresh snapshot of both networks.
+    def prune(self, active, now, *, complete=True):
+        """Reconcile the delivery ledger, not the visible incident list.
+
+        The clock starts on the first *observed* complete absence, not on delivery
+        or last poll. A fresh positive observation below the timeout cancels it.
+        Rows are created only for event keys that actually had a successful send.
+        """
         with self.db() as db:
-            for row in db.execute('SELECT DISTINCT event FROM delivered'):
-                if row['event'] not in active:
-                    db.execute('DELETE FROM delivered WHERE event=?', (row['event'],))
+            db.execute('BEGIN IMMEDIATE')
+            missing = dict(db.execute('SELECT event,first_missing FROM push_missing_events'))
+            for event, first_missing in missing.items():
+                # Expire before considering reappearance: the worker need not run
+                # at the exact deadline. Partial coverage is not negative evidence.
+                if complete and now - first_missing >= MISSING_EVENT_GRACE:
+                    db.execute('DELETE FROM delivered WHERE event=?', (event,))
+                elif event not in active:
+                    continue
+                db.execute('DELETE FROM push_missing_events WHERE event=?', (event,))
+            if not complete:
+                return
+            known = {row[0] for row in db.execute('SELECT DISTINCT event FROM delivered')}
+            for event in known - active - missing.keys():
+                # Don't keep a retry queue for withdrawn events. An unsuccessful
+                # delivery must not suppress a new attempt on reappearance.
+                db.execute('DELETE FROM delivered WHERE event=? AND sent=0', (event,))
+                if db.execute('SELECT 1 FROM delivered WHERE event=? LIMIT 1', (event,)).fetchone():
+                    db.execute('INSERT INTO push_missing_events VALUES (?,?)', (event, now))
 
 
 def parse_dt(value):
@@ -366,19 +399,22 @@ class Dispatcher:
         # Obtain a consistent pair of already validated snapshots.
         with self.analysis.lock:
             feeds = {n: self.analysis.snapshot(n) for n in ('metro', 'renfe')}
-        if any(feed.get('stale') for feed in feeds.values()):
+        if any(not isinstance(feed, dict) or feed.get('stale') is not False
+               or not isinstance(feed.get('alerts'), list) for feed in feeds.values()):
             return
         events = {}
+        complete = not any(feed.get('partial') for feed in feeds.values())
         for network, feed in feeds.items():
             for alert in feed['alerts']:
                 try:
                     event = incident_event(network, alert)
                     if event and (not event['end'] or event['end'] > now):
                         events.setdefault(event['key'], event)
-                except (KeyError, ValueError, TypeError, OverflowError):
+                except (KeyError, ValueError, TypeError, OverflowError, AttributeError):
+                    complete = False  # an unreadable record is not a withdrawal
                     continue
-        self.store.prune(set(events))
         tick = now.timestamp()
+        self.store.prune(set(events), tick, complete=complete)
         subscribers = self.store.candidates()
         sent = 0
         started = time.monotonic()
