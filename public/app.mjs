@@ -16,7 +16,8 @@ const renfe=network==='renfe';
 const storagePrefix=renfe?'anden-renfe':'anden';
 const apiPrefix=renfe?'/api/renfe':'/api';
 const defaultStation=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5']}:{id:'410',name:'Almendrales',lines:['3']};
-const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines);
+const visibleArrivals=arrivals=>filterBoard(arrivals,network,selectedLines,Date.now(),current?.fetchedAt);
+const expiredMetroBoard=data=>!renfe&&!!data?.arrivals?.length&&!filterBoard(data.arrivals,network,null,Date.now(),data.fetchedAt).length;
 import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
@@ -254,9 +255,9 @@ function status(updateAges=true){
   if(backup)$('backup-reason').textContent=t(current.backupReason==='outdated'?'backupOutdated':'backupUnavailable');
   else if($('backup-dialog').open)$('backup-dialog').close();
  }
- // The feed badge describes the last fetch, not the age of any single direction.
+ // The feed badge describes the last fetch, unless all Metro predictions have expired.
  const offline=navigator.onLine===false;
- const stale=offline||loadError!==null||!current||current.stale===true||isStale(current.fetchedAt)||(renfe&&isRenfeSourceStale(current.generatedAt));
+ const stale=offline||loadError!==null||!current||current.stale===true||isStale(current.fetchedAt)||expiredMetroBoard(current)||(renfe&&isRenfeSourceStale(current.generatedAt));
  const label=t(stale?'notLive':'live'),indicator=$('live-status');indicator.classList.toggle('stale',stale);
  if(indicator.textContent.trim()!==label)indicator.replaceChildren(el('i'),document.createTextNode(label));
  if(updateAges)updateCardAges();
@@ -540,7 +541,9 @@ function render(data,{updateStatus=true}={}){
   if(keep?a.pinnedPath:!passed&&expanded===card.dataset.rowKey)expand(previousTrip===card.dataset.trip?previousScroll:undefined);
   else decorate();
  }
- if(!fragment.childNodes.length)fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':'noFilteredArrivals')));
+ if(!fragment.childNodes.length){
+  fragment.append(el('div','loading-card',t(selectedLines?.length===0?'noSelectedLines':expiredMetroBoard(data)?'noArrivals':'noFilteredArrivals')));
+ }
  if(!rows.length&&selectedLines?.length!==0)staticDiagrams(fragment);
  if(renfe&&board.hiddenCount){
   const controls=el('div','directions-controls');
