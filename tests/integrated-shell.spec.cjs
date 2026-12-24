@@ -17,12 +17,12 @@ test('the installed worker caches both boards and all three integrated features'
   if(keys.length!==1)return [];
   return (await (await caches.open(keys[0])).keys()).map(r=>new URL(r.url).pathname);
  });
- for(const path of ['/','/renfe/','/favorites.mjs','/install-ios.mjs','/install-ios.css','/wide-route.mjs'])expect(assets).toContain(path);
+ for(const path of ['/','/renfe/','/subscriptions.mjs','/install-ios.mjs','/install-ios.css','/wide-route.mjs'])expect(assets).toContain(path);
  await context.setOffline(true);
  for(const path of ['/renfe/','/']){
   await page.goto(path,{waitUntil:'domcontentloaded'});
   await expect(page.locator('html')).toHaveAttribute('data-started','true');
-  await page.locator('#favorites-button').click();await expect(page.locator('#favorites-dialog')).toBeVisible();
+  await page.locator('#subscriptions-button').click();await expect(page.locator('#subscriptions-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Install Andén',exact:true}).click();await expect(page.locator('#ios-install-guide')).toBeVisible();
   await page.keyboard.press('Escape');

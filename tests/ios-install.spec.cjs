@@ -13,7 +13,7 @@ for(const path of ['/','/renfe/'])test('first iPhone visit: immediate manual gui
  const guide=sheet(page);await expect(guide).toBeVisible();
  await expect(guide.getByRole('listitem')).toHaveCount(3);
  await expect(guide).toContainText('enable push notifications about closures');
- await expect(guide).toContainText('Add your favorite stations there (browser favorites may not carry over)');
+ await expect(guide).toContainText('Check your station and line subscriptions there (browser subscriptions may not carry over)');
  await expect(guide).toContainText('Add to Home Screen');await expect(guide).toContainText('Open as Web App');
  await expect(guide.locator('h2')).toBeFocused();
  await page.keyboard.press('Escape');await expect(guide).toBeHidden();await expect(manual(page)).toBeFocused();
@@ -103,9 +103,8 @@ async function pushEnvironment(page, options={}){
 }
 async function alerts(page,path='/'){
  await page.goto(path);
- await page.locator('#favorites-button').click();
- const d=page.locator('#favorites-dialog');
- await d.getByRole('tab',{name:'Alerts and lines'}).click();
+ await page.locator('#subscriptions-button').click();
+ const d=page.locator('#subscriptions-dialog');
  return d;
 }
 for(const [path,opts] of [['/',{stored:true}],['/renfe/',{noAPI:true}]]){
@@ -118,7 +117,7 @@ for(const [path,opts] of [['/',{stored:true}],['/renfe/',{noAPI:true}]]){
   await expect(g).toContainText('browser tab');await expect(g).toContainText('Home Screen');
   await expect(g.getByRole('listitem')).toHaveCount(3);await expect(g.locator('h2')).toBeFocused();
   await page.keyboard.press('Escape');await expect(g).toBeHidden();
-  await expect(page.locator('#favorites-button')).toBeFocused();
+  await expect(page.locator('#subscriptions-button')).toBeFocused();
   await manual(page).click();await expect(sheet(page)).toBeVisible();
   await expect(sheet(page).locator('.ios-summary')).not.toContainText('browser tab');
   expect(http).toEqual([]);expect(await page.evaluate(()=>window.__pushProbe)).toEqual({permission:0,subscribe:0,read:0});
@@ -133,7 +132,7 @@ for(const [name,opts,explanation] of [
   await d.getByRole('button',{name:'Activate push notifications'}).click();
   await expect(sheet(page)).toContainText(explanation);
   await sheet(page).getByRole('button',{name:'Done'}).click();
-  await expect(page.locator('#favorites-button')).toBeFocused();
+  await expect(page.locator('#subscriptions-button')).toBeFocused();
   expect(http).toEqual([]);expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
  });
 }
@@ -155,7 +154,7 @@ for(const [name,opts,msg] of [
  test(name+' does not misroute a disabled action to the installation guide',async({page})=>{
   const http=await pushEnvironment(page,opts),d=await alerts(page);
   await expect(d.getByRole('button',{name:'Activate push notifications'})).toBeDisabled();
-  await expect(d.locator('#favorites-alerts-panel')).toContainText(msg);
+  await expect(d.locator('.subscriptions-content')).toContainText(msg);
   if(name!=='denied standalone')expect(http).toEqual([]);
   expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
  });
@@ -175,8 +174,8 @@ for(const [width,height,theme] of [[320,568,'dark'],[390,844,'light']]){
   await page.locator('#theme-select').selectOption(theme);
   for(const [lang,[share,home,webApp,add]] of Object.entries(guideLabels)){
    await page.locator('#language-select').selectOption(lang);
-   await page.locator('#favorites-button').click();await page.locator('#favorites-alerts-tab').click();
-   await page.locator('#favorites-alerts-panel [data-favorite-focus="push"]').click();
+   await page.locator('#subscriptions-button').click();
+   await page.locator('.subscriptions-content [data-subscription-focus="push"]').click();
    const guide=page.locator('#ios-install-guide'),art=guide.locator('.ios-mini');
    await expect(guide).toBeVisible();
    await expect(art).toHaveCount(3);await expect(guide.getByRole('listitem')).toHaveCount(3);
