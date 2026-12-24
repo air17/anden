@@ -1,4 +1,4 @@
-import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=94';
+import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=95';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
@@ -8,7 +8,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
-import {initFavorites} from './favorites.mjs?v=94';
+import {initFavorites} from './favorites.mjs?v=95';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);

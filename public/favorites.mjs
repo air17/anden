@@ -1,4 +1,4 @@
-import {iosPushExplanation} from './install-ios.mjs?v=94';
+import {iosPushExplanation} from './install-ios.mjs?v=95';
 import {applyLineColor} from './line-colors.mjs?v=47';
 
 export const FAVORITES_KEY='anden-favorites-v1';

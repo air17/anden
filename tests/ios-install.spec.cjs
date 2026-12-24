@@ -160,3 +160,47 @@ for(const [name,opts,msg] of [
   expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
  });
 }
+
+const guideLabels={
+ es:['Compartir','Añadir a pantalla de inicio','Abrir como app web','Añadir'],
+ en:['Share','Add to Home Screen','Open as Web App','Add'],
+ fr:['Partager','Sur l’écran d’accueil','Ouvrir comme app web','Ajouter'],
+ ru:['Поделиться','На экран «Домой»','Открыть как веб-приложение','Добавить'],
+ uk:['Поширити','На Початковий екран','Відкрити як вебпрограму','Додати'],
+ zh:['共享','添加到主屏幕','作为网页 App 打开','添加']
+};
+for(const [width,height,theme] of [[320,568,'dark'],[390,844,'light']]){
+ test('illustrated guide: all six UI languages without horizontal clipping at '+width,async({page},testInfo)=>{
+  await page.setViewportSize({width,height});await pushEnvironment(page);await page.goto('/');
+  await page.locator('#theme-select').selectOption(theme);
+  for(const [lang,[share,home,webApp,add]] of Object.entries(guideLabels)){
+   await page.locator('#language-select').selectOption(lang);
+   await page.locator('#favorites-button').click();await page.locator('#favorites-alerts-tab').click();
+   await page.locator('#favorites-alerts-panel [data-favorite-focus="push"]').click();
+   const guide=page.locator('#ios-install-guide'),art=guide.locator('.ios-mini');
+   await expect(guide).toBeVisible();
+   await expect(art).toHaveCount(3);await expect(guide.getByRole('listitem')).toHaveCount(3);
+   await expect(art.nth(0).locator('.ios-mini-caption')).toHaveText(share);
+   await expect(art.nth(1).locator('.ios-mini-action')).toHaveText(home);
+   await expect(art.nth(2).locator('.ios-mini-webapp')).toHaveText(webApp);
+   await expect(art.nth(2).locator('.ios-mini-add')).toHaveText(add);
+   for(const n of [0,1,2])await expect(art.nth(n)).toHaveAttribute('aria-hidden','true');
+   // The illustrations simulate OS controls. They must not be additional tab stops.
+   await expect(guide.getByRole('button')).toHaveCount(1);
+   const fit=await guide.evaluate(g=>({
+    noOverflow:[g,...g.querySelectorAll('.ios-mini,.ios-steps li')].every(e=>e.scrollWidth<=e.clientWidth+1),
+    cards:[...g.querySelectorAll('.ios-steps li')].map(e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom];})
+   }));
+   expect(fit.noOverflow).toBe(true);
+   expect(fit.cards[0][1]).toBeLessThanOrEqual(fit.cards[1][0]);
+   expect(fit.cards[1][1]).toBeLessThanOrEqual(fit.cards[2][0]);
+   if(width===390){
+    // Evidence from the real fixture browser, not pre-rendered product assets.
+    const bottom=await guide.evaluate(g=>g.getBoundingClientRect().bottom);
+    expect(fit.cards[2][1]).toBeLessThanOrEqual(bottom+1);
+    await page.screenshot({path:testInfo.outputPath('ios-guide-'+lang+'.png')});
+   }
+   await guide.locator('.ios-done').click();await expect(guide).toBeHidden();
+  }
+ });
+}
