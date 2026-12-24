@@ -172,6 +172,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
  const title=dialog.querySelector('h2'),content=dialog.querySelector('.subscriptions-content'),toast=document.getElementById('subscriptions-status');
  const close=dialog.querySelector('.close');
  let lineNetwork=network,config=null,loadingConfig=false,operation=false,error=false,queue=Promise.resolve(),timer=null,toastTimer=null;
+ let closing=false;
  const catalogCodes=new Set();
  let local=readSubscriptionState();
  const visitsBefore=JSON.stringify(local.views);pruneViews(local);
@@ -230,7 +231,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   const action=(active?copy.removeLabel:copy.add)+': '+station.name;
   stationToggle.setAttribute('aria-label',action);stationToggle.title=action;
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
-  if(!dialog.open)return;
+  if(!dialog.open||closing)return;
   // Keep the scroll position and control focus during asynchronous updates.
   const focusKey=document.activeElement?.dataset.subscriptionFocus,scrollTop=content.scrollTop;
   const items=Object.entries(s.stations).sort(([,a],[,b])=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
@@ -240,7 +241,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   if(keyStatus)push.append(element('p','subscriptions-note',statusText(keyStatus,copy)));
   const guide=iosBrowser()&&!!openPushInstallGuide;
   const activating=guide||!p?.active;
-  const openGuide=()=>{dialog.close();openPushInstallGuide(button);};
+  const openGuide=()=>closeDrawer(()=>openPushInstallGuide(button));
   const activate=rowButton(activating?copy.activate:copy.deactivate,guide?openGuide:activating?activatePush:deactivatePush,'subscriptions-primary');
   if(guide){activate.setAttribute('aria-haspopup','dialog');activate.setAttribute('aria-controls','ios-install-guide');}
   activate.dataset.subscriptionFocus='push';
@@ -258,8 +259,14 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   }
   for(const [id,watch] of items){
    const row=element('div','subscriptions-row'+(id===key?' is-current':''));let name;
-   if(watch.network===network)name=rowButton('',()=>{dialog.close();select(watch);},'subscriptions-station');
-   else {name=element('a','subscriptions-station');name.href=(watch.network==='renfe'?'/renfe/':'/')+'?station='+encodeURIComponent(watch.id);}
+   if(watch.network===network)name=rowButton('',()=>closeDrawer(()=>select(watch)),'subscriptions-station');
+   else {
+    name=element('a','subscriptions-station');name.href=(watch.network==='renfe'?'/renfe/':'/')+'?station='+encodeURIComponent(watch.id);
+    name.addEventListener('click',event=>{
+     if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();const href=name.href;closeDrawer(()=>location.assign(href));
+    });
+   }
    name.setAttribute('aria-label',watch.name);if(id===key)name.setAttribute('aria-current','true');
    name.append(element('span','subscriptions-name',watch.name+' ›'),stationMeta(watch,copy));name.dataset.subscriptionFocus='open:'+id;
    const alert=toggle(watch.name+' · '+labelOfNetwork(watch.network),watch.enabled!==false,v=>changeWatch(s=>{if(s.stations[id])s.stations[id].enabled=v;}));
@@ -373,8 +380,31 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   })){onOrderChange();sync();}
  });
  button.addEventListener('click',()=>{cancelView();lineNetwork=network;dialog.showModal();render();fetchConfig();if(read(PUSH_KEY,null)?.pendingDelete)sync();});
- close.addEventListener('click',()=>dialog.close());
- dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
+ // Keep the native modal (including its focus trap) open until the exit
+ // animation completes. Use the current transform even if opening is unfinished.
+ function closeDrawer(after){
+  if(!dialog.open||closing)return;
+  closing=true;
+  let timeout;
+  function finish(){
+   clearTimeout(timeout);dialog.removeEventListener('animationend',onEnd);
+   dialog.removeEventListener('animationcancel',onEnd);
+   dialog.close();dialog.classList.remove('is-closing');
+   dialog.style.removeProperty('--subscriptions-exit-from');closing=false;
+   after?.();
+  }
+  function onEnd(event){if(event.target===dialog&&event.animationName==='subscriptions-exit')finish();}
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+  dialog.style.setProperty('--subscriptions-exit-from',getComputedStyle(dialog).transform);
+  dialog.addEventListener('animationend',onEnd);dialog.addEventListener('animationcancel',onEnd);
+  dialog.classList.add('is-closing');
+  // Fallback if the animation event is lost (e.g. backgrounded browser).
+  timeout=setTimeout(finish,300);
+ }
+ close.addEventListener('click',()=>closeDrawer());
+ dialog.addEventListener('cancel',event=>{event.preventDefault();closeDrawer();});
+ dialog.addEventListener('click',event=>{if(closing){event.preventDefault();event.stopImmediatePropagation();}},true);
+ dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeDrawer();}});
  window.addEventListener('storage',event=>{if(event.key===SUBSCRIPTIONS_KEY){render();onOrderChange();sync();}else if(event.key===PUSH_KEY)render();});
  window.addEventListener('online',()=>{sync();if(dialog.open)fetchConfig();});
  function cancelView(){clearTimeout(timer);timer=null;}
