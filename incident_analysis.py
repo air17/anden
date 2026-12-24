@@ -215,6 +215,8 @@ def anchor_extras(rows, records):
         if not r['extra'] or r.get('anchor'):
             continue
         a=r['alert']
+        if a.get('closing') or a.get('opening'):
+            continue  # Service-day hours are independent of primary incident anchors.
         for b in primary:
             if b['network']!=r['network'] or not set(a['lines']).intersection(b['lines']):
                 continue
@@ -310,13 +312,20 @@ def merge(network, feed, saved):
         if not extra_valid(a,now):
             continue
         def same(b):
+            if a.get('closing') or a.get('opening') or b.get('closing') or b.get('opening'):
+                # One announcement can contain multiple dates, hours and scopes.
+                # Preserve independent validated hours even when source text is identical.
+                return (all(a.get(k)==b.get(k) for k in ('closing','opening','start','end','networkWide')) and
+                        set(a.get('affected',[]))==set(b.get('affected',[])) and
+                        set(a['lines'])==set(b['lines']))
             return (set(a['lines']).intersection(b['lines']) and
                     (normalize(a['text'])==normalize(b['text']) or
                      (a['start']==b['start'] and a['end']==b['end'] and a['kind']==b['kind'] and
                       ((a['segment'] and set(a['segment'])==set(b['segment'])) or (a['stations'] and set(a['stations'])==set(b['stations']))))))
-        if r.get('anchor') and r['anchor'] not in positions:
+        anchor=r.get('anchor') if not (a.get('closing') or a.get('opening')) else None
+        if anchor and anchor not in positions:
             continue
-        pos=positions[r['anchor']] if r.get('anchor') else next((i for i,b in enumerate(out) if same(b)),None)
+        pos=positions[anchor] if anchor else next((i for i,b in enumerate(out) if same(b)),None)
         if pos is None:
             out.append(dict(a,planned=bool(a['start'] and _date(a['start']).timestamp()>now)))
         elif a['start'] and _date(a['start']).timestamp()>now:
