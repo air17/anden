@@ -8,7 +8,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
-import {initFavorites} from './favorites.mjs?v=92';
+import {initFavorites} from './favorites.mjs?v=93';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
