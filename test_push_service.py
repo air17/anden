@@ -266,7 +266,7 @@ class StoreTest(unittest.TestCase):
         with self.store.db() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM push_missing_events').fetchone()[0], 0)
 
-    def test_dispatch_schedule_and_line_away_from_favorite(self):
+    def test_dispatch_schedule_and_line_away_from_subscribed_station(self):
         alerts=[event()]
         analysis=SimpleNamespace(lock=threading.RLock(),
             snapshot=lambda n: {'alerts':alerts if n=='metro' else [],'stale':False})

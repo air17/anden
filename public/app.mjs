@@ -1,4 +1,4 @@
-import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=95';
+import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=96';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
@@ -8,7 +8,7 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
-import {initFavorites} from './favorites.mjs?v=95';
+import {initSubscriptions} from './subscriptions.mjs?v=96';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
@@ -135,7 +135,7 @@ let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
 const savedStations=read(`${storagePrefix}-stations`,[]);
 if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
-let stationsReady,notices,favorites;
+let stationsReady,notices,subscriptions;
 let deepLinkId=new URLSearchParams(location.search).get('station');
 if(!/^\d+$/.test(deepLinkId??''))deepLinkId=null;
 function consumeDeepLink(){
@@ -193,12 +193,12 @@ function emptyBoard(key){
  if(key==='failed')staticDiagrams(board);
 }
 function stationHeading(){
- favorites?.render();notices?.update();
+ subscriptions?.render();notices?.update();
  $('station-name').textContent=selected.name;
  const lines=selected.lines||[];
  const active=new Set((selectedLines??lines).map(line=>String(line).toUpperCase()));
  const allSelected=lines.every(line=>active.has(String(line).toUpperCase()));
- $('lines').replaceChildren(...(selected.lines||[]).map(line=>{
+ $('lines').replaceChildren(...(subscriptions?.orderedLines(lines)??lines).map(line=>{
   const button=el('button','line-badge line-filter',line);button.type='button';applyLineColor(button,line);
   button.dataset.line=line;
   const enabled=selectedLines===null||selectedLines.some(value=>value.toUpperCase()===String(line).toUpperCase());
@@ -625,11 +625,11 @@ function showResults(){const results=filterStations(stations,$('search').value);
 async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);
  const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
  if(current)render(current);
- favorites?.catalog(stations);
+ subscriptions?.catalog(stations);
  const linked=deepLinkId&&stations.find(s=>String(s.id)===deepLinkId);
  if(linked){consumeDeepLink();if(String(linked.id)!==String(selected.id))selectStation(linked,false);}
  const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();if(!current&&loadError)emptyBoard('failed');}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
-function selectStation(station,explicit=false){favorites?.cancelView();if(explicit)consumeDeepLink();closeRoute(false);selectionRevision++;if(busy){pendingStation={station,explicit};notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');if(explicit)favorites?.startView();refresh();}
+function selectStation(station,explicit=false){subscriptions?.cancelView();if(explicit)consumeDeepLink();closeRoute(false);selectionRevision++;if(busy){pendingStation={station,explicit};notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');if(explicit)subscriptions?.startView();refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
 // Background refresh: a visible tab asks for new data every 15 s without
@@ -702,7 +702,7 @@ $('language-select').addEventListener('change',event=>{
  languagePreference=event.target.value;
  save('anden-language',languagePreference);
  lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
- localizeStatic();stationHeading();favorites?.sync();
+ localizeStatic();stationHeading();subscriptions?.sync();
  if(pendingStation)notice(t('switching'),'switching');
  if(current)render(current);
  else emptyBoard(navigator.onLine===false||loadError==='source'||loadError==='server'?'failed':'loading');
@@ -714,7 +714,7 @@ if(deepLinkId){
  const linked=stations.find(s=>String(s.id)===deepLinkId);
  if(linked){selected=linked;selectedLines=readLineFilters();save(`${storagePrefix}-station`,selected);consumeDeepLink();}
 }
-favorites=initFavorites({network,ios,isHomeScreen,openPushInstallGuide,selected:()=>selected,language:()=>lang,select:fav=>selectStation(stations.find(s=>String(s.id)===fav.id)??fav,true)});
+subscriptions=initSubscriptions({network,onOrderChange:stationHeading,ios,isHomeScreen,openPushInstallGuide,selected:()=>selected,language:()=>lang,select:watch=>selectStation(stations.find(s=>String(s.id)===watch.id)??watch,true)});
 stationHeading();status();const snapshot=read(`${storagePrefix}-snapshot-${selected.id}`,null);if(snapshot)render(snapshot);refresh();stationsReady=loadStations();document.documentElement.dataset.started='true';if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 // Optional panels must never block arrivals, including an offline startup.
 import('./incidents.mjs?v=92').then(({initIncidents})=>{
