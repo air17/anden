@@ -1,3 +1,4 @@
+import {iosPushExplanation} from './install-ios.mjs?v=95';
 import {applyLineColor} from './line-colors.mjs?v=47';
 
 export const FAVORITES_KEY='anden-favorites-v1';
@@ -113,11 +114,11 @@ function state(){
  return result;
 }
 const copy={
- es:['Favoritos','Añadir estación actual','Estaciones','Líneas','Notificaciones push','Activar notificaciones push','Desactivar notificaciones push','No hay estaciones favoritas. Elige una estación y añádela aquí.','Las estaciones que consultas habitualmente se añaden automáticamente.','Avisos de cierres en tus estaciones y cortes en las líneas favoritas. Los previstos, el mismo día.','Quitar','Avisos','Añadida automáticamente','No disponible aquí. En iPhone o iPad, instala Andén en la pantalla de inicio.','Permiso bloqueado. Habilita las notificaciones en los ajustes del navegador.','Sin conexión con el servicio de notificaciones. Inténtalo de nuevo.','Notificaciones activadas en este dispositivo.','El servicio de notificaciones aún no está configurado.','Reintentar sincronización','Cerrar','Añadida a favoritos:','Los avisos de línea son independientes de los de estación.','No hay líneas favoritas.','Quitar estación de favoritos'],
- en:['Favorites','Add current station','Stations','Lines','Push notifications','Activate push notifications','Turn off push notifications','No favorite stations. Choose a station and add it here.','Stations you check regularly are added automatically.','Closure alerts for your stations and disruptions on favorite lines. Planned closures: on the day.','Remove','Alerts','Automatically added','Unavailable here. On iPhone or iPad, install Andén on your Home Screen.','Permission blocked. Enable notifications in browser settings.','Could not connect to the notification service. Try again.','Notifications active on this device.','The notification service is not configured yet.','Retry syncing','Close','Added to favorites:','Line alerts are independent of station alerts.','No favorite lines.','Remove favorite station'],
- ru:['Избранное','Добавить текущую станцию','Станции','Линии','Push-уведомления','Активировать push-уведомления','Отключить push-уведомления','Нет избранных станций. Выберите станцию и добавьте её сюда.','Станции, которые вы регулярно смотрите, добавляются автоматически.','Уведомления о закрытии станций и перекрытиях на избранных линиях. О плановых — в день закрытия.','Удалить','Уведомления','Добавлена автоматически','Здесь уведомления недоступны. На iPhone или iPad добавьте Andén на экран «Домой».','Разрешение заблокировано. Разрешите уведомления в настройках браузера.','Нет связи с сервисом уведомлений. Попробуйте снова.','Уведомления активны на этом устройстве.','Сервис уведомлений пока не настроен.','Повторить синхронизацию','Закрыть','Добавлена в избранное:','Уведомления о линиях независимы от уведомлений о станциях.','Нет избранных линий.','Удалить станцию из избранного'],
- fr:['Favoris','Ajouter la gare actuelle','Stations','Lignes','Notifications push','Activer les notifications push','Désactiver les notifications push','Aucune station favorite. Choisissez une station et ajoutez-la ici.','Les stations consultées régulièrement sont ajoutées automatiquement.','Alertes de fermeture de vos stations et de coupure des lignes favorites, le jour prévu.','Retirer','Alertes','Ajoutée automatiquement','Non disponible ici. Sur iPhone ou iPad, installez Andén sur l’écran d’accueil.','Autorisation bloquée. Activez les notifications dans les paramètres du navigateur.','Connexion au service impossible. Réessayez.','Notifications actives sur cet appareil.','Le service de notifications n’est pas encore configuré.','Réessayer la synchronisation','Fermer','Ajoutée aux favoris :','Les alertes de ligne sont indépendantes de celles des stations.','Aucune ligne favorite.','Retirer la station favorite'],
- uk:['Обране','Додати поточну станцію','Станції','Лінії','Push-сповіщення','Активувати push-сповіщення','Вимкнути push-сповіщення','Немає обраних станцій. Виберіть станцію та додайте її сюди.','Станції, які ви регулярно переглядаєте, додаються автоматично.','Сповіщення про закриття станцій і ліній. Про заплановані закриття — у день закриття.','Видалити','Сповіщення','Додано автоматично','Тут сповіщення недоступні. На iPhone або iPad додайте Andén на початковий екран.','Дозвіл заблоковано. Дозвольте сповіщення в налаштуваннях браузера.','Немає зв’язку зі службою сповіщень. Спробуйте ще раз.','Сповіщення активні на цьому пристрої.','Службу сповіщень ще не налаштовано.','Повторити синхронізацію','Закрити','Додано до обраного:','Сповіщення про лінії та станції незалежні.','Немає обраних ліній.','Видалити станцію з обраного'],
+ es:['Favoritos','Añadir estación actual','Estaciones','Líneas','Notificaciones push','Activar notificaciones push','Desactivar notificaciones push','No hay estaciones favoritas. Elige una estación y añádela aquí.','Las estaciones que consultas habitualmente se añaden automáticamente.','Avisos de cierres en tus estaciones y cortes en las líneas favoritas. Los previstos, el mismo día.','Quitar','Avisos','Añadida automáticamente','Este navegador no admite notificaciones push.','Permiso bloqueado. Habilita las notificaciones en los ajustes del navegador.','Sin conexión con el servicio de notificaciones. Inténtalo de nuevo.','Notificaciones activadas en este dispositivo.','El servicio de notificaciones aún no está configurado.','Reintentar sincronización','Cerrar','Añadida a favoritos:','Los avisos de línea son independientes de los de estación.','No hay líneas favoritas.','Quitar estación de favoritos'],
+ en:['Favorites','Add current station','Stations','Lines','Push notifications','Activate push notifications','Turn off push notifications','No favorite stations. Choose a station and add it here.','Stations you check regularly are added automatically.','Closure alerts for your stations and disruptions on favorite lines. Planned closures: on the day.','Remove','Alerts','Automatically added','This browser does not support push notifications.','Permission blocked. Enable notifications in browser settings.','Could not connect to the notification service. Try again.','Notifications active on this device.','The notification service is not configured yet.','Retry syncing','Close','Added to favorites:','Line alerts are independent of station alerts.','No favorite lines.','Remove favorite station'],
+ ru:['Избранное','Добавить текущую станцию','Станции','Линии','Push-уведомления','Активировать push-уведомления','Отключить push-уведомления','Нет избранных станций. Выберите станцию и добавьте её сюда.','Станции, которые вы регулярно смотрите, добавляются автоматически.','Уведомления о закрытии станций и перекрытиях на избранных линиях. О плановых — в день закрытия.','Удалить','Уведомления','Добавлена автоматически','Этот браузер не поддерживает push-уведомления.','Разрешение заблокировано. Разрешите уведомления в настройках браузера.','Нет связи с сервисом уведомлений. Попробуйте снова.','Уведомления активны на этом устройстве.','Сервис уведомлений пока не настроен.','Повторить синхронизацию','Закрыть','Добавлена в избранное:','Уведомления о линиях независимы от уведомлений о станциях.','Нет избранных линий.','Удалить станцию из избранного'],
+ fr:['Favoris','Ajouter la gare actuelle','Stations','Lignes','Notifications push','Activer les notifications push','Désactiver les notifications push','Aucune station favorite. Choisissez une station et ajoutez-la ici.','Les stations consultées régulièrement sont ajoutées automatiquement.','Alertes de fermeture de vos stations et de coupure des lignes favorites, le jour prévu.','Retirer','Alertes','Ajoutée automatiquement','Ce navigateur ne prend pas en charge les notifications push.','Autorisation bloquée. Activez les notifications dans les paramètres du navigateur.','Connexion au service impossible. Réessayez.','Notifications actives sur cet appareil.','Le service de notifications n’est pas encore configuré.','Réessayer la synchronisation','Fermer','Ajoutée aux favoris :','Les alertes de ligne sont indépendantes de celles des stations.','Aucune ligne favorite.','Retirer la station favorite'],
+ uk:['Обране','Додати поточну станцію','Станції','Лінії','Push-сповіщення','Активувати push-сповіщення','Вимкнути push-сповіщення','Немає обраних станцій. Виберіть станцію та додайте її сюди.','Станції, які ви регулярно переглядаєте, додаються автоматично.','Сповіщення про закриття станцій і ліній. Про заплановані закриття — у день закриття.','Видалити','Сповіщення','Додано автоматично','Цей браузер не підтримує push-сповіщення.','Дозвіл заблоковано. Дозвольте сповіщення в налаштуваннях браузера.','Немає зв’язку зі службою сповіщень. Спробуйте ще раз.','Сповіщення активні на цьому пристрої.','Службу сповіщень ще не налаштовано.','Повторити синхронізацію','Закрити','Додано до обраного:','Сповіщення про лінії та станції незалежні.','Немає обраних ліній.','Видалити станцію з обраного'],
  zh:['收藏','添加当前车站','车站','线路','推送通知','启用推送通知','关闭推送通知','暂无收藏车站。请选择车站并在此添加。','经常查看的车站会自动加入收藏。','收藏车站关闭或收藏线路中断时发送通知。计划停运将在当天通知。','移除','通知','自动添加','此处无法使用推送通知。iPhone 或 iPad 请将 Andén 添加至主屏幕。','通知权限被阻止。请在浏览器设置中允许通知。','无法连接通知服务。请重试。','此设备已启用通知。','通知服务尚未配置。','重试同步','关闭','已加入收藏：','线路通知与车站通知互相独立。','暂无收藏线路。','移除收藏车站'],
 };
 const KEYS='title add stations lines push activate deactivate empty auto note remove alerts added unsupported denied failed active unconfigured retry close toast independent emptyLines removeLabel'.split(' ');
@@ -148,7 +149,7 @@ async function readyRegistration(){
  try{return await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Service worker not ready')),8000);})]);}
  finally{clearTimeout(timer);}
 }
-export function initFavorites({network,selected,language,select}){
+export function initFavorites({network,selected,language,select,ios=null,isHomeScreen=()=>false,openPushInstallGuide=null}){
  const button=document.getElementById('favorites-button'),stationToggle=document.getElementById('favorite-toggle');
  const dialog=document.getElementById('favorites-dialog');
  const title=dialog.querySelector('h2'),content=dialog.querySelector('.favorites-content'),toast=document.getElementById('favorites-status');
@@ -160,6 +161,9 @@ export function initFavorites({network,selected,language,select}){
  const visitsBefore=JSON.stringify(local.views);pruneViews(local);
  if(JSON.stringify(local.views)!==visitsBefore){try{save(FAVORITES_KEY,local);}catch{}}
  const t=()=>words(language());
+ const iosBrowser=()=>!!ios&&!isHomeScreen();
+ const canPush=()=>!iosBrowser()&&ios?.pushSupport!=='unsupported'&&supported();
+ const statusText=(key,copy)=>key==='iosInstall'||key==='oldIos'?iosPushExplanation(ios,language()):copy[key];
  function current(){local=state();return local;}
  function update(change){
   const next=current();change(next);try{save(FAVORITES_KEY,next);}catch{error=true;render();return false;}
@@ -167,7 +171,9 @@ export function initFavorites({network,selected,language,select}){
  }
  function status(key){
   const p=read(PUSH_KEY,null);
-  if(!supported())return 'unsupported';
+  if(ios?.pushSupport==='unsupported')return 'oldIos';
+  if(iosBrowser())return 'iosInstall';
+  if(!canPush())return 'unsupported';
   if(permission()==='denied')return 'denied';
   if(error)return 'failed';
   if(config?.enabled===false)return 'unconfigured';
@@ -242,18 +248,21 @@ export function initFavorites({network,selected,language,select}){
   }
   quick.append(stationSection,element('p','favorites-note favorites-auto',copy.auto));
   const summary=element('section','favorites-section favorites-summary');
-  summary.append(element('h3','',copy.push),element('p','favorites-note',copy[status()]??copy.pushOff));
+  summary.append(element('h3','',copy.push),element('p','favorites-note',statusText(status(),copy)??copy.pushOff));
   quick.append(summary);panels.stations.replaceChildren(quick);
 
   // Editing notification subscriptions is separate from quick navigation.
   const settings=document.createDocumentFragment(),push=element('section','favorites-section favorites-push');
   push.append(element('h3','',copy.push),element('p','favorites-note',copy.note));
   const p=read(PUSH_KEY,null),keyStatus=status();
-  if(keyStatus)push.append(element('p','favorites-note',copy[keyStatus]));
-  const activating=!p?.active;
-  const activate=rowButton(activating?copy.activate:copy.deactivate,activating?activatePush:deactivatePush,'favorites-primary');
+  if(keyStatus)push.append(element('p','favorites-note',statusText(keyStatus,copy)));
+  const guide=iosBrowser()&&!!openPushInstallGuide;
+  const activating=guide||!p?.active;
+  const openGuide=()=>{dialog.close();openPushInstallGuide(button);};
+  const activate=rowButton(activating?copy.activate:copy.deactivate,guide?openGuide:activating?activatePush:deactivatePush,'favorites-primary');
+  if(guide){activate.setAttribute('aria-haspopup','dialog');activate.setAttribute('aria-controls','ios-install-guide');}
   activate.dataset.favoriteFocus='push';
-  activate.disabled=operation||p?.pendingDelete||(activating&&(!supported()||permission()==='denied'||!config?.enabled));
+  activate.disabled=!guide&&(operation||p?.pendingDelete||(activating&&(!canPush()||permission()==='denied'||!config?.enabled)));
   push.append(activate);
   if(error){
    const retry=rowButton(copy.retry,()=>{error=false;fetchConfig();if(p?.active||p?.pendingDelete)sync();},'favorites-secondary');retry.dataset.favoriteFocus='retry';push.append(retry);
@@ -285,14 +294,14 @@ export function initFavorites({network,selected,language,select}){
   content.scrollTop=scrollTop;
  }
  async function fetchConfig(){
-  if(loadingConfig||!supported())return;
+  if(loadingConfig||!canPush())return;
   loadingConfig=true;
   try{config=await request('GET','/api/push/config');if(!config?.enabled||typeof config.publicKey!=='string')config={enabled:false};}
   catch{config=null;error=true;}
   finally{loadingConfig=false;render();}
  }
  async function activatePush(){
-  if(operation||!config?.enabled||!supported())return;
+  if(operation||!config?.enabled||!canPush())return;
   operation=true;error=false;render();
   try{
    // Request on the user's actual CTA click, before any asynchronous work.
@@ -326,6 +335,7 @@ export function initFavorites({network,selected,language,select}){
  }
  function sync(){
   queue=queue.catch(()=>{}).then(async()=>{
+   if(iosBrowser()||ios?.pushSupport==='unsupported')return;
    const p=read(PUSH_KEY,null);if(!p?.active&&!p?.pendingDelete)return;
    try{
     if(p.pendingDelete){
