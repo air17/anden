@@ -428,6 +428,6 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   if(reconcileCatalog(s,network,stations)){try{save(SUBSCRIPTIONS_KEY,s);sync();}catch{error=true;}}
   render();
  }
- render();if(read(PUSH_KEY,null)?.active||read(PUSH_KEY,null)?.pendingDelete)sync();
+ render();button.disabled=false;if(read(PUSH_KEY,null)?.active||read(PUSH_KEY,null)?.pendingDelete)sync();
  return {render,startView,cancelView,catalog,sync,orderedLines(lines){return orderLineChoices(current(),network,lines);}};
 }

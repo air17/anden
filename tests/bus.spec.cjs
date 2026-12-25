@@ -266,6 +266,20 @@ test('compact icon-only map and refresh controls keep translated accessible name
  await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');await map.click();await expect(map).toHaveAttribute('aria-label','Show map');
  await expect(refresh).toHaveAccessibleName('Refresh');const request=page.waitForRequest(r=>r.url().includes('/api/bus/arrivals?'));await refresh.click();await request;
 });
+test('notification button becomes actionable only after its listener is installed',async({page})=>{
+ await data(page);
+ let release;const gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/bus/board.mjs',async route=>{await gate;await route.continue();});
+ try{
+  await page.goto('/bus/',{waitUntil:'commit'});
+  const bell=page.locator('#subscriptions-button');
+  await expect(bell).toBeDisabled();
+  release();
+  await expect(bell).toBeEnabled();
+  await bell.click();await expect(page.locator('#subscriptions-dialog')).toBeVisible();
+ }finally{release();}
+});
+
 test('shared preferences, header and bus notification drawer work across all networks',async({page})=>{
  await data(page);
  await page.route('**/api/push/config',r=>r.fulfill({json:{enabled:true,publicKey:'AA'}}));

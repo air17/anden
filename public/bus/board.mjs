@@ -1,4 +1,4 @@
-import {initSubscriptions} from '../subscriptions.mjs?v=98';
+import {initSubscriptions} from '../subscriptions.mjs?v=99';
 import {chooseLanguage,translate} from '../i18n.mjs?v=41';
 import {iosPlatform,iosInstallGuide} from '../install-ios.mjs?v=96';
 import {dictionary,languagesAvailable as langs} from './strings.mjs';
