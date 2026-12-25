@@ -65,6 +65,8 @@ function renderBoard(board){
 }
 async function refresh(){
  clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s)return;
+ // A tab can sleep for hours. Don't flash an old board while refreshing.
+ if(lastBoard&&Date.now()-Date.parse(lastBoard.asOf)>120000)lastBoard=null;
  const code=liveCode(s);if(!code){$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;return;}
  const ac=controller=new AbortController();if(!lastBoard){$('arrivals-list').replaceChildren();$('board-status').textContent=label.incoming;}
  const timeout=setTimeout(()=>ac.abort(),10000);
