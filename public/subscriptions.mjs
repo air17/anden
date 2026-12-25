@@ -171,7 +171,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
  const dialog=document.getElementById('subscriptions-dialog');
  const title=dialog.querySelector('h2'),content=dialog.querySelector('.subscriptions-content'),toast=document.getElementById('subscriptions-status');
  const close=dialog.querySelector('.close');
- let lineNetwork=network,config=null,loadingConfig=false,operation=false,error=false,queue=Promise.resolve(),timer=null,toastTimer=null;
+ let lineNetwork=network==='renfe'?'renfe':'metro',config=null,loadingConfig=false,operation=false,error=false,queue=Promise.resolve(),timer=null,toastTimer=null;
  let closing=false;
  const catalogCodes=new Set();
  let local=readSubscriptionState();
@@ -223,13 +223,15 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   return meta;
  }
  function render(){
-  const s=current(),copy=t(),station=selected(),key=stationKey(network,station.id),active=!!s.stations[key];
+  const s=current(),copy=t(),station=selected(),key=station?stationKey(network,station.id):null,active=!!key&&!!s.stations[key];
   // The global list button is never a toggle, even when the current station
   // appears in the list. Keep the station bell in sync across browser tabs.
   button.setAttribute('aria-label',copy.title);button.title=copy.title;
-  stationToggle.setAttribute('aria-pressed',String(active));
-  const action=(active?copy.removeLabel:copy.add)+': '+station.name;
-  stationToggle.setAttribute('aria-label',action);stationToggle.title=action;
+  if(stationToggle&&station){
+   stationToggle.setAttribute('aria-pressed',String(active));
+   const action=(active?copy.removeLabel:copy.add)+': '+station.name;
+   stationToggle.setAttribute('aria-label',action);stationToggle.title=action;
+  }
   title.textContent=copy.title;close.setAttribute('aria-label',copy.close);
   if(!dialog.open||closing)return;
   // Keep the scroll position and control focus during asynchronous updates.
@@ -372,14 +374,14 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
   });
   return queue;
  }
- stationToggle.addEventListener('click',()=>{
+ stationToggle?.addEventListener('click',()=>{
   const station=selected(),key=stationKey(network,station.id);cancelView();
   if(update(s=>{
    if(s.stations[key]){removeStationSubscription(s,key);toast.hidden=true;}
    else addStationSubscription(s,network,station);
   })){onOrderChange();sync();}
  });
- button.addEventListener('click',()=>{cancelView();lineNetwork=network;dialog.showModal();render();fetchConfig();if(read(PUSH_KEY,null)?.pendingDelete)sync();});
+ button.addEventListener('click',()=>{cancelView();lineNetwork=network==='renfe'?'renfe':'metro';dialog.showModal();render();fetchConfig();if(read(PUSH_KEY,null)?.pendingDelete)sync();});
  // Keep the native modal (including its focus trap) open until the exit
  // animation completes. Use the current transform even if opening is unfinished.
  function closeDrawer(after){
@@ -413,7 +415,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
  const observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'&&r.target.matches('dialog[open]')))cancelView();});
  observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  function startView(){
-  cancelView();const station=selected(),key=stationKey(network,station.id);
+  cancelView();const station=selected();if(!station||!stationToggle)return;const key=stationKey(network,station.id);
   if(document.hidden||document.querySelector('dialog[open]')||current().stations[key]||current().removed[key])return;
   timer=setTimeout(()=>{
    timer=null;if(document.hidden||document.querySelector('dialog[open]')||stationKey(network,selected().id)!==key)return;

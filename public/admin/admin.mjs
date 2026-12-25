@@ -108,7 +108,11 @@ function mount(){
  panel.id='anden-admin';
  // Only static markup here. All API text is assigned via textContent.
  panel.innerHTML=`
+  <div class="overview-heading"><h2>Состояние сети</h2><small>Время по Мадриду</small></div>
   <div id="networks"></div>
+  <nav class="admin-jump" aria-label="Разделы управления">
+   <a href="#analysis">Происшествия</a><a href="#updates">Обновления</a><a href="#emt">Автобусы EMT</a><a href="#monitor" id="monitor-link">Мониторинг</a>
+  </nav>
   <details id="monitor">
    <summary><span>Мониторинг API<small id="monitor-stamp">Загрузка…</small></span><strong id="monitor-state"></strong></summary>
    <div id="monitor-body">
@@ -134,22 +138,22 @@ function mount(){
   <div class="columns">
    <section id="analysis">
     <div class="eyebrow">Metro · Cercanías</div>
-    <h2>Анализ происшествий</h2>
+    <h2>Происшествия</h2>
     <p>По расписанию: 05:00, 11:00 и 16:30 по Мадриду · GPT-6.2 Sol (medium). Вручную — DeepSeek Flash, возможна плата за запросы.</p>
     <div class="result" role="status">
      <div class="line"><strong id="state"></strong><small id="time"></small></div>
      <p id="message"></p><strong id="count"></strong><div id="sources"></div>
     </div>
     <button id="analyze">Запустить анализ</button>
-    <button class="outline" hidden id="view-changes">Итоги последнего анализа</button>
-    <button class="outline" id="view-current">Все текущие</button>
+    <div class="admin-secondary-actions"><button class="outline" hidden id="view-changes">Итоги анализа</button>
+    <button class="outline" id="view-current">Все объявления</button></div>
     <dialog id="changes" aria-labelledby="changes-title">
      <div class="line"><h2 id="changes-title">Итоги анализа</h2><button aria-label="Закрыть">×</button></div>
      <div class="report-tabs"><button id="tab-diff">Изменения</button><button id="tab-current">Все текущие</button></div>
      <div id="change-list"></div>
     </dialog>
     <form autocomplete="off">
-     <div class="line"><label for="secret">API-ключ</label><span id="configured"></span></div>
+     <h3>Ручной анализ · DeepSeek</h3><div class="line"><label for="secret">API-ключ</label><span class="admin-status" id="configured"></span></div>
      <input type="password" id="secret" autocomplete="off" required spellcheck="false" autocapitalize="none" placeholder="Введи ключ DeepSeek">
      <div class="line"><button id="save" class="outline"></button><button type="button" id="delete">Удалить ключ</button></div>
      <small id="receipt" role="status">Ключ хранится только на сервере.</small>
@@ -157,16 +161,16 @@ function mount(){
    </section>
    <section id="emt">
     <div class="eyebrow">Autobuses · EMT Madrid</div><h2>Прогнозы синих автобусов</h2>
-    <p>Пара приложения MobilityLabs (Protected). Не используй пароль от личного аккаунта. Проверка доступа происходит при открытии автобусного табло.</p>
-    <form id="emt-form" autocomplete="off">
+    <p>Для прогноза EMT в реальном времени подключи приложение MobilityLabs (Protected).</p><div class="result emt-result" role="status"><small>Состояние подключения</small><strong id="emt-state"></strong></div>
+    <form id="emt-form" autocomplete="off"><h3>Данные приложения</h3><small>Не пароль личного аккаунта. Проверка при открытии автобусного табло.</small>
      <label for="emt-client">X-ClientId</label><input id="emt-client" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
      <label for="emt-pass">passKey</label><input id="emt-pass" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
-     <div class="line"><button class="outline" id="emt-save">Сохранить</button><button type="button" id="emt-delete">Удалить</button></div>
-     <small id="emt-state" role="status"></small>
+     <div class="line"><button class="outline" id="emt-save">Сохранить</button><button type="button" class="outline" id="emt-delete">Удалить</button></div>
+     <small>Оба значения хранятся только на сервере. Сохранённые ключи не отображаются.</small>
     </form>
    </section>
    <section id="updates">
-    <div class="eyebrow">Andén</div><h2>Обновление данных</h2>
+    <div class="eyebrow">Andén</div><h2>Обновление данных</h2><p>Управление расписаниями, каталогами и кэшем. Можно обновлять по отдельности.</p>
     <div id="jobs"></div>
     <button class="outline" id="view-catalogue" hidden>Изменения каталогов</button>
     <button id="all">Обновить всё</button>
@@ -182,9 +186,10 @@ function mount(){
   </aside>`;
  $('main').append(panel);
  startMonitor(panel);
+ $('#monitor-link').addEventListener('click',()=>{$('#monitor').open=true;});
  for(const [key,[title,hint]] of Object.entries(labels)){
   const row=document.createElement('div');row.className='job line';
-  row.innerHTML='<div><strong></strong><small></small><span></span></div><button class="outline" type="button">↻</button>';
+  row.innerHTML='<div><strong></strong><small></small><span></span></div><button class="outline" type="button">Обновить</button>';
   row.querySelector('strong').textContent=title;
   row.querySelector('small').textContent=hint;
   const button=row.querySelector('button');button.dataset.job=key;
@@ -362,7 +367,7 @@ function render({networks,jobs,updated,ai,catalogueReport}){
  }
  progress(ai);
  $('#view-changes').hidden=!ai?.report;
- $('#view-current').textContent=`Все текущие · ${ai?.current?.length||0}`;
+ $('#view-current').textContent=`Все объявления · ${ai?.current?.length||0}`;
  if(ai?.state==='running')waiting=true;
  else if(waiting){
   waiting=false;
@@ -374,6 +379,7 @@ function render({networks,jobs,updated,ai,catalogueReport}){
   card.innerHTML='<strong></strong><span></span><small></small>';
   card.querySelector('strong').textContent=title;
   card.querySelector('span').textContent=`Станций: ${n.stations} · Событий: ${n.count}`;
+  card.dataset.stale=String(!!n.stale||!n.updated);
   card.querySelector('small').textContent=[n.stale?'Данные устарели':'',clock(n.updated)].filter(Boolean).join(' · ')||'Нет данных';
   $('#networks').append(card);
  }
@@ -385,8 +391,10 @@ function render({networks,jobs,updated,ai,catalogueReport}){
  }
  const emt=latest.emt||{};
  $('#emt-save').textContent=emt.configured?'Заменить':'Сохранить';$('#emt-delete').hidden=!emt.configured;
+ $('#emt-state').dataset.state=emt.state==='ok'?'success':['missing','untested'].includes(emt.state)?'idle':'error';
  $('#emt-state').textContent=({missing:'Нет данных приложения',untested:'Сохранено, прогноз пока не проверен',ok:'Прогнозы EMT доступны',auth:'EMT не принял авторизацию',quota:'Достигнут лимит запросов',busy:'Много запросов, повторим позже',storage_error:'Не удалось прочитать данные приложения',unavailable:'EMT временно недоступен'})[emt.state]||'Нет данных';
  $('#configured').textContent=ai?.configured?'Ключ сохранён':'Нет ключа';
+ $('#configured').dataset.state=ai?.configured?'success':'idle';
  $('#save').textContent=ai?.configured?'Заменить ключ':'Сохранить ключ';
  $('#delete').hidden=!ai?.configured;
  $('#analyze').textContent=ai?.state==='running'?'Анализируем…':'Запустить анализ';
