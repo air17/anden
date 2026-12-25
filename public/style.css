@@ -226,6 +226,8 @@
 /* Three network tabs share one layout across all boards. Operator marks alone are shared. */
 .network-nav{max-width:580px}.network-nav .nav-label{font:inherit}
 .network-nav .emt-symbol{width:32px;height:24px;max-width:none;object-fit:contain}.network-nav .emt-white,[data-theme=dark] .network-nav .emt-blue{display:none}[data-theme=dark] .network-nav .emt-white{display:block}
+/* Use the original rail artwork as a high-contrast monochrome mark in dark mode. */
+[data-theme=dark] .network-nav .operator-metro,[data-theme=dark] .network-nav .operator-cercanias{filter:grayscale(1) invert(1) contrast(2)}
 .operator-rights{display:block;text-align:center;max-width:100%;font:400 10px/1.45 'DM Sans',system-ui,sans-serif;color:var(--muted);margin:0 auto}
 .station-bottom>#subscription-toggle{align-self:flex-start}
 @media(max-width:720px){.network-nav a{min-width:0;gap:4px;padding:8px 4px}.network-nav .operator-metro{width:28px;object-fit:contain}}

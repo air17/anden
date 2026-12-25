@@ -144,6 +144,18 @@ test('public bus operator sign uses official proportional blue/white artwork wit
  expect(await tab.locator('.emt-blue').evaluate(el=>el.complete&&el.naturalWidth===128&&el.naturalHeight===96&&el.clientWidth/el.clientHeight===4/3)).toBeTruthy();
  await page.locator('#theme-select').selectOption('dark');await expect(tab.locator('.emt-white')).toBeVisible();await expect(tab.locator('.emt-blue')).toBeHidden();
  await expect(page.locator('.legend .blue')).toBeVisible();await expect(page.locator('.legend .green')).toBeVisible();
+ for(const path of ['/bus/','/metro/','/renfe/']){
+  await page.goto(path);
+  const rail=page.locator('.network-nav .operator-metro,.network-nav .operator-cercanias');
+  await expect(rail).toHaveCount(2);
+  await page.locator('#theme-select').selectOption('light');
+  for(const mark of await rail.all()) {await expect(mark).toBeVisible();await expect(mark).toHaveCSS('filter','none');}
+  const sizes=await rail.evaluateAll(els=>els.map(el=>[el.clientWidth,el.clientHeight]));
+  await page.locator('#theme-select').selectOption('dark');
+  for(const mark of await rail.all()) {await expect(mark).toBeVisible();await expect(mark).toHaveCSS('filter','grayscale(1) invert(1) contrast(2)');}
+  expect(await rail.evaluateAll(els=>els.map(el=>[el.clientWidth,el.clientHeight]))).toEqual(sizes);
+ }
+
 });
 
 test('map centering buttons have icon-only faces and localized accessible labels',async({page})=>{
