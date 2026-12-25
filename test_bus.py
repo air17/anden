@@ -114,3 +114,18 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
             r=await self.client.get('/api/bus/arrivals?stop=8_06669')
             self.assertEqual(r.status,200);fetch.assert_awaited_once()
         self.assertEqual(self.ok.board.await_count,1)
+
+
+    async def test_only_non_realtime_oktransit_uses_crtm(self):
+        from oktransit_bus import normalize,instant
+        fixture=json.loads((Path(__file__).parent/'tests/fixtures/bus-oktransit.json').read_text())
+        d=fixture['6_78'];raw=copy.deepcopy(d)
+        raw['arrivals']=[dict(x,isRealTime=False,isDepartureExpectedTimeEarliest=True) for x in raw['arrivals']]
+        with self.assertRaises(ValueError):normalize(raw,'6_78',instant(raw['currentTime']))
+        # Provider converts absence of a precise live forecast to None.
+        self.ok.board.return_value=None
+        p=FIXTURE['6_78'];fallback=bus.normalize(p,'6_78',bus.stamp(p['stopTimes']['actualDate']))
+        with patch.object(bus,'fetch_board',AsyncMock(return_value=fallback)) as fetch:
+            r=await self.client.get('/api/bus/arrivals?stop=6_78')
+            self.assertEqual((await r.json())['source'],'crtm')
+            fetch.assert_awaited_once()

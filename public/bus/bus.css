@@ -33,3 +33,14 @@
 /* Use the exact same public header and selection surface as rail. */
 .bus-search-card.station-panel{padding:20px 24px;border-radius:20px}.bus-search-card .station-label{margin:0 0 10px}.bus-search-card #bus-status:empty{display:none}@media(max-width:350px){.bus-search-card.station-panel{padding:16px}}
 @media(min-width:700px){.bus-shell{max-width:1080px}}
+
+/* Zoom at the top right; compact centered icons at bottom left, clear of
+   attribution. The visual square shrinks but the touch area stays 44px. */
+.map-tools{left:10px;right:auto;top:auto;bottom:14px;flex-direction:row;align-items:center;gap:0;max-width:calc(100% - 24px)}
+.map-target{position:relative;width:44px;height:44px;min-height:44px;padding:0;box-shadow:none;background:transparent;border:0}
+.map-target::before{content:'';position:absolute;inset:4px;pointer-events:none;border:1px solid var(--border);border-radius:10px;background:var(--night-surface,#fff);box-shadow:0 2px 7px #12252f30}
+.map-target:hover::before{border-color:var(--night-soft,#96aaa5)}
+.map-target svg{position:relative;width:18px;height:18px}
+#map-location-note:empty{display:none}
+
+#board-status>.schedule-icon{display:inline-block;width:16px;height:16px;color:var(--night-amber,#875b23);vertical-align:-3px;margin-right:5px;pointer-events:none}

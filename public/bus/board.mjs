@@ -107,6 +107,12 @@ const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Eur
 function syncEMTCredit(){
  $('emt-credit').hidden=!(bikeData||(selected?.network==='6'&&lastBoard?.source==='emt'));
 }
+function unconfirmedIcon(){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [key,value] of Object.entries({class:'schedule-icon',width:'16',height:'16',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
+ path.setAttribute('d','M2 2l20 20M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M16.33 10.17A10 10 0 0 1 19 11.83M2 8.82a15 15 0 0 1 4.18-2.65M10.66 4.07A15 15 0 0 1 22 8.82');
+ svg.append(path);return svg;
+}
 function renderBoard(board){
  syncEMTCredit();
  const list=$('arrivals-list');list.replaceChildren();const fresh=board.arrivals.filter(row=>Number.isFinite(Date.parse(row.at))&&Date.parse(row.at)>=Date.now()-30000);
@@ -115,6 +121,7 @@ function renderBoard(board){
  const prefix=board.source==='ok'?(okLabels[lang]||okLabels.en):forecast?source[0]:source[1];
  if(blue){
   const summary=$('board-status');summary.prepend(document.createTextNode(prefix+' · '));
+  if(!forecast)summary.prepend(unconfirmedIcon());
   if(forecast&&board.outsideHorizon&&!fresh.length)summary.textContent=prefix+' · '+(horizonLabels[lang]||horizonLabels.en)+' · '+label.update+' '+localTime(board.asOf,true);
  }
  for(const row of fresh){const item=make('div','bus-row');const name=make('span','line '+(selected.network==='6'?'blue':'green'),row.line);
