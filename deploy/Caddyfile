@@ -22,7 +22,12 @@ anden.air17.eu.org, anden.204.168.156.180.sslip.io {
     }
     handle {
         root * /srv/anden/current/public
-        @fresh path / /renfe/ /index.html /renfe/index.html /sw.js /manifest.webmanifest /release.txt
+        @metroFallback {
+            path /metro /metro/ /metro/index.html
+            not file /metro/index.html
+        }
+        rewrite @metroFallback /index.html
+        @fresh path / /index.html /metro /metro/ /metro/index.html /renfe/ /renfe/index.html /bus /bus/ /bus/index.html /sw.js /manifest.webmanifest /release.txt
         header @fresh Cache-Control no-cache
         @modules path *.mjs
         header @modules Content-Type "text/javascript; charset=utf-8"
