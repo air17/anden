@@ -2,7 +2,7 @@ import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=96';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
-import {assessPosition} from './location-utils.mjs?v=41';
+import {assessPosition} from './location-utils.mjs?v=42';
 import {chooseLanguage} from './i18n.mjs?v=41';
 import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
@@ -650,6 +650,47 @@ setInterval(()=>{if(!document.hidden)notices?.tick();status();},POLL_MS);
 // Per-tab 14–16 s cadence spreads automatic requests after a common page load.
 // The manual refresh, reconnect and tab-return paths stay immediate.
 setInterval(pollIfVisible,POLL_MS+Math.floor((Math.random()-.5)*2000));
+const nearStationDialog=$('nearby-station-dialog');
+let nearStationAssessment=null;
+const nearbyCopy={
+ es:['Estaciones cercanas','Elige la estación que prefieras. Distancias en línea recta.','Ubicación aproximada; las distancias pueden variar.'],
+ en:['Nearby stations','Choose the station you want. Distances are straight-line estimates.','Approximate location; the distances may vary.'],
+ ru:['Ближайшие станции','Выбери нужную станцию. Расстояние указано по прямой.','Геопозиция приблизительная, расстояния могут отличаться.'],
+ fr:['Gares et stations proches','Choisissez la station souhaitée. Distances à vol d’oiseau.','Position approximative ; les distances peuvent varier.'],
+ uk:['Найближчі станції','Вибери потрібну станцію. Відстань по прямій.','Геопозиція приблизна, відстані можуть відрізнятися.'],
+ zh:['附近车站','请选择需要的车站。距离为直线距离。','定位为估算值，距离可能有偏差。']
+};
+function formatDistance(meters){
+ return new Intl.NumberFormat(lang,{style:'unit',unit:meters>=1000?'kilometer':'meter',
+  maximumFractionDigits:meters>=1000?1:0}).format(meters>=1000?meters/1000:meters);
+}
+function renderNearbyStations(){
+ if(!nearStationAssessment)return;
+ const [title,hint,warning]=nearbyCopy[lang]??nearbyCopy.en;
+ $('nearby-station-title').textContent=title;
+ $('nearby-station-hint').textContent=hint;
+ $('nearby-station-warning').textContent=warning;
+ $('nearby-station-warning').hidden=nearStationAssessment.accuracy<=100;
+ const fragment=document.createDocumentFragment();
+ for(const {station,distance} of nearStationAssessment.choices){
+  const button=el('button','nearby-station-choice');button.type='button';
+  button.dataset.station=String(station.id);
+  const titleRow=el('span','nearby-station-row');
+  titleRow.append(el('strong','',station.name),el('span','nearby-distance',formatDistance(distance)));
+  const lines=el('span','lines');lines.append(...(station.lines||[]).map(badge));
+  button.append(titleRow,lines);
+  button.addEventListener('click',()=>{
+   // A selected alternative is an explicit selection. Do not retain coordinates.
+   nearStationDialog.close();
+   selectStation(stations.find(s=>String(s.id)===String(station.id))??station,true);
+   locationMessage('');
+  });fragment.append(button);
+ }
+ $('nearby-station-list').replaceChildren(fragment);
+}
+$('nearby-station-close').addEventListener('click',()=>nearStationDialog.close());
+nearStationDialog.addEventListener('close',()=>{if(nearStationDialog.open)return;nearStationAssessment=null;$('nearby-station-list').replaceChildren();if(!document.querySelector('dialog[open]'))$('locate').focus({preventScroll:true});});
+nearStationDialog.addEventListener('click',event=>{if(event.target!==nearStationDialog)return;const rect=nearStationDialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)nearStationDialog.close();});
 function locationMessage(message,error=false){$('location-status').hidden=!message;$('location-status').textContent=message;$('location-status').classList.toggle('error',error);}
 async function locateStation(){
  const button=$('locate');if(button.disabled)return;
@@ -665,15 +706,19 @@ async function locateStation(){
   if(!stations.some(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)))await stationsReady;
   if(!stations.some(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)))await loadStations();
   if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
-  let assessment=position?assessPosition(stations,position.coords):{nearest:null,confident:false};
-  if(!assessment.confident){
+  let assessment=position?assessPosition(stations,position.coords):{nearest:null,confident:false,choiceReady:false};
+  if(!assessment.confident&&!assessment.choiceReady){
    locationMessage(t('refiningLocation'));
    position=await getPosition({enableHighAccuracy:true,timeout:15000,maximumAge:0});
    if(revision!==selectionRevision){locationMessage(t('manualChanged'));return;}
    assessment=assessPosition(stations,position.coords);
   }
-  const {nearest,confident}=assessment;
+  const {nearest,confident,choices,accuracy}=assessment;
   if(!nearest){locationMessage(t('failedCoordinates'),true);return;}
+  if(document.querySelector('dialog[open]')){locationMessage('');return;}
+  if(choices.length>1&&accuracy!==null){
+   nearStationAssessment=assessment;renderNearbyStations();nearStationDialog.showModal();locationMessage('');return;
+  }
   if(!confident){locationMessage(t('impreciseLocation'),true);return;}
   selectStation(nearest.station);
   locationMessage('');
@@ -712,7 +757,7 @@ $('language-select').addEventListener('change',event=>{
  if(current)render(current);
  else emptyBoard(navigator.onLine===false||loadError==='source'||loadError==='server'?'failed':'loading');
  $('refresh-label').textContent=t($('refresh').disabled?'refreshing':'refresh');
- showResults();locationMessage($('locate').disabled?t('locating'):'');status();
+ showResults();renderNearbyStations();locationMessage($('locate').disabled?t('locating'):'');status();
 });
 // Resolve cached deep links immediately, then refresh metadata from the catalog.
 if(deepLinkId){

@@ -29,7 +29,7 @@ class Recovery(unittest.TestCase):
                 with patch.object(pub,'ROOT',root), patch.object(pub,'CURRENT',current), patch.object(pub,'switch') as switch:
                     pub.recover()
                 if receipt=='correct': switch.assert_not_called()
-                else: switch.assert_called_once_with(old)
+                else: switch.assert_called_once_with(old, strict=False)
                 self.assertFalse(journal.exists())
 
     def test_tree_identity_excludes_only_public(self):
@@ -64,3 +64,68 @@ class Recovery(unittest.TestCase):
                 self.assertEqual([x.args[0] for x in switch.call_args_list],[new,old])
                 self.assertEqual((root/pub.PENDING).exists(),not rollback_ok)
                 self.assertFalse((new/'public/release.txt').exists())
+
+    def _public_fixture(self, release):
+        for route,name in pub.PUBLIC_ROUTES.items():
+            f=release/'public'/name;f.parent.mkdir(parents=True,exist_ok=True)
+            f.write_bytes(('fixture '+route).encode())
+
+    def test_public_preflight_checks_routes_and_assets(self):
+        with tempfile.TemporaryDirectory() as work:
+            release=Path(work);self._public_fixture(release)
+            self.assertEqual(set(pub.public_files(release)),set(pub.PUBLIC_ROUTES))
+            (release/'public/metro/index.html').unlink()
+            with self.assertRaisesRegex(RuntimeError,'Missing public route: /metro/'):
+                pub.public_files(release)
+            # Rolling back to a release which never shipped Metro is legal.
+            self.assertNotIn('/metro/',pub.public_files(release,strict=False))
+            (release/'public/metro/index.html').write_bytes(b'<script src="/assets/0123456789abcdef0123/app.mjs"></script>')
+            with self.assertRaisesRegex(RuntimeError,'Missing public asset'):
+                pub.public_files(release)
+            asset=release/'public/assets/0123456789abcdef0123/app.mjs'
+            asset.parent.mkdir(parents=True);asset.write_bytes(b'const ok=1;')
+            self.assertEqual(pub.public_files(release)['/assets/0123456789abcdef0123/app.mjs'],b'const ok=1;')
+
+    def test_live_route_404_or_wrong_body_blocks_receipt_and_rolls_back(self):
+        for failure in ('404','wrong-body'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as work:
+                root=Path(work)
+                old=root/('a'*40+'-1-1');new=root/('b'*40+'-2-1')
+                for release in (old,new):self._public_fixture(release)
+                current=root/'current';current.symlink_to(old)
+                def operator_response(route):
+                    from contextlib import nullcontext
+                    data=pub.public_files(current.resolve())[route]
+                    if current.resolve()==new and route=='/metro/':
+                        if failure=='404':raise OSError('404')
+                        data=b'wrong content'
+                    result=Mock(status=200);result.read.side_effect=lambda n:data[:n]
+                    return nullcontext(result)
+                local=Mock();local.__enter__=Mock(return_value=Mock())
+                local.__exit__=Mock(return_value=False)
+                with patch.object(pub,'ROOT',root),patch.object(pub,'CURRENT',current),patch.object(pub.sp,'run'),patch.object(pub,'urlopen',return_value=local),patch.object(pub.json,'load',return_value={'stations':['test']}),patch.object(pub,'open_public',side_effect=operator_response):
+                    with self.assertRaisesRegex(RuntimeError,'Public route verification failed: /metro/'):
+                        pub.activate(new,old,False)
+                self.assertEqual(current.resolve(),old)
+                self.assertFalse((new/'public/release.txt').exists())
+                self.assertFalse((root/pub.PENDING).exists())
+
+    def test_all_live_checks_precede_receipt(self):
+        with tempfile.TemporaryDirectory() as work:
+            from contextlib import nullcontext
+            root=Path(work)
+            old=root/('a'*40+'-1-1');new=root/('b'*40+'-2-1')
+            for release in (old,new):self._public_fixture(release)
+            current=root/'current';current.symlink_to(old)
+            paths=[]
+            def opener(route):
+                self.assertFalse((new/'public/release.txt').exists())
+                result=Mock(status=200)
+                data=pub.public_files(new)[route];result.read.side_effect=lambda n:data[:n]
+                paths.append(route)
+                return nullcontext(result)
+            with patch.object(pub,'ROOT',root),patch.object(pub,'CURRENT',current),patch.object(pub.sp,'run'),patch.object(pub,'urlopen',return_value=nullcontext(Mock())),patch.object(pub.json,'load',return_value={'stations':['test']}),patch.object(pub,'open_public',side_effect=opener):
+                pub.activate(new,old,False)
+            self.assertEqual(set(paths),set(pub.PUBLIC_ROUTES))
+            self.assertEqual(current.resolve(),new)
+            self.assertEqual((new/'public/release.txt').read_text().strip(),new.name.replace('-',' '))

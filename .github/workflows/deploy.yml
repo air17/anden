@@ -105,6 +105,25 @@ jobs:
             result=$(curl -fsS --max-time 5 "https://anden.air17.eu.org/release.txt?run=$GITHUB_RUN_ID&poll=$i" || true)
             if [[ "$result" == "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT" ]]; then
               echo "Verified $result"
+              # Independent production smoke after the receipt, even while the
+              # host is still running a previously installed publisher.
+              set -e
+              base=https://anden.air17.eu.org
+              for path in / /metro/ /renfe/ /bus/ /admin/ /robots.txt /sitemap.xml /sw.js /manifest.webmanifest; do
+                status=$(curl --silent --show-error --max-time 10 --output "${RUNNER_TEMP}/anden-route" --write-out '%{http_code}' \
+                  -H 'Cache-Control: no-cache' "$base$path?release=$GITHUB_SHA")
+                if [[ "$status" != 200 ]]; then
+                  echo "::error::Public route $path returned $status. Check server publisher and rollback."
+                  exit 1
+                fi
+                case "$path" in
+                  /) grep -Fq 'rel="canonical" href="https://anden.air17.eu.org/metro/"' "${RUNNER_TEMP}/anden-route";;
+                  /metro/|/renfe/|/bus/) grep -Fq "rel=\"canonical\" href=\"$base$path\"" "${RUNNER_TEMP}/anden-route";;
+                  /admin/) grep -Fq 'noindex,nofollow' "${RUNNER_TEMP}/anden-route";;
+                  /sitemap.xml) for board in /metro/ /renfe/ /bus/; do grep -Fq "<loc>$base$board</loc>" "${RUNNER_TEMP}/anden-route"; done;;
+                esac
+                echo "Verified public route $path"
+              done
               exit 0
             fi
             sleep 12
