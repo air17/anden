@@ -41,7 +41,7 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  if(process.env.ANDEN_PREVIEW)await page.locator('#monitor').screenshot({path:process.env.ANDEN_PREVIEW});
  await page.locator('#monitor summary').click();
- for(const id of ['network-overview','analysis','updates','emt']){
+ for(const id of ['network-overview','analysis','updates','emt','map-settings']){
   const card=page.locator('#'+id),summary=card.locator(':scope > summary'),body=card.locator(':scope > .admin-card-body');
   await expect(card).toHaveAttribute('open','');await expect(body).toBeVisible();
   await summary.click();await expect(body).toBeHidden();await expect(summary).toBeVisible();
@@ -53,6 +53,14 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  await expect(page).toHaveURL(base+'/admin/#emt');
  await expect(page.locator('dialog[open]')).toHaveCount(0);
+ await expect(page.locator('#map-version')).toHaveValue('2.0.0-beta.6');
+ await expect(page.locator('#map-save')).toBeDisabled();
+ await page.locator('#map-version').selectOption('1.9.4');await page.locator('#map-save').click();
+ await expect(page.locator('#map-summary')).toHaveText('1.9.4');
+ expect(await (await page.request.get(base+'/api/bus/map-config')).json()).toEqual({version:'1.9.4'});
+ await page.reload();await expect(page.locator('#map-version')).toHaveValue('1.9.4');
+ await page.locator('#map-version').selectOption('2.0.0-beta.6');await page.locator('#map-save').click();
+ await expect(page.locator('#map-summary')).toHaveText('2.0.0-beta.6');
  await page.goto(base+'/');
  const link=page.locator('main > #admin-open:last-child');
  await expect(link).toHaveAttribute('href','/admin/');

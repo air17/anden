@@ -1,17 +1,72 @@
 import {bikeLayer} from './bikes.mjs';
 // The map is a progressive enhancement: the board/search never depends on Leaflet or tiles.
+const MODERN='2.0.0-beta.6',LEGACY='1.9.4';
+async function configuredVersion(){
+ try{
+  const res=await fetch('/api/bus/map-config',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+  if(!res.ok)throw Error('map config');
+  const data=await res.json();return data.version===MODERN?MODERN:LEGACY;
+ }catch{return LEGACY;} // Keep the map working when configuration is unavailable.
+}
+function stylesheet(version){
+ const href=version===MODERN?'/bus/vendor/leaflet2/leaflet.css':'/bus/vendor/leaflet.css';
+ const link=document.createElement('link');link.rel='stylesheet';link.href=href;link.dataset.leafletStyle=version;
+ const ready=new Promise((ok,fail)=>{link.onload=ok;link.onerror=fail;});
+ const anchor=document.querySelector('[data-map-style-anchor]');if(anchor)anchor.before(link);else document.head.append(link);
+ return {link,ready};
+}
+async function loadLibrary(version){
+ if(version===MODERN){
+  const lib=await import('/bus/vendor/leaflet2/leaflet.js');
+  if(lib.version!==MODERN)throw Error('unexpected map version');
+  return lib;
+ }
+ if(window.L?.version!==LEGACY)await new Promise((ok,fail)=>{
+  const s=document.createElement('script');s.src='/bus/vendor/leaflet.js';
+  s.onload=ok;s.onerror=()=>{s.remove();fail(Error('Leaflet unavailable'));};document.head.append(s);
+ });
+ if(window.L?.version!==LEGACY)throw Error('unexpected map version');
+ return window.L;
+}
+async function mapEngine(container,callbacks){
+ const version=await configuredVersion();
+ if(!callbacks.visible())return null;
+ let target=container;const pristine=container.cloneNode(false);
+ for(const candidate of version===MODERN?[MODERN,LEGACY]:[LEGACY]){
+  let map=null;
+  for(const old of document.querySelectorAll('link[data-leaflet-style]'))old.remove();
+  const {link,ready}=stylesheet(candidate);
+  let timeout;
+  try{
+   const deadline=new Promise((_,fail)=>{timeout=setTimeout(()=>fail(Error('Map engine timeout')),8000);});
+   const [L]=await Promise.race([Promise.all([loadLibrary(candidate),ready]),deadline]);
+   if(!callbacks.visible()){link.remove();return null;}
+   // Both 1.9 and 2.0 export these constructors; no deprecated factories.
+   map=new L.Map(target,{maxZoom:19,minZoom:6,zoomControl:true,scrollWheelZoom:false});map.setView([40.4168,-3.7038],13);
+   // Keep one visible attribution and send the origin/referrer required by the tile policy.
+   const tiles=new L.TileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+   target.dataset.leafletVersion=candidate;
+   return {L,map,tiles};
+  }catch(error){
+   link.remove();try{map?.remove();}catch{}
+   if(candidate===LEGACY)throw error;
+   if(!callbacks.visible())return null;
+   // A partially initialized 2.0 container must never be reused by 1.9.
+   const clean=pristine.cloneNode(false);
+   target.replaceWith(clean);target=clean;
+  }finally{clearTimeout(timeout);}
+ }
+ return null;
+}
 export async function makeMap(container,stops,callbacks){
- if(!window.L)await new Promise((ok,fail)=>{const s=document.createElement('script');s.src='/bus/vendor/leaflet.js';s.onload=ok;s.onerror=fail;document.head.append(s);});
- if(!callbacks.visible())return null; // Closed while the library was loading.
- const L=window.L;
- const map=L.map(container,{maxZoom:19,minZoom:6,zoomControl:true,scrollWheelZoom:false}).setView([40.4168,-3.7038],13);
- // Keep one visible attribution and send the origin/referrer required by the tile policy.
- const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+ const engine=await mapEngine(container,callbacks);
+ if(!engine)return null;
+ const {L,map,tiles}=engine;
  let errors=0,loaded=false;
  tiles.on('tileload',()=>{loaded=true;callbacks.tileError(false);});
  tiles.on('tileerror',()=>{if(!loaded&&++errors>=2)callbacks.tileError(true);});
  const bikes=bikeLayer(map,L,{lang:callbacks.lang,credit:callbacks.bikeCredit});
- const group=L.layerGroup().addTo(map);let selected=null,raf=0,paused=false,view=null,positionDot=null;
+ const group=new L.LayerGroup().addTo(map);let selected=null,raf=0,paused=false,view=null,positionDot=null;
  function draw(){
   raf=0;if(paused)return;group.clearLayers();const buckets=new Map(),bounds=map.getBounds().pad(.08),z=map.getZoom(),step=z<12?55:z<15?39:z<17?25:17;
   for(const s of stops){
@@ -27,7 +82,7 @@ export async function makeMap(container,stops,callbacks){
    else if(Number.isFinite(s.bearing)){node.innerHTML='<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="white" d="M8 1 14 14 8 11 2 14z"/></svg>';node.firstChild.style.transform='rotate('+s.bearing+'deg)';}
    const size=single?(s.id===selected?29:22):Math.min(43,27+Math.floor(Math.log2(b.length))*2);
    const name=single?(s.network==='6'?'EMT':'Interurbanos')+' '+s.code+' · '+s.name:b.length+' · '+callbacks.stopsText();
-   const marker=L.marker([lat,lon],{title:name,alt:name,zIndexOffset:selected===s.id?500:0,icon:L.divIcon({className:'bus-pin'+(s.id===selected?' selected':''),html:node,iconSize:[size,size],iconAnchor:[size/2,size/2]})}).addTo(group);
+   const marker=new L.Marker([lat,lon],{title:name,alt:name,zIndexOffset:selected===s.id?500:0,icon:new L.DivIcon({className:'bus-pin'+(s.id===selected?' selected':''),html:node,iconSize:[size,size],iconAnchor:[size/2,size/2]})}).addTo(group);
    marker.on('click',()=>{if(single){callbacks.select(s);return;}
     // At a shared interchange physical posts can be at identical coordinates.
     if(z>=18||b.every(x=>Math.abs(x.lat-lat)<.00001&&Math.abs(x.lon-lon)<.00001)){callbacks.choose(b);return;}
@@ -41,7 +96,7 @@ export async function makeMap(container,stops,callbacks){
   focus(s,keepZoom=false){bikes.busPicked();selected=s.id;map.setView([s.lat,s.lon],keepZoom?map.getZoom():Math.max(map.getZoom(),16),{animate:false});paint();},
   near(lat,lon){
    if(positionDot)positionDot.setLatLng([lat,lon]);
-   else positionDot=L.marker([lat,lon],{interactive:false,keyboard:false,zIndexOffset:600,icon:L.divIcon({className:'location-dot',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map);
+   else positionDot=new L.Marker([lat,lon],{interactive:false,keyboard:false,zIndexOffset:600,icon:new L.DivIcon({className:'location-dot',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map);
    map.setView([lat,lon],Math.max(map.getZoom(),16),{animate:false});paint();
   },
   suspend(){bikes.suspend();map.stop();view={center:map.getCenter(),zoom:map.getZoom()};paused=true;},

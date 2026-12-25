@@ -298,7 +298,7 @@ def create_app(http):
     app.router.add_post('/api/admin',admin)
     from bus_service import install_buses
     control=getattr(http,'control',None)
-    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD)  # On demand only.
+    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD,getattr(control,'map_settings',None))  # On demand only.
     install_push(app,http)  # Optional. No worker or private storage until configured.
     app.router.add_route('*','/api',unknown)
     app.router.add_route('*','/api/{tail:.*}',unknown)

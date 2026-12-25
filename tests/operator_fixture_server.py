@@ -83,6 +83,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json(metro_board(scenario))
         if path == '/api/renfe/arrivals':
             return self.json(renfe_board(scenario))
+        if path == '/api/bus/map-config':
+            version=self.headers.get('X-Anden-Test-Map-Version','2.0.0-beta.6')
+            return self.json({'version':version})
         if path.startswith('/api/'):
             return self.json({}, 404)
         if path=='/metro':
