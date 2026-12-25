@@ -48,9 +48,10 @@ jobs:
       - run: node --test test_*.mjs
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --config playwright.fixtures.cjs
       - name: Signed admin launcher on all three boards (isolated local state)
         run: python test_device_browser.py
+      # Keep this last: its test-results directory contains the iOS preview artifacts.
+      - run: npx playwright test --config playwright.fixtures.cjs
       - name: Save localized iOS guide previews
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
