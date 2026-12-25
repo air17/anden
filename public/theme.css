@@ -41,3 +41,35 @@ body>.theme-control{margin:24px auto 0;max-width:400px;border-top:1px solid var(
 .theme-control>div>span{position:absolute;right:13px;top:10px;pointer-events:none}
 #theme-select{appearance:none;max-width:100%;border:1px solid var(--border);border-radius:11px;background:var(--night-surface,white);color:var(--ink);font:inherit;padding:12px 34px 12px 13px;cursor:pointer;min-height:44px}
 #theme-select:focus-visible{outline:3px solid var(--orange,#ec653e);outline-offset:3px}
+
+/* Two related preferences share one quiet surface. Native selects retain
+   keyboard, platform picker and explicit labels in all six languages. */
+.preferences-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:22px 0 0;padding:4px 12px;border:1px solid var(--border);border-radius:16px;background:var(--night-surface,#fff)}
+.preferences-panel :is(.language-control,.theme-control){display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0;padding:8px 0;border:0;max-width:none}
+.preferences-panel .language-control{padding-right:12px;border-right:1px solid var(--border)}
+.preferences-panel .theme-control{padding-left:12px}
+.preferences-panel :is(.language-control,.theme-control) label{min-width:0;gap:6px;color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
+.preferences-panel label svg{flex:none}
+.preferences-panel :is(.language-select-wrap,.theme-control>div){position:relative;max-width:none;min-width:0;width:min(58%,168px)}
+.preferences-panel :is(#language-select,#theme-select){width:100%;min-height:44px;background:var(--night-raised,#f3f4f1);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;padding:10px 24px 10px 12px;text-overflow:ellipsis}
+.preferences-panel :is(.language-select-wrap,.theme-control>div)>span{right:9px;top:11px}
+@media(max-width:600px){
+ .preferences-panel{grid-template-columns:1fr;padding:3px 12px}
+ .preferences-panel .language-control{padding-right:0;border-right:0;border-bottom:1px solid var(--border)}
+ .preferences-panel .theme-control{padding-left:0}
+ .preferences-panel :is(.language-select-wrap,.theme-control>div){width:min(60%,180px)}
+}
+/* Native cross-document view transitions keep the common shell visually
+   anchored while preserving deep links, browser history and board lifecycles. */
+@view-transition{navigation:auto}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+@media(prefers-reduced-motion:no-preference){
+ .shell>.topbar{view-transition-name:anden-header}
+ .shell>.network-nav{view-transition-name:anden-network}
+ .shell>.network-nav a[aria-current=page]{view-transition-name:anden-active}
+ ::view-transition-group(*){animation-duration:180ms;animation-timing-function:ease-out}
+ ::view-transition-old(root){animation:anden-out 130ms ease-out both}
+ ::view-transition-new(root){animation:anden-in 180ms ease-out both}
+ @keyframes anden-out{to{opacity:0}}
+ @keyframes anden-in{from{opacity:0}to{opacity:1}}
+}

@@ -204,3 +204,17 @@ for(const [width,height,theme] of [[320,568,'dark'],[390,844,'light']]){
   }
  });
 }
+test('bus notification panel uses the same localized iOS installation guide',async({page})=>{
+ const requests=await pushEnvironment(page);
+ const drawer=await alerts(page,'/bus/');
+ const activate=drawer.getByRole('button',{name:'Activate push notifications'});
+ await expect(activate).toBeEnabled();
+ await activate.click();
+ await expect(sheet(page)).toBeVisible();
+ await expect(sheet(page)).toContainText('Home Screen');
+ expect(await page.evaluate(()=>window.__pushProbe.permission)).toBe(0);
+ expect(requests).toEqual([]);
+ await sheet(page).getByRole('button',{name:'Done'}).click();
+ await expect(sheet(page)).toBeHidden();
+ await expect(page.locator('#subscriptions-button')).toBeFocused();
+});

@@ -33,6 +33,9 @@
   }
   localize();new MutationObserver(localize).observe(root,{attributes:true,attributeFilter:['lang']});
   const language=document.querySelector('.language-control');
-  if(language)language.after(row);else document.body.append(row);
+  if(language){
+   const group=document.createElement('div');group.className='preferences-panel';
+   language.before(group);group.append(language,row);
+  }else document.body.append(row);
  });
 })();

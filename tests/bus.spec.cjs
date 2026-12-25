@@ -254,3 +254,56 @@ test('compact icon-only map and refresh controls keep translated accessible name
  await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');await map.click();await expect(map).toHaveAttribute('aria-label','Show map');
  await expect(refresh).toHaveAccessibleName('Refresh');const request=page.waitForRequest(r=>r.url().includes('/api/bus/arrivals?'));await refresh.click();await request;
 });
+test('shared preferences, header and bus notification drawer work across all networks',async({page})=>{
+ await data(page);
+ await page.route('**/api/push/config',r=>r.fulfill({json:{enabled:true,publicKey:'AA'}}));
+ await page.addInitScript(()=>{
+  if(!localStorage.getItem('anden-subscriptions-v2'))localStorage.setItem('anden-subscriptions-v2',JSON.stringify({stations:{'metro:410':{name:'Almendrales',lines:['3'],enabled:true}},lines:{},addedLines:{},removedLines:{},removed:{},views:{}}));
+ });
+ await page.goto('/bus/');
+ await expect(page.locator('#bus-selector')).toBeEnabled();
+ const panel=page.locator('.preferences-panel');
+ for(const width of [320,390,1100]){
+  await page.setViewportSize({width,height:800});
+  for(const lang of ['ru','es','en','fr','uk','zh']){
+   await page.locator('#language-select').selectOption(lang);
+   await expect(page.locator('html')).toHaveAttribute('lang',lang);
+   expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   for(const id of ['language-select','theme-select'])expect((await page.locator('#'+id).boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+  const [a,b]=await panel.locator('.language-control,.theme-control').evaluateAll(nodes=>nodes.map(n=>({x:n.offsetLeft,y:n.offsetTop})));
+  if(width<600)expect(b.y).toBeGreaterThan(a.y);else expect(b.x).toBeGreaterThan(a.x);
+ }
+ await page.locator('#language-select').selectOption('en');
+ await page.locator('#theme-select').selectOption('dark');
+ await expect(page.locator('#bus-hero-first')).toHaveText('Your next');await expect(page.locator('#bus-hero-last')).toHaveText('bus');
+ await expect(page.locator('.intro p')).toHaveText('Arrival times for Madrid buses.');
+ await page.locator('#subscriptions-button').click();
+ const drawer=page.locator('#subscriptions-dialog');
+ await expect(drawer).toBeVisible();
+ await expect(drawer.getByRole('link',{name:'Almendrales'})).toBeVisible();
+ await expect(drawer.locator('.subscriptions-tabs button').first()).toHaveAttribute('aria-pressed','true');
+ await drawer.locator('[data-subscription-focus="network:renfe"]').click();
+ await drawer.locator('[data-subscription-focus="add:renfe:C5"]').click();
+ await expect(drawer.locator('[data-subscription-focus="line:renfe:C5"]')).toBeChecked();
+ const stationLink=drawer.getByRole('link',{name:'Almendrales'});
+ await expect(stationLink).toHaveAttribute('href','/?station=410');
+ const navigation=page.waitForRequest(req=>req.isNavigationRequest()&&new URL(req.url()).searchParams.get('station')==='410');
+ await stationLink.click();await navigation;
+ await expect(page.locator('#station-name')).toHaveText('Almendrales');
+ await expect(page).toHaveURL(/\/$/);
+ await expect(page.locator('#theme-select')).toHaveValue('dark');
+ await expect(page.locator('#language-select')).toHaveValue('en');
+ await page.locator('.network-nav a[href="/renfe/"]').click();
+ await expect(page.locator('#subscriptions-button')).toBeVisible();
+ await page.locator('.network-nav a[href="/bus/"]').click();
+ await page.locator('#subscriptions-button').click();
+ await expect(drawer).toBeVisible();
+ await drawer.locator('[data-subscription-focus="network:renfe"]').click();
+ await expect(drawer.locator('[data-subscription-focus="line:renfe:C5"]')).toBeChecked();
+ await page.keyboard.press('Escape');
+ await expect(drawer).toBeHidden();
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(page.locator('.topbar')).toHaveCSS('view-transition-name','none');
+});
