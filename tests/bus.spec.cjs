@@ -48,3 +48,9 @@ test('mobile location offers both co-located networks, no auto-selection until t
  await expect(choices.first().locator('.route-hint').first()).toContainText('→');expect(await choices.first().locator('.route-hint').count()).toBeLessThanOrEqual(3);
  await expect(page.locator('#stop-name')).toHaveText('Select a stop');await choices.nth(1).click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
 });
+
+test('a lone stop opens directly after explicit geolocation',async({page,context})=>{
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:40.461204,longitude:-3.756804});await data(page);await page.goto('/bus/');
+ await page.getByRole('button',{name:'Near me'}).click();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 06012');
+ await expect(page.getByRole('dialog')).not.toBeVisible();await expect(page).toHaveURL(/stop=8_06012/);
+});
