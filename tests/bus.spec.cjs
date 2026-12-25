@@ -185,7 +185,7 @@ async function bikeData(page,{collision=false,stale=false}={}){
  const stations=bikeRaw.stations.data.stations.map(r=>({id:r.station_id,code:r.short_name,name:r.name.replace(/^\d+ - /,''),lat:r.lat,lon:r.lon,virtual:r.is_virtual_station}));
  // Controlled geometry-only collision with actual EMT 5703; operator fixture unchanged.
  if(collision)Object.assign(stations[0],{lat:40.384426,lon:-3.698143});
- const status=bikeRaw.availability.data.stations.map(r=>({id:r.station_id,bikes:r.num_bikes_available,docks:r.num_docks_available,rent:r.is_renting,returns:r.is_returning,installed:r.is_installed,at:stale?now-3600:now-5}));
+ const status=bikeRaw.availability.data.stations.map(r=>({id:r.station_id,bikes:r.num_bikes_available,docks:r.num_docks_available,rent:r.is_renting,returns:r.is_returning,installed:r.is_installed,at:r.last_reported===0?null:stale?now-3600:now-5}));
  await page.route('**/api/bus/bikes/stations',r=>{calls.stations++;return r.fulfill({json:{updated:now,stations}});});
  await page.route('**/api/bus/bikes/availability',r=>{calls.status++;return r.fulfill({json:{updated:now,stations:status}});});
  return calls;
@@ -210,7 +210,7 @@ test('hidden map does not fetch GBFS even when layer normally on; virtual 0 dock
  expect(calls.stations).toBe(0);expect(calls.status).toBe(0);
  await page.getByRole('button',{name:'Show map'}).click();await page.getByRole('button',{name:'Center on my location'}).click();
  await expect(page.locator('.bike-pin.virtual')).toBeVisible();await page.locator('#bike-list').click();await page.locator('#bike-sheet').getByRole('button',{name:/Parking Recoletos/}).click();
- const sheet=page.locator('#bike-sheet');await expect(sheet).toContainText('Virtual station');await expect(sheet).toContainText('Return in zone');await expect(sheet).toContainText('Allowed');
+ const sheet=page.locator('#bike-sheet');await expect(sheet).toContainText('Virtual station');await expect(sheet).toContainText('Return in zone');await expect(sheet).toContainText('Allowed');await expect(sheet).toContainText('System feed updated');await expect(sheet.locator('.bike-metric strong').first()).toHaveText('—');
  await expect(sheet).not.toContainText('Free docks');await expect(sheet).toContainText('Open');expect(calls.status).toBe(1);await expect(page.locator('#stop-kind')).toContainText('5703');
 });
 test('stale GBFS availability does not masquerade as fresh counts',async({page})=>{

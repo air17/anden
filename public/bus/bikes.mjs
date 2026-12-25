@@ -59,18 +59,23 @@ export function bikeLayer(map,L,{lang,credit}){
   finally{if(infoReq===ac)infoReq=null;if(e===epoch){labels();draw();clearTimeout(infoTimer);if(live())infoTimer=setTimeout(information,infoError?60000:1800001);}}
  }
  function render(scroll=false){
-  const s=selected;if(!s)return;const v=t(),r=rows.get(s.id),fresh=!!r&&timely(feedTime,r.at),state=fresh?v[stateLabel(r)]:(statusError?v.unavailable:r?v.stale:statusReq?v.loading:v.unknown);
+  const s=selected;if(!s)return;const v=t(),r=rows.get(s.id),fresh=!!r&&timely(feedTime,r.at);
+  // The live virtual parking feed may report last_reported=0. Its published
+  // rent/return permissions describe the zone, not a timed inventory reading.
+  const feedOnly=!!r&&s.virtual===true&&!r.at&&timely(feedTime,feedTime),access=fresh||feedOnly;
+  const state=access?v[stateLabel(r)]:statusError?v.unavailable:statusReq&&!r?v.loading:r?.at?v.stale:v.unknown;
   const head=el('div','bike-sheet-head'),cap=el('span','bike-caption');cap.innerHTML=icon;cap.append('BiciMAD'+(s.code?' · № '+s.code:''));
-  head.append(cap,el('span','bike-state '+(fresh&&stateLabel(r)==='open'?'good':''),state),closeButton());
+  head.append(cap,el('span','bike-state '+(access&&stateLabel(r)==='open'?'good':''),state),closeButton());
   sheet.replaceChildren(head,el('h3','',s.name));
   const metrics=el('div','bike-metrics');
   function metric(val,name){const cell=el('div','bike-metric');cell.append(el('strong','',val??'—'),el('span','',name));metrics.append(cell);}
   metric(fresh?r.bikes:null,v.bikes);
-  if(s.virtual===true)metric(fresh&&r.installed!=null&&r.returns!=null?(r.installed&&r.returns?v.allowed:v.denied):null,v.zone);
+  if(s.virtual===true)metric(access&&r.installed!=null&&r.returns!=null?(r.installed&&r.returns?v.allowed:v.denied):null,v.zone);
   else metric(fresh?r.docks:null,v.docks);
   sheet.append(metrics);
-  const last=r?.at?new Intl.DateTimeFormat(lang(),{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(r.at*1000)):'';
-  const meta=[s.virtual===true?v.virtual:'',last?v.updated+' · '+last:''].filter(Boolean).join(' · ');if(meta)sheet.append(el('small','bike-stamp',meta));
+  const when=r?.at||(feedOnly?feedTime:0);
+  const last=when?new Intl.DateTimeFormat(lang(),{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(when*1000)):'';
+  const meta=[s.virtual===true?v.virtual:'',last?(feedOnly?v.feedUpdate:v.updated)+' · '+last:''].filter(Boolean).join(' · ');if(meta)sheet.append(el('small','bike-stamp',meta));
   frame(scroll);
  }
  function schedule(){clearTimeout(timer);if(live()&&selected)timer=setTimeout(()=>{if(live()&&selected)void availability();},30000);}
