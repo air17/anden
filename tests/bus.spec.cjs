@@ -60,7 +60,7 @@ test('station bell aligns with first line row on narrow Metro and Cercanías lay
  }
 });
 test('direct number/name autocomplete works without the map, including ambiguous networks',async({page})=>{
- await data(page);await page.route('**/bus/vendor/leaflet.js',r=>r.abort());
+ await data(page);await page.route('**/bus/vendor/**/leaflet.js',r=>r.abort());await page.route('**/bus/vendor/leaflet.js',r=>r.abort());
  await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
  await expect(page.locator('#locate-stop')).toBeEnabled();await expect(page.locator('#bus-status')).toBeEmpty();await page.locator('#bus-selector').click();const q=page.getByRole('combobox',{name:'FIND A STOP'});
  await q.fill('2044');const choices=page.getByRole('option');await expect(choices.filter({hasText:'EMT'}).first()).toBeVisible();await expect(choices.filter({hasText:'Interurban'}).first()).toBeVisible();
@@ -358,4 +358,31 @@ test('public transport routes have canonical metadata and sitemap, admin is noin
  const sitemap=await (await request.get('/sitemap.xml')).text();for(const route of ['/metro/','/renfe/','/bus/'])expect(sitemap).toContain('<loc>'+origin+route+'</loc>');
  expect(sitemap).not.toContain('/admin/');expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap: '+origin+'/sitemap.xml');
  expect(await (await request.get('/admin/')).text()).toContain('noindex,nofollow');
+});
+test('loads exactly the globally chosen map library and styles',async({page},testInfo)=>{
+ await data(page);const requested=[];
+ page.on('request',req=>requested.push(new URL(req.url()).pathname));
+ await page.goto('/bus/?stop=6_510');
+ const expected=testInfo.project.name==='legacy-map'?'1.9.4':'2.0.0-beta.6';
+ await expect(page.locator('#bus-map')).toHaveAttribute('data-leaflet-version',expected);
+ await expect(page.locator('.bus-pin.selected')).toBeVisible();
+ expect(requested.filter(p=>p.endsWith('/leaflet.js'))).toEqual([expected==='1.9.4'?'/bus/vendor/leaflet.js':'/bus/vendor/leaflet2/leaflet.js']);
+ expect(requested.filter(p=>p.endsWith('/leaflet.css'))).toEqual([expected==='1.9.4'?'/bus/vendor/leaflet.css':'/bus/vendor/leaflet2/leaflet.css']);
+});
+test('failed modern engine loads legacy without blocking schedule or stop search',async({page})=>{
+ await data(page);await page.route('**/api/bus/map-config',r=>r.fulfill({json:{version:'2.0.0-beta.6'}}));
+ await page.route('**/bus/vendor/leaflet2/leaflet.js',r=>r.abort());
+ await page.goto('/bus/?stop=6_510');
+ await expect(page.locator('#bus-map')).toHaveAttribute('data-leaflet-version','1.9.4');
+ await expect(page.locator('.bus-pin.selected')).toBeVisible();
+ await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
+ await expect(page.locator('link[data-leaflet-style]')).toHaveCount(1);
+ await expect(page.locator('link[data-leaflet-style]')).toHaveAttribute('data-leaflet-style','1.9.4');
+});
+test('collapsed map does not request configuration or either library',async({page})=>{
+ await data(page);await page.addInitScript(()=>localStorage.setItem('anden-bus-map','closed'));
+ const requests=[];page.on('request',r=>requests.push(new URL(r.url()).pathname));
+ await page.goto('/bus/?stop=6_510');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
+ await expect(page.locator('#bus-map')).toBeHidden();
+ expect(requests.some(p=>p.includes('leaflet')||p==='/api/bus/map-config')).toBe(false);
 });

@@ -403,6 +403,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urlsplit(self.path)
         control = getattr(self.server,'control',None)
+        if parsed.path=='/api/bus/map-config':
+            from map_settings import MODERN
+            return self.json_response(200,{'version':control.map_settings.current() if control else MODERN})
         if control and parsed.path.startswith('/api/'):
             control.reload()
             if parsed.path in ('/api/stations','/api/renfe/stations'):

@@ -16,7 +16,7 @@ export function bikeLayer(map,L,{lang,credit}){
  // Dedicated Leaflet pane: pixel y, selection and clustering can never put
  // bicycles over the ordinary bus markerPane (600).
  const pane=map.createPane('biciStations');pane.style.zIndex='550';
- const markers=L.layerGroup().addTo(map);
+ const markers=new L.LayerGroup().addTo(map);
  let enabled=true,paused=false,infos=[],infoAt=0,rows=new Map(),feedTime=0,statusAt=0;
  let infoError=false,statusError=false,infoReq=null,statusReq=null,timer=0,infoTimer=0,selected=null,listed=null,visible=[],epoch=0;
  try{enabled=localStorage.getItem('anden-bici-layer')!=='off';}catch{}
@@ -97,7 +97,7 @@ export function bikeLayer(map,L,{lang,credit}){
    const s=b[0],n=b.length,lat=b.reduce((v,a)=>v+a.lat,0)/n,lon=b.reduce((v,a)=>v+a.lon,0)/n,chosen=selected&&b.some(x=>x.id===selected.id);
    const node=el('span','bike-pin-face');node.innerHTML=icon;if(n>1)node.append(el('small','bike-group-count',String(n)));
    const title=n===1?'BiciMAD · '+s.code+' · '+s.name:'BiciMAD × '+n;
-   const m=L.marker([lat,lon],{pane:'biciStations',keyboard:true,title,alt:title,icon:L.divIcon({className:'bike-pin'+(chosen?' picked':'')+(s.virtual&&n===1?' virtual':''),html:node,iconSize:[18,18],iconAnchor:[9,9]})}).addTo(markers);
+   const m=new L.Marker([lat,lon],{pane:'biciStations',keyboard:true,title,alt:title,icon:new L.DivIcon({className:'bike-pin'+(chosen?' picked':'')+(s.virtual&&n===1?' virtual':''),html:node,iconSize:[18,18],iconAnchor:[9,9]})}).addTo(markers);
    m.on('click',()=>{if(n===1)pick(s);else if(z<16)map.setView([lat,lon],Math.min(18,z+2));else list(b);});
   }
  }

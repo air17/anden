@@ -27,6 +27,10 @@ class ControlTest(unittest.TestCase):
         self.assertFalse(self.device.authorize(self.signed('analyze',value)))
         self.assertTrue(self.device.authorize(self.signed('analyze')))
         self.assertTrue(self.device.authorize(self.signed('deleteKey')))
+        requested=self.signed('setMapVersion','1.9.4')
+        self.assertFalse(self.device.authorize(dict(requested,token='2.0.0-beta.6')))
+        self.assertTrue(self.device.authorize(requested))
+        self.assertFalse(self.device.authorize(requested))
     def test_device(self):
         self.assertFalse(self.device.authorize(self.signed()))
         self.assertFalse(self.device.authorize(self.signed('enroll','a'*43)))

@@ -8,7 +8,7 @@ const labels={
  board:['Табло','Сбросить кэш прогнозов обеих сетей']
 };
 const clock=value=>value?new Intl.DateTimeFormat('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value)):'';
-let invitation=takeInvitation(),send,busy=false,timer,latest;
+let invitation=takeInvitation(),send,busy=false,timer,latest,shownMapVersion;
 
 const metricNumber=n=>n.toLocaleString('ru-RU');
 const percent=(n,total)=>total?(100*n/total).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'—';
@@ -114,7 +114,7 @@ function mount(){
    <div id="networks" class="admin-card-body"></div>
   </details>
   <nav class="admin-jump" aria-label="Разделы управления">
-   <a href="#analysis">Происшествия</a><a href="#updates">Обновления</a><a href="#emt">Автобусы EMT</a><a href="#monitor" id="monitor-link">Мониторинг</a>
+   <a href="#analysis">Происшествия</a><a href="#updates">Обновления</a><a href="#emt">Автобусы EMT</a><a href="#map-settings">Карта</a><a href="#monitor" id="monitor-link">Мониторинг</a>
   </nav>
   <details id="monitor">
    <summary><span>Мониторинг API<small id="monitor-stamp">Загрузка…</small></span><strong id="monitor-state"></strong></summary>
@@ -184,6 +184,16 @@ function mount(){
      <div id="catalogue-list"></div>
     </dialog>
    </div></details>
+   <details id="map-settings" class="admin-card" open>
+    <summary><span class="admin-card-heading"><span class="eyebrow">Autobuses · BiciMAD</span><span class="admin-card-title">Версия карты</span></span><span id="map-summary" class="admin-card-status"></span></summary>
+    <div class="admin-card-body">
+     <p>Применяется для всех посетителей при следующей загрузке карты. Версию 1.9.4 можно вернуть без нового релиза.</p>
+     <label class="map-version-label" for="map-version">Leaflet</label>
+     <select id="map-version"><option value="2.0.0-beta.6">2.0 beta.6 · новая</option><option value="1.9.4">1.9.4 · стабильная</option></select>
+     <button id="map-save" type="button">Применить версию</button>
+     <small id="map-version-status" role="status"></small>
+    </div>
+   </details>
   </div>
   <aside id="run-progress" hidden>
    <div role="status" aria-atomic="true"><div class="line"><strong></strong><span></span></div><p></p></div>
@@ -216,6 +226,8 @@ function mount(){
  $('#tab-diff').onclick=()=>showChanges(latest.ai);
  $('#changes button').onclick=()=>$('#changes').close();
  $('#secret').oninput=controls;
+ $('#map-version').onchange=controls;
+ $('#map-save').onclick=()=>request('setMapVersion',$('#map-version').value);
  $('#emt-form').onsubmit=e=>{
   e.preventDefault();if($('#emt-save').disabled)return;
   const raw=JSON.stringify({clientId:$('#emt-client').value.trim(),passKey:$('#emt-pass').value.trim()});
@@ -270,6 +282,8 @@ function controls(){
  $('#secret').disabled=running||!ai;
  $('#emt-save').disabled=busy||!$('#emt-client').value.trim()||!$('#emt-pass').value.trim();
  $('#emt-delete').disabled=busy;
+ $('#map-version').disabled=busy;
+ $('#map-save').disabled=busy||!latest.mapVersion||$('#map-version').value===latest.mapVersion;
  $('#all').disabled=busy||Object.values(jobs).includes('running');
  for(const button of document.querySelectorAll('[data-job]'))button.disabled=busy||jobs[button.dataset.job]==='running';
 }
@@ -384,8 +398,11 @@ function renderBusStatus(bus){
  badge.textContent=railWarning?'Есть сбои или устаревшие данные':unchecked?'Не все источники проверены':'Актуально';
  badge.dataset.warn=String(railWarning);
 }
-function render({networks,jobs,updated,ai,catalogueReport,bus}){
- if(!$('#anden-admin'))mount();
+function render({networks,jobs,updated,ai,catalogueReport,bus,mapVersion}){
+ if(!$('#anden-admin')){shownMapVersion=undefined;mount();}
+ if(mapVersion&&shownMapVersion!==mapVersion){$('#map-version').value=mapVersion;shownMapVersion=mapVersion;}
+ $('#map-summary').textContent=mapVersion||'Нет данных';
+ $('#map-version-status').textContent=mapVersion?'Используется Leaflet '+mapVersion:'Версия пока неизвестна';
  const view=$('#view-catalogue');
  view.hidden=!catalogueReport;
  if(catalogueReport)view.textContent=`Последние изменения каталогов · ${catalogueReport.items.length}`;

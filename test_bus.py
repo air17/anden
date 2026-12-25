@@ -4,6 +4,8 @@ import gzip
 import json
 from pathlib import Path
 import unittest
+import tempfile
+from map_settings import MapSettings,MODERN,LEGACY
 from unittest.mock import patch, AsyncMock
 
 from aiohttp import web
@@ -33,7 +35,7 @@ class BusOperatorTests(unittest.TestCase):
 
 class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.status=bus.BusStatus();app=web.Application();bus.install_buses(app,bus_status=self.status);self.client=TestClient(TestServer(app));await self.client.start_server()
+        self.status=bus.BusStatus();d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.map_settings=MapSettings(d.name);app=web.Application();bus.install_buses(app,bus_status=self.status,map_settings=self.map_settings);self.client=TestClient(TestServer(app));await self.client.start_server()
     async def asyncTearDown(self):await self.client.close()
     async def test_complete_compressed_snapshot(self):
         res=await self.client.get('/api/bus/stops');self.assertEqual(res.status,200)
@@ -79,3 +81,14 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('bad source',str(result))
         import time
         self.assertEqual(self.status.snapshot(time.time()+301)['bus_emt']['state'],'old')
+
+
+    async def test_public_map_version_updates_without_touching_transport_data(self):
+        for version in (MODERN,LEGACY,MODERN):
+            self.map_settings.configure(version)
+            with patch.object(bus,'fetch_board',AsyncMock()) as fetch:
+                r=await self.client.get('/api/bus/map-config')
+                self.assertEqual(await r.json(),{'version':version})
+                self.assertEqual(r.headers['Cache-Control'],'no-store')
+                fetch.assert_not_called()
+        self.assertEqual(MapSettings(self.map_settings.path.parent).current(),MODERN)

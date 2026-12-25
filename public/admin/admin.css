@@ -172,3 +172,10 @@ header{flex-wrap:wrap;gap:8px}header nav{gap:16px;flex-wrap:wrap}header nav a{mi
 #networks .bus_emt strong:before{background:#176bc4}
 #networks .bus_regional strong:before{background:#219161}
 #networks>div.bus_emt,#networks>div.bus_regional{gap:4px 8px;min-width:0}
+
+#map-settings{grid-area:map-settings}
+.columns{grid-template-areas:'analysis updates' 'analysis emt' 'analysis map-settings'}
+.admin-jump{grid-template-columns:repeat(5,minmax(0,1fr))}
+.map-version-label{display:block;margin:14px 0 6px}
+#map-version{width:100%;font:inherit;min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:11px;background:var(--night-raised,#f9faf9);color:var(--ink);margin-bottom:10px}
+@media(max-width:760px){.columns{grid-template-areas:'analysis' 'updates' 'emt' 'map-settings'}.admin-jump{grid-template-columns:repeat(2,minmax(0,1fr))}}

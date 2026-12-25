@@ -11,6 +11,7 @@ from threading import Lock
 
 from aiohttp import ClientSession, ClientTimeout, ClientError, web
 from emt_provider import Provider
+from map_settings import MODERN
 
 CATALOGUE = Path(__file__).parent / 'data/bus-catalogue.json.gz'
 UPSTREAM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php'
@@ -112,7 +113,7 @@ class BusStatus:
             return result
 
 
-def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None):
+def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None):
     from bicimad import install_bikes
     install_bikes(app)
     emt=Provider(emt_settings)
@@ -124,6 +125,8 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         return {f'{r[0][0]}_{r[1]}' for r in stops if r[1]}
     def response(data,status=200):
         return web.json_response(data,status=status,headers={'Cache-Control':'no-store'})
+    async def map_config(request):
+        return response({'version':map_settings.current() if map_settings else MODERN})
     async def catalogue(request):
         return web.FileResponse(CATALOGUE,headers={'Content-Type':'application/json','Content-Encoding':'gzip',
                         'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
@@ -177,6 +180,7 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         for task in tasks:task.cancel()
         if tasks:await asyncio.gather(*tasks,return_exceptions=True)
         if session is not None:await session.close()
+    app.router.add_get('/api/bus/map-config',map_config)
     app.router.add_get('/api/bus/stops',catalogue)
     app.router.add_get('/api/bus/arrivals',arrivals)
     app.on_cleanup.append(close)
