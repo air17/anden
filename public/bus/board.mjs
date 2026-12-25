@@ -6,16 +6,17 @@ const $=id=>document.getElementById(id);
 let pref='auto';try{pref=JSON.parse(localStorage.getItem('anden-language'))||'auto';}catch{}
 if(!langs.includes(pref))pref='auto';
 let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',lastBoard=null,seq=0,controller=null,timer=null,loading=true,loadFailed=false;
-let geoEpoch=0,nearStops=[],sourceDates={};
+let geoEpoch=0,nearStops=[],sourceDates={},hasUserSelection=false,pickerFromMap=false;
 function showDates(){const items=Object.entries(sourceDates).filter(([k,v])=>['6','8'].includes(k)&&/^\d{8}$/.test(v));$('source-dates').textContent=items.map(([k,v])=>(k==='6'?'EMT':label.regional)+' · '+v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6)).join(' / ');}
 let bikeData=false;
 const originalURL=new URL(location.href);
-const mapView=mapPanel({stops:()=>stops,select:choose,cluster:items=>openPicker(items),bikeCredit:present=>{bikeData=present;$('bike-credit').hidden=!present;syncEMTCredit();},lang:()=>lang,labels:()=>label});
+const mapView=mapPanel({stops:()=>stops,select:s=>choose(s,true,true,'map'),cluster:items=>openPicker(items),bikeCredit:present=>{bikeData=present;$('bike-credit').hidden=!present;syncEMTCredit();},lang:()=>lang,labels:()=>label});
 function applyLang(){
  lang=pref==='auto'?(navigator.languages||[navigator.language]).map(l=>l.split('-')[0]).find(l=>langs.includes(l))||'en':pref;
  label=dictionary(lang);document.documentElement.lang=lang;$('selector-label').textContent=bikeText(lang).stopLabel;
  const geo=$('locate-stop');geo.title=label.near;geo.setAttribute('aria-label',label.near);$('picker-close').setAttribute('aria-label',nearbyLabels[lang][1]);
  document.querySelectorAll('[data-b]').forEach(e=>{e.textContent=label[e.dataset.b];});
+ const reload=$('bus-refresh');reload.title=label.refresh;reload.setAttribute('aria-label',label.refresh);
  document.title='Andén · '+label.bus;$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
  if(selected){header();if(lastBoard)renderBoard(lastBoard);else $('board-status').textContent=controller?label.incoming:label.unavailable;}
  if(stops.length){if($('bus-picker').open)show(results,searchKind);else clearSearchStatus();}
@@ -34,7 +35,7 @@ function show(list,reason='query'){
  for(const [i,s] of list.entries()){
   const b=make('button');b.type='button';b.id='bus-option-'+i;b.tabIndex=-1;b.setAttribute('role','option');b.setAttribute('aria-selected','false');
   b.append(make('span','bus-result-name',s.name),make('span','bus-result-meta',summary(s)));
-  b.addEventListener('click',()=>choose(s));box.append(b);
+  b.addEventListener('click',()=>chooseFromPicker(s));box.append(b);
  }
  box.hidden=!list.length;$('bus-search').setAttribute('aria-expanded',String(!!list.length));
  const key=reason==='near'?'nearby':reason==='cluster'?'chooseMatch':'matches';
@@ -47,7 +48,7 @@ $('bus-search').addEventListener('keydown',e=>{
  if(e.key==='Escape'){hide();clearSearchStatus();return;}
  if(!results.length)return;
  if(e.key==='Enter'){e.preventDefault();const n=Number($('bus-search').value);const exact=/^\d+$/.test($('bus-search').value.trim())?results.filter(s=>s.code&&Number(s.code)===n):[];
-  if(active>=0)choose(results[active]);else if(results.length===1||exact.length===1)choose(exact[0]||results[0]);return;}
+  if(active>=0)chooseFromPicker(results[active]);else if(results.length===1||exact.length===1)chooseFromPicker(exact[0]||results[0]);return;}
  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();
  active=(active<0?(e.key==='ArrowDown'?0:results.length-1):(active+(e.key==='ArrowDown'?1:-1)+results.length)%results.length);
  const options=$('bus-options').children;for(let i=0;i<options.length;i++)options[i].setAttribute('aria-selected',String(i===active));
@@ -56,7 +57,7 @@ $('bus-search').addEventListener('keydown',e=>{
 function initialResults(){return [...(selected?[selected]:[]),...stops.filter(s=>s!==selected).slice(0,24)];}
 function openPicker(items=null){
  if(!stops.length)return;
- $('bus-search').value='';show(items||initialResults(),items?'cluster':'initial');
+ pickerFromMap=!!items;$('bus-search').value='';show(items||initialResults(),items?'cluster':'initial');
  if(!$('bus-picker').open)$('bus-picker').showModal();
  $('bus-search').focus();
 }
@@ -66,11 +67,14 @@ $('bus-picker').addEventListener('close',()=>{hide();$('bus-search').value='';})
 $('bus-picker').addEventListener('click',e=>{if(e.target!==e.currentTarget)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();});
 function header(){const s=selected;const name=s.id==='6_785'&&s.name==='AV.CORDOBA Nº 19'?'Av. Córdoba, 19':s.name;
  $('current-name').removeAttribute('data-b');$('current-name').textContent=name;$('current-code').textContent=kind(s)+(s.code?' · № '+s.code:'');$('current-code').dataset.network=s.network;$('bus-selector').title=kind(s)+' · '+s.code+' · '+name;$('stop-kind').textContent=kind(s)+(s.code?' · № '+s.code:'');$('stop-name').textContent=s.name;$('bus-refresh').hidden=!liveCode(s);const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
-function choose(s,scroll=true,explicit=true){
+function chooseFromPicker(s){choose(s,true,true,pickerFromMap?'map':'selector');}
+function choose(s,scroll=true,explicit=true,origin='other'){
+ const collapse=explicit&&(origin==='map'||(origin==='selector'&&hasUserSelection));
+ if(explicit)hasUserSelection=true;
  if($('bus-picker').open)$('bus-picker').close();
  if(explicit)try{localStorage.setItem('anden-bus-last-stop',s.id);}catch{}
  ++geoEpoch;$('locate-stop').disabled=false;if($('near-dialog').open)$('near-dialog').close();hide();clearSearchStatus();selected=s;lastBoard=null;$('bus-search').value='';$('directions').open=false;
- if(explicit){const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);}header();mapView.pick(s);void refresh();
+ if(explicit){const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);}header();mapView.pick(s,{collapse,persist:explicit});void refresh();
  if(scroll&&matchMedia('(max-width:720px)').matches)$('bus-board').scrollIntoView({block:'start',behavior:'instant'});
 }
 const sourceLabels={
@@ -150,7 +154,7 @@ async function load(){
  try{const res=await fetch('/api/bus/stops');if(!res.ok)throw Error('catalogue');const catalogue=await res.json();stops=parseStops(catalogue);sourceDates=catalogue.sources||{};showDates();if(!stops.length)throw Error('empty');
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else clearSearchStatus();
  $('bus-selector').disabled=false;let saved='';try{saved=localStorage.getItem('anden-bus-last-stop')||'';}catch{}
- const first=initialStop(stops,originalURL.searchParams.get('stop'),saved);if(first)choose(first,false,false);
+ hasUserSelection=stops.some(s=>s.id===saved);const first=initialStop(stops,originalURL.searchParams.get('stop'),saved);if(first)choose(first,false,false);
  // Start map last; map assets/tiles can fail without blocking typed lookup.
  void mapView.ready();
  }catch{loadFailed=true;$('bus-status').textContent=label.fail;$('retry-stops').hidden=false;}finally{loading=false;}
