@@ -52,7 +52,9 @@ export async function setupAdmin(){
   await request('status');
  }catch{return;}
  const link=document.createElement('a');
- link.id='admin-open';link.className='aa-launch';link.lang='ru';link.href='/admin/';
- link.textContent='Управление';
+ link.id='admin-open';link.className='aa-launch';link.href='/admin/';
+ const labels={es:'Panel de administración',en:'Admin panel',fr:'Panneau d’administration',ru:'Админ-панель',uk:'Адмін-панель',zh:'管理面板'};
+ const localize=()=>{const lang=document.documentElement.lang.split('-')[0];link.lang=Object.hasOwn(labels,lang)?lang:'en';link.textContent=labels[link.lang];};
+ localize();new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  document.querySelector('main').append(link);
 }

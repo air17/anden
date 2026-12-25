@@ -18,11 +18,10 @@ test('blue board distinguishes official predictions from unconfirmed CRTM times'
  await data(page);let source='emt';const now=new Date().toISOString();
  await page.route('**/api/bus/arrivals?*',r=>r.fulfill({json:{source,stop:'6_78',asOf:now,arrivals:[{at:new Date(Date.now()+71000).toISOString(),line:'45',destination:'REINA VICTORIA'}]}}));
  await page.goto('/bus/?stop=6_510');
- const labels=page.locator('#board-status');await expect(labels).toContainText('EMT estimate');await expect(labels).toContainText('Powered by EMT de Madrid');
+ const labels=page.locator('#board-status');await expect(labels).toContainText('EMT estimate');await expect(labels).not.toContainText('Powered by');await expect(page.locator('#emt-credit a')).toHaveText('Powered by EMT de Madrid');await expect(page.locator('#emt-credit')).toBeVisible();
  await expect(page.locator('#arrivals-list')).toContainText('REINA VICTORIA');await expect(labels.getByRole('link')).toHaveCount(0);
  source='crtm';await page.locator('#bus-refresh').click();
- await expect(labels).toContainText('CRTM time · unconfirmed');await expect(labels.getByRole('link')).toHaveText('Check EMT · stop 78');
- await expect(labels.getByRole('link')).toHaveAttribute('href','https://www.emtmadrid.es/EMTBUS/MiBus');
+ await expect(labels).toContainText('CRTM time · unconfirmed');await expect(labels.getByRole('link')).toHaveCount(0);await expect(page.locator('#emt-credit')).toBeHidden();
  await expect(labels).not.toContainText('EMT estimate');
 });
 test('all three public tabs navigate between networks without bus startup on rail pages',async({page})=>{
@@ -42,7 +41,7 @@ test('all three public tabs navigate between networks without bus startup on rai
   await expect(page.locator('.network-nav a[aria-current=page]')).toHaveAttribute('href','/bus/');
   await expect(page.locator('meta[name=robots][content*=noindex]')).toHaveCount(0);
   await expect(page.locator('.github-link + .operator-rights')).toContainText('EMT Madrid');
-  await expect(page.locator('.bus-footer')).toContainText('Powered by CRTM');
+  await expect(page.locator('.bus-credits a').first()).toHaveText('Powered by CRTM');
   await page.locator('.network-nav a[href="'+route+'"]').click();await expect(page.locator('.network-nav a[aria-current=page]')).toHaveAttribute('href',route);
  }
 });
@@ -62,7 +61,7 @@ test('station bell aligns with first line row on narrow Metro and Cercanías lay
 test('direct number/name autocomplete works without the map, including ambiguous networks',async({page})=>{
  await data(page);await page.route('**/bus/vendor/leaflet.js',r=>r.abort());
  await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
- await expect(page.locator('#bus-status')).toContainText('13');const q=page.getByRole('combobox',{name:'FIND A STOP'});
+ await expect(page.locator('#locate-stop')).toBeEnabled();await expect(page.locator('#bus-status')).toBeEmpty();const q=page.getByRole('combobox',{name:'FIND A STOP'});
  await q.fill('2044');const choices=page.getByRole('option');await expect(choices.filter({hasText:'EMT'}).first()).toBeVisible();await expect(choices.filter({hasText:'Interurban'}).first()).toBeVisible();
  await q.press('Enter');await expect(page.locator('#stop-name')).toHaveText('Select a stop');await choices.filter({hasText:'Interurban'}).first().click();await expect(page.locator('#stop-kind')).toContainText('2044');
  await q.fill('canovas del castillo');await expect(page.getByRole('option').filter({hasText:'№ 78'}).first()).toBeVisible();
@@ -152,4 +151,13 @@ test('map centering buttons have icon-only faces and localized accessible labels
   for(const name of names){const b=page.getByRole('button',{name,exact:true});await expect(b).toBeVisible();await expect(b).toHaveAttribute('title',name);await expect(b).toHaveText('');
    const box=await b.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);}
  }
+});
+
+test('the timetable keeps its source and dates without catalogue clutter or external checking links',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');await expect(page.locator('#arrivals-list .bus-row').first()).toBeVisible();
+ const notice=page.locator('#board-status');await expect(notice).toContainText('CRTM time · unconfirmed');await expect(notice.locator('a')).toHaveCount(0);
+ await expect(page.locator('#arrivals-list small').filter({hasText:'CRTM time'})).toHaveCount(0);
+ await expect(page.locator('#bus-status')).toBeEmpty();await expect(page.locator('#source-dates')).toBeHidden();
+ const credit=page.locator('.bus-credits');await expect(credit.locator('a').first()).toHaveAttribute('href','https://www.crtm.es/');
+ await credit.locator('summary').click();await expect(page.locator('#source-dates')).toContainText('2026-');await expect(credit.getByRole('link',{name:'LDA · CRTM'})).toBeVisible();
 });

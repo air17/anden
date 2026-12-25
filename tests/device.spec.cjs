@@ -12,6 +12,10 @@ test('no admin control or unsigned management access for visitors',async({page})
  await page.goto(base,{waitUntil:'domcontentloaded'});
  await expect(page.locator('html')).toHaveAttribute('data-started','true');
  await expect(page.locator('#admin-open')).toHaveCount(0);
+ await page.goto(base+'/bus/',{waitUntil:'domcontentloaded'});
+ await page.locator('#language-select').selectOption('fr');await expect(page.locator('html')).toHaveAttribute('lang','fr');
+ await page.evaluate(async()=>{const {setupAdmin}=await import('/device.mjs?v=54');await setupAdmin();}); // wait for the public visitor's real device lookup
+ await expect(page.locator('#admin-open')).toHaveCount(0);
  const res=await page.request.post(base+'/api/admin',{headers:{Origin:new URL(base).origin},data:{action:'status'}});
  expect(res.status()).toBe(403);
  await page.goto(base+'/admin/');
@@ -42,8 +46,14 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.goto(base+'/');
  const link=page.locator('main > #admin-open:last-child');
  await expect(link).toHaveAttribute('href','/admin/');
+ await page.locator('#language-select').selectOption('ru');await expect(link).toHaveText('Админ-панель');
  await link.click();await expect(panel).toContainText('Каталоги');
  await page.goto(base+'/renfe/');await link.click();await expect(panel).toContainText('Каталоги');
+ await page.goto(base+'/bus/');
+ for(const [lang,name] of Object.entries({es:'Panel de administración',en:'Admin panel',fr:'Panneau d’administration',ru:'Админ-панель',uk:'Адмін-панель',zh:'管理面板'})){
+  await page.locator('#language-select').selectOption(lang);await expect(link).toHaveText(name);await expect(link).toHaveAttribute('lang',lang);
+ }
+ await page.reload();await expect(link).toHaveText('管理面板');await link.click();await expect(panel).toContainText('Каталоги');
  const stranger=await browser.newPage({serviceWorkers:'block'});
  await stranger.route('https://**',route=>route.abort());
  await stranger.route('**/arrivals?*',route=>route.abort());
