@@ -51,7 +51,7 @@ test('all three public tabs navigate between networks without bus startup on rai
   await expect(nav.locator('a[aria-current=page]')).toHaveAttribute('href',route);
   await expect(nav.locator('.emt-blue')).toBeVisible();
   expect(requests.some(path=>path.startsWith('/api/bus/')||path.includes('/bus/'))).toBeFalsy();
-  await page.locator('#language-select').selectOption('ru');await expect(nav.locator('a[href="/bus/"]')).toContainText('Автобусы');
+  await page.locator('#language-select').selectOption('ru');await expect(nav.locator('a[href="/bus/"]')).toHaveText('Bus');
   await expect(page.locator('.github-link + .operator-rights')).toHaveText('Логотипы принадлежат Metro de Madrid, Renfe и EMT Madrid.');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   await nav.locator('a[href="/bus/"]').click();await expect(page).toHaveURL(/\/bus\/$/);
@@ -508,4 +508,17 @@ test.describe('touch quick zoom',()=>{
   await expect.poll(async()=>Number(await map.getAttribute('data-map-zoom'))).toBeGreaterThan(16);
   await cdp.detach();
  });
+});
+
+
+test('Bus navigation label stays untranslated in every language on all three boards',async({page})=>{
+ await data(page);
+ for(const path of ['/metro/','/renfe/','/bus/']){
+  await page.goto(path);
+  for(const lang of ['es','en','fr','ru','uk','zh']){
+   await page.locator('#language-select').selectOption(lang);
+   await expect(page.locator('html')).toHaveAttribute('lang',lang);
+   await expect(page.locator('.network-nav a[href="/bus/"]')).toHaveText('Bus');
+  }
+ }
 });

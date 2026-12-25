@@ -13,15 +13,15 @@ export const networkCopy={
     "logoOwners": "Les logos appartiennent à Metro de Madrid, Renfe et EMT Madrid."
   },
   "ru": {
-    "networkBus": "Автобусы",
+    "networkBus": "Bus",
     "logoOwners": "Логотипы принадлежат Metro de Madrid, Renfe и EMT Madrid."
   },
   "uk": {
-    "networkBus": "Автобуси",
+    "networkBus": "Bus",
     "logoOwners": "Логотипи належать Metro de Madrid, Renfe та EMT Madrid."
   },
   "zh": {
-    "networkBus": "公交",
+    "networkBus": "Bus",
     "logoOwners": "标志分别归 Metro de Madrid、Renfe 和 EMT Madrid 所有。"
   }
 };
