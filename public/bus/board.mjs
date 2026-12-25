@@ -246,7 +246,11 @@ async function load(){
  try{const res=await fetch('/api/bus/stops');if(!res.ok)throw Error('catalogue');const catalogue=await res.json();physical=parseStops(catalogue);const hubs=buildHubs(physical,fold);hubOwners=hubs.owners;mapStops=hubs.display;stops=[...hubs.groups,...physical];sourceDates=catalogue.sources||{};showDates();if(!stops.length)throw Error('empty');
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else clearSearchStatus();
  $('bus-selector').disabled=false;let saved='';try{saved=localStorage.getItem('anden-bus-last-stop')||'';}catch{}
- hasUserSelection=stops.some(s=>s.id===saved);const first=initialStop(stops,originalURL.searchParams.get('stop'),saved);if(first)choose(first,false,false);
+ const linked=originalURL.searchParams.get('stop');
+ const retired=hubs.retiredHubs.get(linked)||(!stops.some(s=>s.id===linked)&&hubs.retiredHubs.get(saved));
+ hasUserSelection=stops.some(s=>s.id===saved)||!!hubs.retiredHubs.get(saved);
+ const first=retired?.[0]||initialStop(stops,linked,saved);if(first)choose(first,false,false);
+ if(retired?.length)openPicker(retired);
  // Start map last; map assets/tiles can fail without blocking typed lookup.
  void mapView.ready();
  }catch{loadFailed=true;$('bus-status').textContent=label.fail;$('retry-stops').hidden=false;}finally{loading=false;}

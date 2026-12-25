@@ -1,4 +1,4 @@
-// Curated CRTM boarding points, not a radius-based merge. See docs/bus-hubs.md.
+// Former CRTM interchange footprints, plus the preserved Atocha hub. See docs/bus-hubs.md.
 export const hubDefinitions=[
  ["hospital-12-octubre","Hospital 12 de Octubre (Metro)",["Doce de Octubre","Hospital 12 de Octubre","Glorieta de Málaga"],["6_6270","6_767","6_6130","6_5212","8_1132","6_783","8_5380","6_5213"]],
  ["doce-de-octubre","Doce de Octubre (Cercanías)",["Doce de Octubre","Hospital 12 de Octubre","Tolosa Latour"],["6_7054","6_7055","6_7053"]],
@@ -29,26 +29,27 @@ export const hubDefinitions=[
 // A same-direction microgroup requires recorded outgoing bearings, not
 // guessed names. Complete-link constraints prevent chaining A–B–C past 10m.
 import {distance} from './model.mjs';
-export const MAX_HUB_POSTS=10,POST_RADIUS=10,MAX_BEARING_DELTA=30;
+export const MAX_HUB_POSTS=10,POST_RADIUS=10,FORMER_HUB_RADIUS=15,MAX_BEARING_DELTA=30;
 const meters=(a,b)=>distance(a.lat,a.lon,b.lat,b.lon);
 export const bearingDifference=(a,b)=>Math.abs(((a-b+540)%360)-180);
 const eligible=s=>!!s.code&&s.routes.length>0;
 const keyOf=s=>s.network+'_'+s.code;
 const hasBearing=s=>Number.isFinite(s.bearing);
-const canJoin=(s,unit)=>unit.length<MAX_HUB_POSTS&&unit.every(p=>meters(s,p)<=POST_RADIUS&&bearingDifference(s.bearing,p.bearing)<=MAX_BEARING_DELTA);
+const radiusFor=(a,b,areas)=>areas.get(a.id)?.some(area=>areas.get(b.id)?.includes(area))?FORMER_HUB_RADIUS:POST_RADIUS;
+const canJoin=(s,unit,areas)=>unit.length<MAX_HUB_POSTS&&unit.every(p=>meters(s,p)<=radiusFor(s,p,areas)&&bearingDifference(s.bearing,p.bearing)<=MAX_BEARING_DELTA);
 const ordered=(a,b)=>a.id===b.id?0:a.id<b.id?-1:1;
-export function directionalUnits(physical){
+export function directionalUnits(physical,areas=new Map()){
  // Grid only accelerates candidate discovery; exact haversine and angular
- // checks determine every member. Cell is wider than 10m within Madrid.
+ // checks determine every member. Cell is wider than 15m within Madrid.
  const cells=new Map(),units=[];
- const indices=s=>[Math.floor(s.lat*111195/12),Math.floor(s.lon*85000/12)];
+ const indices=s=>[Math.floor(s.lat*111195/18),Math.floor(s.lon*85000/18)];
  for(const s of [...physical].sort(ordered)){
   let best=null,bestDist=Infinity;
   if(eligible(s)&&hasBearing(s)){
    const [y,x]=indices(s);
    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     for(const unit of cells.get((y+dy)+':'+(x+dx))||[]){
-     if(!canJoin(s,unit))continue;
+     if(!canJoin(s,unit,areas))continue;
      const d=meters(s,unit[0]);
      if(d<bestDist||(d===bestDist&&ordered(unit[0],best[0])<0)){best=unit;bestDist=d;}
     }
@@ -81,17 +82,17 @@ function makeHub(id,name,aliases,points,fold,directional=false){
  const average=k=>points.reduce((n,s)=>n+s[k],0)/points.length;
  return {id,name,network:networks.size===1?members[0].network:'mixed',code:'',key:[...names,...points.map(s=>s.key)].join(' '),aliases:names,lat:average('lat'),lon:average('lon'),bearing:directional?meanBearing(points):null,routes,members,points,directional};
 }
-// Curated hubs use the nearest complete microgroups, capped at ten actual
-// catalogue points. Overflow points remain independently reachable.
+// Atocha retains its exact previous 10m-unit selection. Other former hubs
+// only expand the pairwise radius for their own reviewed boarding points.
 export function buildHubs(physical,fold,definitions=hubDefinitions){
- for(const s of physical)delete s.hubId;
+ for(const s of physical){delete s.hubId;delete s.formerAliases;}
  const by=new Map(physical.map(s=>[s.id,s])),owners=new Map(),groups=[];
  const units=directionalUnits(physical),unitById=new Map(units.flatMap(u=>u.map(s=>[s.id,u])));
  function register(hub){
   for(const s of hub.points){s.hubId=hub.id;owners.set(s.id,hub);}
   groups.push(hub);
  }
- for(const [slug,name,aliases,ids] of definitions){
+ for(const [slug,name,aliases,ids] of definitions.filter(d=>d[0]==='atocha')){
   const reviewed=ids.map(id=>by.get(id)).filter(s=>s&&eligible(s)&&!owners.has(s.id));
   if(reviewed.length<2||reviewed.some(a=>reviewed.some(b=>meters(a,b)>350)))continue;
   const anchor=center(reviewed);
@@ -108,13 +109,34 @@ export function buildHubs(physical,fold,definitions=hubDefinitions){
   if(uniqueBoards(points).length<2)continue;
   register(makeHub('hub-'+slug,name,aliases,points,fold));
  }
- for(const unit of units){
-  if(unit.length<2||unit.some(s=>owners.has(s.id)))continue;
+ // 15m only when both posts belong to the same former interchange footprint.
+ // Include the complete original directional units of the reviewed posts.
+ const former=definitions.filter(d=>d[0]!=='atocha'),areas=new Map(),retiredHubs=new Map();
+ for(const [slug,name,aliases,ids] of former){
+  for(const s of new Set(ids.flatMap(id=>unitById.get(id)||[]))){
+   if(owners.has(s.id)||!eligible(s))continue;
+   if(!areas.has(s.id))areas.set(s.id,[]);areas.get(s.id).push(slug);
+   s.formerAliases=[...new Set([...(s.formerAliases||[]),name,...aliases].map(fold))];
+  }
+ }
+ for(const unit of directionalUnits(physical.filter(s=>!owners.has(s.id)),areas)){
+  if(unit.length<2||uniqueBoards(unit).length<2)continue;
   // Names remain the real named stop; exact numeric search is still possible.
   const primary=[...unit].sort((a,b)=>b.routes.length-a.routes.length||ordered(a,b))[0];
-  register(makeHub('hub-near-'+unit[0].id,primary.name,unit.map(s=>s.name),unit,fold,true));
+  register(makeHub('hub-near-'+unit[0].id,primary.name,unit.flatMap(s=>[s.name,...(s.formerAliases||[])]),unit,fold,true));
  }
- return {groups,owners,display:[...groups,...physical.filter(s=>!owners.has(s.id))]};
+ // Shared URLs from the old hub now present the individual directional choices,
+ // never merge opposing directions or silently fall back to another district.
+ for(const [slug,,,ids] of former){
+  const members=ids.map(id=>by.get(id)).filter(s=>s&&eligible(s));
+  if(!members.length)continue;
+  const anchor=center(members),choices=new Map();
+  for(const s of physical.filter(p=>areas.get(p.id)?.includes(slug))){
+   const item=owners.get(s.id)||s;choices.set(item.id,item);
+  }
+  if(choices.size)retiredHubs.set('hub-'+slug,[...choices.values()].sort((a,b)=>meters(anchor,a)-meters(anchor,b)||ordered(a,b)));
+ }
+ return {groups,owners,areas,retiredHubs,display:[...groups,...physical.filter(s=>!owners.has(s.id))]};
 }
 
 export function collapseNearby(ranked,owners){
@@ -130,7 +152,7 @@ export function collapseNearby(ranked,owners){
 export const liveMembers=s=>s.members||[s];
 
 export function combineHub(hub,boards,finished){
- const arrivals=boards.flatMap(({stop,board})=>board.arrivals.map(row=>({...row,postId:stop.id,postCode:stop.code,postNetwork:stop.network,source:board.source||'crtm',realtime:typeof row.realtime==='boolean'?row.realtime:['emt','ok'].includes(board.source)})));
+ const arrivals=boards.flatMap(({stop,board})=>board.arrivals.map(row=>({...row,postId:stop.id,postCode:stop.code,postNetwork:stop.network,source:board.source||'crtm',realtime:typeof row.realtime==='boolean'?row.realtime:stop.network==='8'||['emt','ok'].includes(board.source)})));
  arrivals.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.postId.localeCompare(b.postId));
  // Timestamp the newest actual response; never invent a time for failed posts.
  const asOf=boards.map(({board})=>board.asOf).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]||null;
