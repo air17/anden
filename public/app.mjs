@@ -607,7 +607,7 @@ async function refresh(options={}){
  if(busy)return;
  if(navigator.onLine===false){markOffline();return;}
  busy=true;
- if(!silent){$('refresh').disabled=true;$('refresh-label').textContent=t('refreshing');$('refresh-icon').classList.add('spinning');$('arrivals').setAttribute('aria-busy','true');notice('');}
+ $('refresh').disabled=true;$('refresh').setAttribute('aria-busy','true');$('refresh-label').textContent=t('refreshing');$('arrivals').setAttribute('aria-busy','true');if(!silent)notice('');
  const id=String(selected.id);
  try{
   const data=await getJSON(`${apiPrefix}/arrivals?station=${encodeURIComponent(id)}`);
@@ -620,7 +620,7 @@ async function refresh(options={}){
   if(!current&&!$('arrivals').querySelector('.static-diagram'))emptyBoard('failed');
  }finally{
   busy=false;
-  if(!silent){$('refresh').disabled=false;$('refresh-label').textContent=t('refresh');$('refresh-icon').classList.remove('spinning');$('arrivals').setAttribute('aria-busy','false');}
+  $('refresh').disabled=false;$('refresh').setAttribute('aria-busy','false');$('refresh-label').textContent=t('refresh');$('arrivals').setAttribute('aria-busy','false');
   if(pendingStation){const next=pendingStation;pendingStation=null;selectStation(next.station,next.explicit);}
   else status();
  }
@@ -636,8 +636,8 @@ async function loadStations(){try{const data=await getJSON(`${apiPrefix}/station
 function selectStation(station,explicit=false){subscriptions?.cancelView();if(explicit)consumeDeepLink();closeRoute(false);selectionRevision++;if(busy){pendingStation={station,explicit};notice(t('switching'),'switching');$('station-dialog').close();return;}selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');if(explicit)subscriptions?.startView();refresh();}
 $('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',refresh);
 const POLL_MS=15_000;
-// Background refresh: a visible tab asks for new data every 15 s without
-// flashing the refresh button.
+// Background refresh also marks the refresh control busy, so a click is
+// never silently ignored while a board request is already in flight.
 function pollIfVisible(){if(document.hidden||!navigator.onLine||busy)return;refresh({silent:true});}
 window.addEventListener('offline',markOffline);
 window.addEventListener('online',()=>{status();pollIfVisible();});

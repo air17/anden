@@ -245,3 +245,9 @@
 .nearby-station-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
 .nearby-station-row strong{min-width:0;overflow-wrap:anywhere;font-size:15px}
 .nearby-distance{flex:none;color:var(--muted);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* A busy board keeps its button visible and rotates only the refresh mark. */
+#refresh-icon,#bus-refresh>svg{flex:none;transform-box:fill-box;transform-origin:center}
+#refresh[aria-busy=true] #refresh-icon,#bus-refresh[aria-busy=true]>svg{animation:spin .85s linear infinite}
+#refresh[aria-busy=true],#bus-refresh[aria-busy=true]{cursor:progress}
+@media(prefers-reduced-motion:reduce){#refresh[aria-busy=true] #refresh-icon,#bus-refresh[aria-busy=true]>svg{animation:none;opacity:.65}}

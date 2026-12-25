@@ -1,6 +1,6 @@
 // One-handed Google Maps-style double tap, then drag. State machine is
 // independent of either Leaflet version and never captures a marker/control.
-const TAP_MS=280,DOUBLE_MS=340,SLOP=12,NEAR=36;
+const TAP_MS=280,DOUBLE_MS=340,SLOP=12,NEAR=36,PIXELS_PER_LEVEL=140;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
 export function quickZoomGesture({begin,adjust,end}){
@@ -24,10 +24,11 @@ export function quickZoomGesture({begin,adjust,end}){
   if(Math.hypot(dx,dy)>SLOP)c.moved=true;
   if(!c.second)return;
   // A second held tap owns the drag: down zooms in, up zooms out.
-  // Quarter-levels give useful feedback without tile requests every frame.
+  // Continuous, less sensitive scale. Rendering coalesces input to one
+  // frame and keeps one tile layer until the gesture is complete.
   if(c.moved){
-   const delta=Math.round(dy/70*4)/4;
-   if(delta!==c.delta){c.delta=delta;adjust(delta);}
+   const delta=dy/PIXELS_PER_LEVEL;
+   if(delta!==c.delta){c.delta=delta;adjust(delta,true);}
   }
  }
  function up(id,x,y,at){
@@ -37,7 +38,7 @@ export function quickZoomGesture({begin,adjust,end}){
   current=null;
   if(c.second){
    ignoreUntil=at+450;
-   if(!c.moved&&at-c.at<=500)adjust(1);
+   if(!c.moved&&at-c.at<=500)adjust(1,false);
    end(false);return;
   }
   if(c.valid&&!c.moved&&at-c.at<=TAP_MS)first={x,y,at};else first=null;
@@ -50,27 +51,61 @@ export function quickZoomGesture({begin,adjust,end}){
  return {down,move,up,cancel,reset,ignoreNative:at=>at<ignoreUntil};
 }
 
-export function bindQuickZoom(map,L){
+export function bindQuickZoom(map,L,tiles){
  const el=map.getContainer();
- let anchor=null,initial=0,previousSnap=1,restoreDrag=false;
+ let anchor=null,anchorLatLng=null,initial=0,restoreDrag=false,frame=0,pending=0,dragZoom=false,moving=false,previousTileUpdates;
+ // Use the same continuous move path as the pinned Leaflet 1.9/2.0
+ // pinch handlers, rather than resetting the whole map per pointer event.
+ const nativeMove=['_moveStart','_move','_moveEnd'].every(key=>typeof map[key]==='function');
  const point=(x,y)=>{const r=el.getBoundingClientRect();return new L.Point(x-r.left,y-r.top);};
- function setAround(target){
-  const clamped=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),target));
-  if(map.getZoom()!==clamped)map.setZoomAround(anchor,clamped,{animate:false});
+ const clamp=zoom=>Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),zoom));
+ const centerAt=zoom=>map.unproject(map.project(anchorLatLng,zoom).subtract(anchor.subtract(map.getSize().divideBy(2))),zoom);
+ function setContinuous(target){
+  const zoom=clamp(target);
+  if(map.getZoom()===zoom)return;
+  if(!nativeMove){map.setZoomAround(anchor,zoom,{animate:false});return;}
+  if(!moving){map._moveStart(true,false);moving=true;}
+  map._move(centerAt(zoom),zoom,{pinch:true,round:false});
  }
+ function paint(){frame=0;if(anchor)setContinuous(initial+pending);}
  const tap=quickZoomGesture({
   begin(x,y){
-   anchor=point(x,y);initial=map.getZoom();previousSnap=map.options.zoomSnap;
+   // Suppress any already queued marker redraw until the gesture ends.
+   el.dataset.quickZoomActive="true";
+   if(typeof map._stop==='function')map._stop();else map.stop();
+   anchor=point(x,y);anchorLatLng=map.containerPointToLatLng(anchor);initial=map.getZoom();
    restoreDrag=!!map.dragging?.enabled();
    if(restoreDrag)map.dragging.disable();
-   map.options.zoomSnap=.25;
+   pending=0;dragZoom=false;moving=false;
+   previousTileUpdates=tiles?.options.updateWhenZooming;
   },
-  adjust(delta){setAround(initial+delta);},
+  adjust(delta,drag){
+   pending=delta;
+   if(!drag)return;
+   if(!dragZoom){dragZoom=true;if(tiles&&nativeMove)tiles.options.updateWhenZooming=false;}
+   if(!frame)frame=requestAnimationFrame(paint);
+  },
   end(cancelled){
-   map.options.zoomSnap=previousSnap;
-   if(!cancelled&&typeof previousSnap==='number'&&previousSnap>0)setAround(Math.round(map.getZoom()/previousSnap)*previousSnap);
+   if(frame){cancelAnimationFrame(frame);frame=0;}
+   delete el.dataset.quickZoomActive;
+   if(dragZoom){
+    if(!cancelled)setContinuous(initial+pending);
+    if(tiles)tiles.options.updateWhenZooming=previousTileUpdates;
+    if(moving){
+     // The final quarter-step is at most 0.125 zoom; update tiles and
+     // clusters once, with the original geographic anchor still fixed.
+     const zoom=cancelled?map.getZoom():clamp(Math.round(map.getZoom()*4)/4);
+     const unchanged=map.getZoom()===zoom;
+     map._move(centerAt(zoom),zoom);
+     if(unchanged)map.fire('zoom');
+     map._moveEnd(true);
+    }
+   }else if(!cancelled&&pending){
+    map.setZoomAround(anchor,clamp(initial+pending),{animate:true});
+   }
    if(restoreDrag)map.dragging.enable();
-   restoreDrag=false;anchor=null;
+   restoreDrag=false;anchor=null;anchorLatLng=null;moving=false;dragZoom=false;
+   map.fire('quickzoomend');
   }
  });
  const now=()=>performance.now();

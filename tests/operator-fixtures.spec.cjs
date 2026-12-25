@@ -110,3 +110,21 @@ test('Metro removes expired cards on a clock tick without a successful refresh',
  await expect(page.locator('.static-diagram')).toBeVisible();
  await expect(page.locator('#notice')).not.toContainText('Showing the last saved');
 });
+
+
+for(const path of ['/metro/','/renfe/'])test(path+' refresh rotates during pending request and stops on success or error',async({page})=>{
+ await open(page,path);
+ const button=page.locator('#refresh'),icon=page.locator('#refresh-icon');
+ await expect(button).toBeEnabled();
+ const pattern=path==='/metro/'?'**/api/arrivals?*':'**/api/renfe/arrivals?*';
+ for(const fail of [false,true]){
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  const route=async r=>{await gate;if(fail)return r.fulfill({status:502,json:{error:'fixture'}});return r.fallback();};
+  await page.route(pattern,route);
+  try{
+   await button.click();await expect(button).toHaveAttribute('aria-busy','true');await expect(button).toBeDisabled();
+   await expect(icon).toHaveCSS('animation-name','spin');await expect(button).toHaveCSS('animation-name','none');
+   release();await expect(button).toBeEnabled();await expect(button).toHaveAttribute('aria-busy','false');await expect(icon).toHaveCSS('animation-name','none');
+  }finally{release();await page.unroute(pattern,route);}
+ }
+});
