@@ -109,7 +109,7 @@ function mount(){
  panel.id='anden-admin';
  // Only static markup here. All API text is assigned via textContent.
  panel.innerHTML=`
-  <details id="network-overview" class="admin-card overview-card" open>
+  <details id="network-overview" class="admin-card overview-card">
    <summary><span class="admin-card-heading"><span class="admin-card-title">Состояние сети</span><small>Время по Мадриду</small></span><span id="network-summary" class="admin-card-status"></span></summary>
    <div id="networks" class="admin-card-body"></div>
   </details>
@@ -139,7 +139,7 @@ function mount(){
    </div>
   </details>
   <div class="columns">
-   <details id="analysis" class="admin-card" open>
+   <details id="analysis" class="admin-card">
     <summary><span class="admin-card-heading"><span class="eyebrow">Metro · Cercanías</span><span class="admin-card-title">Происшествия</span></span><span id="analysis-summary" class="admin-card-status"></span></summary>
     <div class="admin-card-body">
     <p>По расписанию: 05:00, 11:00 и 16:30 по Мадриду · GPT-6.2 Sol (medium). Вручную — DeepSeek Flash, возможна плата за запросы.</p>
@@ -162,7 +162,7 @@ function mount(){
      <small id="receipt" role="status">Ключ хранится только на сервере.</small>
     </form>
    </div></details>
-   <details id="emt" class="admin-card" open>
+   <details id="emt" class="admin-card">
     <summary><span class="admin-card-heading"><span class="eyebrow">Autobuses · EMT Madrid</span><span class="admin-card-title">Прогнозы синих автобусов</span></span><span id="emt-summary" class="admin-card-status"></span></summary>
     <div class="admin-card-body">
     <p>Для прогноза EMT в реальном времени подключи приложение MobilityLabs (Protected). До подключения используем прогнозы OKTransit, если они доступны.</p><div class="result emt-result" role="status"><small>Состояние подключения</small><strong id="emt-state"></strong></div>
@@ -173,7 +173,7 @@ function mount(){
      <small>Оба значения хранятся только на сервере. Сохранённые ключи не отображаются.</small>
     </form>
    </div></details>
-   <details id="updates" class="admin-card" open>
+   <details id="updates" class="admin-card">
     <summary><span class="admin-card-heading"><span class="eyebrow">Andén</span><span class="admin-card-title">Обновление данных</span></span><span id="updates-summary" class="admin-card-status"></span></summary>
     <div class="admin-card-body"><p>Управление расписаниями, каталогами и кэшем. Можно обновлять по отдельности.</p>
     <div id="jobs"></div>
@@ -184,7 +184,7 @@ function mount(){
      <div id="catalogue-list"></div>
     </dialog>
    </div></details>
-   <details id="map-settings" class="admin-card" open>
+   <details id="map-settings" class="admin-card">
     <summary><span class="admin-card-heading"><span class="eyebrow">Autobuses · BiciMAD</span><span class="admin-card-title">Версия карты</span></span><span id="map-summary" class="admin-card-status"></span></summary>
     <div class="admin-card-body">
      <p>Применяется для всех посетителей при следующей загрузке карты. Версию 1.9.4 можно вернуть без нового релиза.</p>

@@ -28,6 +28,7 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.setViewportSize({width:320,height:780});await page.goto(activate);
  await page.getByText('Привязать этот браузер').click();
  const panel=page.locator('#anden-admin');await expect(panel).toContainText('Обновить всё');
+ await expect(panel.locator('details')).toHaveCount(6);await expect(panel.locator('details[open]')).toHaveCount(0);
  expect(new URL(page.url()).hash).toBe('');
  await expect(page.locator('#network-bus_emt')).toContainText('EMT');await expect(page.locator('#network-bus_regional')).toContainText('Interurbanos');
  await expect(page.locator('#network-bus_emt')).toContainText('Остановок:');
@@ -43,7 +44,8 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.locator('#monitor summary').click();
  for(const id of ['network-overview','analysis','updates','emt','map-settings']){
   const card=page.locator('#'+id),summary=card.locator(':scope > summary'),body=card.locator(':scope > .admin-card-body');
-  await expect(card).toHaveAttribute('open','');await expect(body).toBeVisible();
+  await expect(card).not.toHaveAttribute('open','');await expect(body).toBeHidden();await expect(summary).toBeVisible();
+  await summary.click();await expect(body).toBeVisible();
   await summary.click();await expect(body).toBeHidden();await expect(summary).toBeVisible();
   await summary.focus();await page.keyboard.press('Enter');await expect(body).toBeVisible();
  }
@@ -59,6 +61,7 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await expect(page.locator('#map-summary')).toHaveText('1.9.4');
  expect(await (await page.request.get(base+'/api/bus/map-config')).json()).toEqual({version:'1.9.4'});
  await page.reload();await expect(page.locator('#map-version')).toHaveValue('1.9.4');
+ await expect(panel.locator('details[open]')).toHaveCount(0);await page.locator('#map-settings > summary').click();
  await page.locator('#map-version').selectOption('2.0.0-beta.6');await page.locator('#map-save').click();
  await expect(page.locator('#map-summary')).toHaveText('2.0.0-beta.6');
  await page.goto(base+'/');
@@ -78,11 +81,13 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await stranger.goto(activate);await stranger.getByText('Привязать этот браузер').click();
  await expect(stranger.locator('body')).toContainText('Нет доступа');
  await expect(stranger.locator('#anden-admin')).toHaveCount(0);await stranger.close();
+ await expect(panel.locator('details[open]')).toHaveCount(0);await page.locator('#emt > summary').click();
  await page.locator('#emt-client').fill('demo-client');await page.locator('#emt-pass').fill('test-passkey-emt-1');
  await page.locator('#emt-save').click();await expect(page.locator('#emt-state')).toContainText('Сохранено');
  await expect(page.locator('#emt-pass')).toHaveValue('');await page.reload();
  await expect(page.locator('#emt-state')).toContainText('Сохранено');
  expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerHTML,location.href]))).not.toContain('test-passkey-emt-1');
+ await expect(panel.locator('details[open]')).toHaveCount(0);await page.locator('#emt > summary').click();
  page.once('dialog',d=>d.accept());await page.locator('#emt-delete').click();await expect(page.locator('#emt-state')).toContainText('Нет данных');
  await analysisFixture(page);
 });
@@ -92,6 +97,7 @@ async function analysisFixture(page){
  page.on('request',req=>{
   if(req.url()===base+'/api/admin')actions.push(req.postDataJSON().action);
  });
+ await page.locator('#analysis > summary').click();
  const input=page.locator('#secret'),start=page.locator('#analyze');
  await expect(start).toBeDisabled();
  await input.fill('bad-format');await page.locator('#save').click();
@@ -126,7 +132,7 @@ async function analysisFixture(page){
  await expect(report).toContainText('Больше нет в разборе · 1');
  await page.setViewportSize({width:410,height:960});
  await page.screenshot({path:'artifacts/report57.png'});
- await page.keyboard.press('Escape');await page.locator('#view-changes').click();
+ await page.keyboard.press('Escape');await page.locator('#analysis > summary').click();await page.locator('#view-changes').click();
  await report.getByRole('button',{name:'Закрыть'}).click();await expect(report).toBeHidden();
  for(const width of [320,390,1100]){
   await page.setViewportSize({width,height:900});
@@ -135,7 +141,7 @@ async function analysisFixture(page){
  await page.screenshot({path:'artifacts/admin54.png',fullPage:true});
  await start.click();await expect(page.locator('#analysis')).toContainText('Не удалось выполнить анализ',{timeout:6500});
  await expect(progress).toContainText('Не удалось выполнить анализ');
- await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
+ await page.locator('#updates > summary').click();await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
  await expect(page.locator('#state')).toHaveText('Ошибка');
  const catalogue=page.locator('#catalogue-changes');
  await expect(catalogue).toBeVisible({timeout:8000});
