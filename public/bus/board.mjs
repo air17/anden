@@ -1,23 +1,23 @@
 import {dictionary,languagesAvailable as langs} from './strings.mjs';
 import {parseStops,searchStops,nearby,liveCode,topDirections} from './model.mjs';
-import {makeMap} from './map.mjs';
+import {mapPanel} from './map-ui.mjs';
 const $=id=>document.getElementById(id);
 let pref='auto';try{pref=JSON.parse(localStorage.getItem('anden-language'))||'auto';}catch{}
 if(!langs.includes(pref))pref='auto';
-let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',map=null,lastBoard=null,seq=0,controller=null,timer=null,mapFailed=false,tilesFailed=false,loading=true,loadFailed=false;
+let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',lastBoard=null,seq=0,controller=null,timer=null,loading=true,loadFailed=false;
 let geoEpoch=0,nearStops=[],sourceDates={};
 function showDates(){const items=Object.entries(sourceDates).filter(([k,v])=>['6','8'].includes(k)&&/^\d{8}$/.test(v));$('source-dates').textContent=items.map(([k,v])=>(k==='6'?'EMT':label.regional)+' · '+v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6)).join(' / ');}
 const originalURL=new URL(location.href);
+const mapView=mapPanel({stops:()=>stops,select:choose,cluster:items=>{show(items,'cluster');$('bus-search').scrollIntoView({block:'center'});},lang:()=>lang,labels:()=>label});
 function applyLang(){
  lang=pref==='auto'?(navigator.languages||[navigator.language]).map(l=>l.split('-')[0]).find(l=>langs.includes(l))||'en':pref;
  label=dictionary(lang);document.documentElement.lang=lang;
  document.querySelectorAll('[data-b]').forEach(e=>{e.textContent=label[e.dataset.b];});
  document.title='Andén · '+label.bus;$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
  if(selected){header();if(lastBoard)renderBoard(lastBoard);else $('board-status').textContent=controller?label.incoming:label.unavailable;}
- $('map-note').textContent=mapFailed?label.noMap:tilesFailed?label.tileFail:'';
  if(stops.length){if(!$('bus-options').hidden)show(results,searchKind);else statusCount();}
  else $('bus-status').textContent=loadFailed?label.fail:label.loading;
- showDates();if($('near-dialog').open)fillNearby();map?.repaint();
+ showDates();if($('near-dialog').open)fillNearby();mapView.language();
 }
 $('language-select').addEventListener('change',e=>{pref=e.target.value;try{localStorage.setItem('anden-language',JSON.stringify(pref));}catch{}applyLang();});
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
@@ -54,7 +54,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('.bus-search-ca
 function header(){const s=selected;$('stop-kind').textContent=kind(s)+(s.code?' · № '+s.code:'');$('stop-name').textContent=s.name;$('bus-refresh').hidden=!liveCode(s);const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
 function choose(s,scroll=true){
  ++geoEpoch;$('locate-stop').disabled=false;if($('near-dialog').open)$('near-dialog').close();hide();statusCount();selected=s;lastBoard=null;$('bus-search').value='';$('directions').open=false;
- const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);header();map?.focus(s);void refresh();
+ const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);header();mapView.pick(s);void refresh();
  if(scroll&&matchMedia('(max-width:720px)').matches)$('bus-board').scrollIntoView({block:'start',behavior:'instant'});
 }
 const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hourCycle:'h23'}).format(new Date(iso));
@@ -117,8 +117,7 @@ async function load(){
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else statusCount();
  const deep=stops.find(s=>s.id===originalURL.searchParams.get('stop'));if(deep)choose(deep,false);
  // Start map last; map assets/tiles can fail without blocking typed lookup.
- try{map=await makeMap($('bus-map'),stops,{select:choose,choose:items=>{show(items,'cluster');$('bus-search').scrollIntoView({block:'center'});},stopsText:()=>label.map,tileError:b=>{tilesFailed=b;$('map-note').textContent=b?label.tileFail:'';}});if(selected)map.focus(selected);}
- catch{mapFailed=true;$('map-note').textContent=label.noMap;}
+ void mapView.ready();
  }catch{loadFailed=true;$('bus-status').textContent=label.fail;$('retry-stops').hidden=false;}finally{loading=false;}
 }
 $('retry-stops').addEventListener('click',()=>{if(!loading)void load();});
