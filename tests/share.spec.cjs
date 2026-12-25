@@ -8,7 +8,7 @@ for(const network of ['metro','renfe'])for(const mode of ['native','native-fail'
  },mode);
  await page.goto(base+(network==='renfe'?'/renfe/?unrelated=value':'/?unrelated=value'));
  await page.locator('#share').click();
- const url=new URL(network==='renfe'?'/renfe/':'/',base).href;
+ const target=new URL(network==='renfe'?'/renfe/':'/metro/',base);target.searchParams.set('station',network==='renfe'?'35702':'410');const url=target.href;
  if(mode==='native')expect(await page.evaluate(()=>window.shared)).toEqual([{title:'Andén',url}]);
  if(mode==='clipboard'||mode==='native-fail'){expect(await page.evaluate(()=>window.copied)).toEqual([url]);await expect(page.locator('#share-status')).toContainText('Ссылка скопирована');}
  if(mode==='manual'){await expect(page.locator('#share-link')).toBeVisible();await expect(page.locator('#share-link')).toHaveValue(url);await expect(page.locator('#share-status')).toContainText('Скопируй');}

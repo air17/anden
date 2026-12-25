@@ -85,6 +85,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json(renfe_board(scenario))
         if path.startswith('/api/'):
             return self.json({}, 404)
+        if path=='/metro':
+            self.send_response(308);self.send_header('Location','/metro/'+('?' + target.query if target.query else ''));self.send_header('Content-Length','0');self.end_headers();return
+        if path=='/metro/':self.path='/index.html'+('?' + target.query if target.query else '')
         return super().do_GET()
 
 

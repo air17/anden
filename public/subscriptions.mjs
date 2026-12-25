@@ -263,7 +263,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
    const row=element('div','subscriptions-row'+(id===key?' is-current':''));let name;
    if(watch.network===network)name=rowButton('',()=>closeDrawer(()=>select(watch)),'subscriptions-station');
    else {
-    name=element('a','subscriptions-station');name.href=(watch.network==='renfe'?'/renfe/':'/')+'?station='+encodeURIComponent(watch.id);
+    name=element('a','subscriptions-station');name.href=(watch.network==='renfe'?'/renfe/':'/metro/')+'?station='+encodeURIComponent(watch.id);
     name.addEventListener('click',event=>{
      if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
      event.preventDefault();const href=name.href;closeDrawer(()=>location.assign(href));

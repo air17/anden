@@ -133,8 +133,11 @@ def render(public):
 
     for name in sorted(files):
         emit(name)
+    # Metro has a canonical public address; root remains a compatible alias.
+    if 'index.html' in output:
+        output['metro/index.html'] = output['index.html']
     worker = output['sw.js'].decode()
-    paths = ['/', '/renfe/'] + [urls[n] for n in sorted(urls) if not n.startswith(('admin/','bus/'))
+    paths = ['/', '/metro/', '/renfe/'] + [urls[n] for n in sorted(urls) if not n.startswith(('admin/','bus/'))
                                and not n.endswith('.html') and n != 'sw.js']
     version = digest(json.dumps([(n,digest(output[n])) for n in sorted(output)]).encode())
     header = "const CACHE='anden-shell-"+version+"';const ASSETS="+json.dumps(paths)+";"

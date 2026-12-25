@@ -1,4 +1,5 @@
-import {initSubscriptions} from '../subscriptions.mjs?v=97';
+import {initSubscriptions} from '../subscriptions.mjs?v=98';
+import {chooseLanguage,translate} from '../i18n.mjs?v=41';
 import {iosPlatform,iosInstallGuide} from '../install-ios.mjs?v=96';
 import {dictionary,languagesAvailable as langs} from './strings.mjs';
 import {parseStops,searchStops,nearby,liveCode,topDirections,initialStop} from './model.mjs';
@@ -7,7 +8,7 @@ import {mapPanel} from './map-ui.mjs';
 const $=id=>document.getElementById(id);
 let pref='auto';try{pref=JSON.parse(localStorage.getItem('anden-language'))||'auto';}catch{}
 if(!langs.includes(pref))pref='auto';
-let subscriptions,guide;
+let subscriptions,guide,shareMessage=null;
 let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',lastBoard=null,seq=0,controller=null,timer=null,loading=true,loadFailed=false;
 let geoEpoch=0,nearStops=[],sourceDates={},hasUserSelection=false,pickerFromMap=false;
 function showDates(){const items=Object.entries(sourceDates).filter(([k,v])=>['6','8'].includes(k)&&/^\d{8}$/.test(v));$('source-dates').textContent=items.map(([k,v])=>(k==='6'?'EMT':label.regional)+' · '+v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6)).join(' / ');}
@@ -23,7 +24,7 @@ const introCopy={
  zh:['你的下一班','公交车','马德里公交车到站时间。','自动']
 };
 function applyLang(){
- lang=pref==='auto'?(navigator.languages||[navigator.language]).map(l=>l.split('-')[0]).find(l=>langs.includes(l))||'en':pref;
+ lang=pref==='auto'?chooseLanguage(navigator.languages?.length?navigator.languages:[navigator.language]):pref;
  label=dictionary(lang);
  const [first,last,subtitle,auto]=introCopy[lang];
  $('bus-hero-first').textContent=first;$('bus-hero-last').textContent=last;$('bus-subtitle').textContent=subtitle;
@@ -31,7 +32,8 @@ function applyLang(){
  const geo=$('locate-stop');geo.title=label.near;geo.setAttribute('aria-label',label.near);$('picker-close').setAttribute('aria-label',nearbyLabels[lang][1]);
  document.querySelectorAll('[data-b]').forEach(e=>{e.textContent=label[e.dataset.b];});
  const reload=$('bus-refresh');reload.title=label.refresh;reload.setAttribute('aria-label',label.refresh);
- document.title='Andén · '+label.bus;$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
+ document.title=({es:'Autobuses de Madrid · EMT, interurbanos y BiciMAD | Andén',en:'Madrid bus arrivals · EMT and interurban buses | Andén',ru:'Автобусы Мадрида · время прибытия | Andén',fr:'Bus de Madrid · horaires et arrêts | Andén',uk:'Автобуси Мадрида · час прибуття | Andén',zh:'马德里公交车到站时间 | Andén'})[lang];
+ $('share').querySelector('span').textContent=translate(lang,'share');$('share-link').setAttribute('aria-label',translate(lang,'shareLink'));if(shareMessage)$('share-status').textContent=translate(lang,shareMessage);$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
  if(selected){header();if(lastBoard)renderBoard(lastBoard);else $('board-status').textContent=controller?label.incoming:label.unavailable;}
  if(stops.length){if($('bus-picker').open)show(results,searchKind);else clearSearchStatus();}
  else $('bus-status').textContent=loadFailed?label.fail:label.loading;
@@ -174,6 +176,23 @@ async function load(){
  }catch{loadFailed=true;$('bus-status').textContent=label.fail;$('retry-stops').hidden=false;}finally{loading=false;}
 }
 $('retry-stops').addEventListener('click',()=>{if(!loading)void load();});
+function showShareMessage(key){
+ shareMessage=key;$('share-status').textContent=key?translate(lang,key):'';$('share-status').hidden=!key;
+}
+$('share').addEventListener('click',async()=>{
+ const button=$('share'),target=new URL('/bus/',location.origin);
+ if(selected)target.searchParams.set('stop',selected.id);
+ const url=target.href;button.disabled=true;showShareMessage(null);$('share-link').hidden=true;
+ try{
+  if(typeof navigator.share==='function'){
+   try{await navigator.share({title:'Andén',url});return;}
+   catch(error){if(error.name==='AbortError')return;}
+  }
+  try{await navigator.clipboard.writeText(url);showShareMessage('shareCopied');}
+  catch{const input=$('share-link');input.value=url;input.hidden=false;input.focus();input.select();showShareMessage('shareManual');}
+ }finally{button.disabled=false;}
+});
+$('share-link').addEventListener('click',event=>event.target.select());
 applyLang();
 const ios=iosPlatform(navigator),standalone=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
 const isHomeScreen=()=>standalone.matches||navigator.standalone===true;

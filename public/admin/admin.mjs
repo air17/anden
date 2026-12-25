@@ -18,7 +18,8 @@ function drawMonitor(data){
  const size=Number($('#monitor-window').value),w=data.windows[size];
  const series=data.series.slice(-size),max=Math.max(...series.map(r=>r[0]));
  const state=$('#monitor-state'),metrics=$('#monitor-metrics'),nets=$('#monitor-nets');
- const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale;
+ const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale||w.bus_emt?.failed||w.bus_regional?.failed;
+ renderBusStatus(data.bus);
  const sources={...w.metro.sources,...w.renfe.sources};
  const fallback=Object.values(sources).some(s=>s.attempts>s.success);
  state.textContent=trouble?'Есть сбои':fallback?'Сбои источников':w.total?'Без сбоев':'Нет запросов';
@@ -46,8 +47,8 @@ function drawMonitor(data){
  $('#monitor-peak').textContent=`Пик: ${metricNumber(max)}`;
  chart.setAttribute('aria-label',`Запросы по минутам, пик ${max}, за текущую минуту ${series.at(-1)[0]}`);
  $('#monitor-errors').textContent=`5xx: ${w.errors} (из них 503: ${w.busy}) · Лимит 429: ${w.limited} · Другие 4xx: ${w.bad}`;
- for(const [key,name] of [['metro','Metro'],['renfe','Cercanías']]){
-  const n=w[key],box=document.createElement('div'),title=document.createElement('strong');
+ for(const [key,name] of [['metro','Metro'],['renfe','Cercanías'],['bus_emt','EMT'],['bus_regional','Interurbanos']]){
+  const n=w[key]||{total:0,hits:0,joined:0,calls:0,failed:0,stale:0,errors:0},box=document.createElement('div'),title=document.createElement('strong');
   title.textContent=name;box.append(title);nets.append(box);
   pair(box,'Запросы табло',metricNumber(n.total));
   pair(box,'Из свежего кеша',percent(n.hits,n.total));
@@ -364,7 +365,26 @@ function showCatalogue(report){
 }
 
 let waiting=false,waitingCatalogue=false;
-function render({networks,jobs,updated,ai,catalogueReport}){
+function renderBusStatus(bus){
+ const container=$('#networks');if(!container||!bus)return;
+ for(const [key,name] of [['bus_emt','EMT · Автобусы'],['bus_regional','Interurbanos']]){
+  const n=bus[key]||{},id='network-'+key;
+  let card=document.getElementById(id);
+  if(!card){card=document.createElement('div');card.id=id;card.className=key;card.innerHTML='<strong></strong><span></span><small></small>';container.append(card);}
+  card.dataset.stale=String(n.state==='error');
+  card.querySelector('strong').textContent=name;
+  card.querySelector('span').textContent=Number.isInteger(n.stops)?'Остановок: '+metricNumber(n.stops):'Каталог недоступен';
+  const date=n.catalogueDate,cat=date?'Каталог: '+date.slice(6,8)+'.'+date.slice(4,6)+'.'+date.slice(0,4):'';
+  const provider=n.source==='emt'?'EMT':n.source==='crtm'?'CRTM':'';
+  const state={ok:'Ответ получен',error:'Ошибка запроса',old:'Нет свежей проверки',unknown:'Ещё не проверено'}[n.state]||'Нет данных';
+  card.querySelector('small').textContent=[state,provider,clock(n.lastCheck),cat].filter(Boolean).join(' · ');
+ }
+ const badge=$('#network-summary'),railWarning=Array.from(container.children).some(card=>card.dataset.stale==='true');
+ const unchecked=Object.values(bus).some(n=>['unknown','old'].includes(n.state));
+ badge.textContent=railWarning?'Есть сбои или устаревшие данные':unchecked?'Не все источники проверены':'Актуально';
+ badge.dataset.warn=String(railWarning);
+}
+function render({networks,jobs,updated,ai,catalogueReport,bus}){
  if(!$('#anden-admin'))mount();
  const view=$('#view-catalogue');
  view.hidden=!catalogueReport;
@@ -394,6 +414,7 @@ function render({networks,jobs,updated,ai,catalogueReport}){
   card.querySelector('small').textContent=[n.stale?'Данные устарели':'',clock(n.updated)].filter(Boolean).join(' · ')||'Нет данных';
   $('#networks').append(card);
  }
+ renderBusStatus(bus);
  for(const key of Object.keys(labels)){
   const status=$(`[data-job="${key}"]`).parentElement.querySelector('span');
   status.dataset.state=jobs[key]||'';

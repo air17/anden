@@ -168,3 +168,7 @@ header{flex-wrap:wrap;gap:8px}header nav{gap:16px;flex-wrap:wrap}header nav a{mi
 .overview-card #networks{margin:0;padding:12px;gap:10px}
 .overview-card .admin-card-title{font-size:17px}
 @media(max-width:760px){.admin-card>summary{padding:14px}.admin-card-body{padding:14px 16px 16px}.admin-card-status{font-size:11px}}
+
+#networks .bus_emt strong:before{background:#176bc4}
+#networks .bus_regional strong:before{background:#219161}
+#networks>div.bus_emt,#networks>div.bus_regional{gap:4px 8px;min-width:0}

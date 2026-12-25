@@ -29,6 +29,8 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.getByText('Привязать этот браузер').click();
  const panel=page.locator('#anden-admin');await expect(panel).toContainText('Обновить всё');
  expect(new URL(page.url()).hash).toBe('');
+ await expect(page.locator('#network-bus_emt')).toContainText('EMT');await expect(page.locator('#network-bus_regional')).toContainText('Interurbanos');
+ await expect(page.locator('#network-bus_emt')).toContainText('Остановок:');
  await expect(page.locator('#monitor-stamp')).toContainText('Мадрид');
  await page.locator('#monitor summary').click();
  await expect(page.locator('#monitor-body')).toContainText('Cercanías');
@@ -49,7 +51,7 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await page.locator('.admin-jump a[href="#emt"]').click();await expect(page.locator('#emt-form')).toBeVisible();
  expect(await page.evaluate(()=>new Promise(resolve=>{const db=indexedDB.open('anden-device');db.onsuccess=()=>{const req=db.result.transaction('keys').objectStore('keys').get('owner');req.onsuccess=()=>resolve(req.result.privateKey.extractable);};}))).toBe(false);
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
- await expect(page).toHaveURL(base+'/admin/');
+ await expect(page).toHaveURL(base+'/admin/#emt');
  await expect(page.locator('dialog[open]')).toHaveCount(0);
  await page.goto(base+'/');
  const link=page.locator('main > #admin-open:last-child');

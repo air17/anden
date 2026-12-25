@@ -254,6 +254,9 @@ def create_app(http):
         decoded = request.path
         if '\\' in decoded or '\x00' in decoded or '..' in Path(decoded).parts:
             raise web.HTTPForbidden()
+        if decoded=='/metro':
+            raise web.HTTPPermanentRedirect(request.rel_url.with_path('/metro/',keep_query=True))
+        if decoded=='/metro/':decoded='/index.html'
         target = (public/decoded.lstrip('/')).resolve()
         if not target.is_relative_to(public):
             raise web.HTTPForbidden()
@@ -294,7 +297,8 @@ def create_app(http):
         app.router.add_get(path,api)
     app.router.add_post('/api/admin',admin)
     from bus_service import install_buses
-    install_buses(app,getattr(getattr(http,'control',None),'emt',None))  # On demand only.
+    control=getattr(http,'control',None)
+    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD)  # On demand only.
     install_push(app,http)  # Optional. No worker or private storage until configured.
     app.router.add_route('*','/api',unknown)
     app.router.add_route('*','/api/{tail:.*}',unknown)

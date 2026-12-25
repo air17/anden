@@ -33,7 +33,7 @@ class BusOperatorTests(unittest.TestCase):
 
 class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        app=web.Application();bus.install_buses(app);self.client=TestClient(TestServer(app));await self.client.start_server()
+        self.status=bus.BusStatus();app=web.Application();bus.install_buses(app,bus_status=self.status);self.client=TestClient(TestServer(app));await self.client.start_server()
     async def asyncTearDown(self):await self.client.close()
     async def test_complete_compressed_snapshot(self):
         res=await self.client.get('/api/bus/stops');self.assertEqual(res.status,200)
@@ -56,3 +56,26 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(bus,'fetch_board',AsyncMock(side_effect=ValueError('bad source'))):
             res=await self.client.get('/api/bus/arrivals?stop=8_06669')
             self.assertEqual(res.status,502);self.assertNotIn('arrivals',await res.json())
+
+    async def test_admin_status_is_observed_not_guessed(self):
+        before=self.status.snapshot()
+        self.assertEqual(before['bus_emt']['state'],'unknown')
+        self.assertGreater(before['bus_emt']['stops'],4000)
+        self.assertGreater(before['bus_regional']['stops'],8000)
+        p=FIXTURE['6_78'];board=bus.normalize(p,'6_78',bus.stamp(p['stopTimes']['actualDate']))
+        with patch.object(bus,'fetch_board',AsyncMock(return_value=board)) as fetch:
+            for _ in range(2):
+                self.assertEqual((await self.client.get('/api/bus/arrivals?stop=6_78')).status,200)
+            self.assertEqual(fetch.await_count,1)
+        result=self.status.snapshot()
+        self.assertEqual(result['bus_emt']['state'],'ok')
+        self.assertEqual(result['bus_emt']['source'],'crtm')
+        self.assertEqual(result['bus_regional']['state'],'unknown')
+        with patch.object(bus,'fetch_board',AsyncMock(side_effect=ValueError('bad source'))):
+            self.assertEqual((await self.client.get('/api/bus/arrivals?stop=8_06669')).status,502)
+        result=self.status.snapshot()
+        self.assertEqual(result['bus_regional']['state'],'error')
+        self.assertIsNone(result['bus_regional']['source'])
+        self.assertNotIn('bad source',str(result))
+        import time
+        self.assertEqual(self.status.snapshot(time.time()+301)['bus_emt']['state'],'old')
