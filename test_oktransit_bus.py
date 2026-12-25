@@ -38,8 +38,10 @@ class OkContracts(unittest.TestCase):
             payload['arrivals']=[dict(trip,**changes)]
             with self.assertRaises(ValueError):ok.normalize(payload,'6_5703',now)
         payload['arrivals']=[dict(trip,isDepartureExpectedTimeEarliest=True)]
+        with self.assertRaises(ValueError):ok.normalize(payload,'6_5703',now)
+        payload['arrivals']=[trip,dict(trip,isDepartureExpectedTimeEarliest=True)]
         board=ok.normalize(payload,'6_5703',now)
-        self.assertEqual(board['arrivals'],[]);self.assertTrue(board['outsideHorizon'])
+        self.assertEqual(len(board['arrivals']),1);self.assertTrue(board['outsideHorizon'])
         payload['arrivals']=[]
         with self.assertRaises(ValueError):ok.normalize(payload,'6_5703',now)
 

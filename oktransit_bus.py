@@ -41,7 +41,7 @@ def normalize(payload, stop, now, known_lines=()):
         # An earliest bound such as ">45 min" is not an ETA.
         if row.get('isDepartureExpectedTimeEarliest') is True:
             if vehicle or row.get('isRealTime') is True:
-                outside=True;matched|=line in local
+                outside=True
             continue
         if row.get('isRealTime') is not True:continue
         eta=instant(row.get('departureRealTime')) or instant(row.get('departureExpectedTime'))
@@ -50,8 +50,9 @@ def normalize(payload, stop, now, known_lines=()):
         if k in seen:continue
         seen.add(k);matched|=line in local
         rows.append(dict(line=line,destination=dest,at=eta.isoformat(),vehicle=vehicle))
-    if (not rows and not outside) or (local and not matched):
-        # No usable live data, or response appears to belong to another stop;
+    if not rows or (local and not matched):
+        # No usable exact live data (including earliest-bound-only responses),
+        # or response appears to belong to another stop;
         # use the existing explicitly unconfirmed CRTM board instead.
         raise ValueError('no matching live forecasts')
     rows.sort(key=lambda t:t['at'])

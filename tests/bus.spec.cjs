@@ -19,10 +19,10 @@ test('blue board distinguishes official predictions from unconfirmed CRTM times'
  await data(page);let source='emt';const now=new Date().toISOString();
  await page.route('**/api/bus/arrivals?*',r=>r.fulfill({json:{source,stop:'6_78',asOf:now,arrivals:[{at:new Date(Date.now()+71000).toISOString(),line:'45',destination:'REINA VICTORIA'}]}}));
  await page.goto('/bus/?stop=6_510');
- const labels=page.locator('#board-status');await expect(labels).toContainText('EMT estimate');await expect(labels).not.toContainText('Powered by');await expect(page.locator('#emt-credit a')).toHaveText('Powered by EMT de Madrid');await expect(page.locator('#emt-credit')).toBeVisible();
+ const labels=page.locator('#board-status');await expect(labels).toContainText('EMT estimate');await expect(labels.locator('.schedule-icon')).toHaveCount(0);await expect(labels).not.toContainText('Powered by');await expect(page.locator('#emt-credit a')).toHaveText('Powered by EMT de Madrid');await expect(page.locator('#emt-credit')).toBeVisible();
  await expect(page.locator('#arrivals-list')).toContainText('REINA VICTORIA');await expect(labels.getByRole('link')).toHaveCount(0);
  source='crtm';await page.locator('#bus-refresh').click();
- await expect(labels).toContainText('CRTM time · unconfirmed');await expect(labels.getByRole('link')).toHaveCount(0);await expect(page.locator('#emt-credit')).toBeHidden();
+ await expect(labels).toContainText('CRTM time · unconfirmed');await expect(labels.locator('.schedule-icon')).toHaveCount(1);await expect(page.locator('#arrivals-list .schedule-icon')).toHaveCount(0);await expect(labels.getByRole('link')).toHaveCount(0);await expect(page.locator('#emt-credit')).toBeHidden();
  await expect(labels).not.toContainText('EMT estimate');
 });
 test('all three public tabs navigate between networks without bus startup on rail pages',async({page})=>{
@@ -117,7 +117,7 @@ test('recenter on location or selected stop without replacing the board; preserv
   return Math.abs((a.left+a.right-b.left-b.right)/2)<=3&&Math.abs((a.top+a.bottom-b.top-b.bottom)/2)<=3;
  },selector);}
  const count=queries.length;await page.getByRole('button',{name:'Center on my location'}).click();
- await expect.poll(()=>centered('.location-dot')).toBeTruthy();await expect(page.getByRole('dialog')).toBeHidden();
+ await expect.poll(()=>centered('.location-dot')).toBeTruthy();await expect(page.locator('#map-location-note')).toBeEmpty();await expect(page.getByRole('dialog')).toBeHidden();
  await expect(page.locator('#stop-kind')).toContainText('06669');await expect(page).toHaveURL(/stop=8_06669/);
  await page.getByRole('button',{name:'Hide map'}).click();await page.setViewportSize({width:375,height:740});
  await page.getByRole('button',{name:'Show map'}).click();await expect.poll(()=>centered('.location-dot')).toBeTruthy();
@@ -144,6 +144,18 @@ test('public bus operator sign uses official proportional blue/white artwork wit
  expect(await tab.locator('.emt-blue').evaluate(el=>el.complete&&el.naturalWidth===128&&el.naturalHeight===96&&el.clientWidth/el.clientHeight===4/3)).toBeTruthy();
  await page.locator('#theme-select').selectOption('dark');await expect(tab.locator('.emt-white')).toBeVisible();await expect(tab.locator('.emt-blue')).toBeHidden();
  await expect(page.locator('.legend .blue')).toBeVisible();await expect(page.locator('.legend .green')).toBeVisible();
+ for(const path of ['/bus/','/metro/','/renfe/']){
+  await page.goto(path);
+  const rail=page.locator('.network-nav .operator-metro,.network-nav .operator-cercanias');
+  await expect(rail).toHaveCount(2);
+  await page.locator('#theme-select').selectOption('light');
+  for(const mark of await rail.all()) {await expect(mark).toBeVisible();await expect(mark).toHaveCSS('filter','none');}
+  const sizes=await rail.evaluateAll(els=>els.map(el=>[el.clientWidth,el.clientHeight]));
+  await page.locator('#theme-select').selectOption('dark');
+  for(const mark of await rail.all()) {await expect(mark).toBeVisible();await expect(mark).toHaveCSS('filter','grayscale(1) invert(1) contrast(2)');}
+  expect(await rail.evaluateAll(els=>els.map(el=>[el.clientWidth,el.clientHeight]))).toEqual(sizes);
+ }
+
 });
 
 test('map centering buttons have icon-only faces and localized accessible labels',async({page})=>{
@@ -254,6 +266,20 @@ test('compact icon-only map and refresh controls keep translated accessible name
  await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');await map.click();await expect(map).toHaveAttribute('aria-label','Show map');
  await expect(refresh).toHaveAccessibleName('Refresh');const request=page.waitForRequest(r=>r.url().includes('/api/bus/arrivals?'));await refresh.click();await request;
 });
+test('notification button becomes actionable only after its listener is installed',async({page})=>{
+ await data(page);
+ let release;const gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/bus/board.mjs',async route=>{await gate;await route.continue();});
+ try{
+  await page.goto('/bus/',{waitUntil:'commit'});
+  const bell=page.locator('#subscriptions-button');
+  await expect(bell).toBeDisabled();
+  release();
+  await expect(bell).toBeEnabled();
+  await bell.click();await expect(page.locator('#subscriptions-dialog')).toBeVisible();
+ }finally{release();}
+});
+
 test('shared preferences, header and bus notification drawer work across all networks',async({page})=>{
  await data(page);
  await page.route('**/api/push/config',r=>r.fulfill({json:{enabled:true,publicKey:'AA'}}));
@@ -390,11 +416,74 @@ test('blue live backup identifies OKTransit and never labels it as official EMT'
  await data(page);let horizon=false;
  await page.route('**/api/bus/arrivals?*',r=>r.fulfill({json:{source:'ok',stop:'6_5703',asOf:new Date().toISOString(),outsideHorizon:horizon,arrivals:horizon?[]:[{at:new Date(Date.now()+90000).toISOString(),line:'86',destination:'Estacion De Atocha',vehicle:true}]}}));
  await page.goto('/bus/?stop=6_785');
- await expect(page.locator('#board-status')).toContainText('OKTransit estimate');
+ await expect(page.locator('#board-status')).toContainText('OKTransit estimate');await expect(page.locator('#board-status .schedule-icon')).toHaveCount(0);
  await expect(page.locator('#arrivals-list')).toContainText('Estacion De Atocha');await expect(page.locator('#emt-credit')).toBeHidden();
  horizon=true;await page.locator('#bus-refresh').click();
  await expect(page.locator('#board-status')).toContainText('Outside the forecast window');
  await expect(page.locator('#arrivals-list .bus-row')).toHaveCount(0);
  await page.locator('#language-select').selectOption('ru');
  await expect(page.locator('#board-status')).toContainText('Прогноз OKTransit');
+});
+test('zoom at top right, compact center buttons bottom left, selected-stop button zooms closer',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');
+ const map=page.locator('#bus-map');
+ await expect(map).toHaveAttribute('data-map-zoom','16');
+ for(const width of [320,390,1100]){
+  await page.setViewportSize({width,height:820});
+  const b=await map.boundingBox(),z=await page.locator('.leaflet-control-zoom').boundingBox(),t=await page.locator('.map-tools').boundingBox();
+  expect(z.x).toBeGreaterThan(b.x+b.width/2);
+  expect(z.y-b.y).toBeLessThan(25);
+  expect(t.x-b.x).toBeLessThan(20);
+  expect(t.y).toBeGreaterThan(b.y+b.height/2);
+  expect(t.x+t.width).toBeLessThan(z.x);
+  expect(t.y+t.height).toBeLessThanOrEqual(b.y+b.height-8);
+  expect(await page.locator('#map-to-stop').evaluate(e=>getComputedStyle(e,'::before').top)).toBe('4px');
+ }
+ await page.locator('.leaflet-control-zoom-out').click();await expect(map).toHaveAttribute('data-map-zoom','15');
+ await page.locator('#map-to-stop').click();await expect(map).toHaveAttribute('data-map-zoom','17');
+ await page.locator('.leaflet-control-zoom-in').click();await expect(map).toHaveAttribute('data-map-zoom','18');
+ await page.locator('#map-to-stop').click();await expect(map).toHaveAttribute('data-map-zoom','18');
+ await expect(page.locator('#map-location-note')).toBeEmpty();
+});
+
+test.describe('touch quick zoom',()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:844}});
+ test('real touch double tap and held drag down and up work in both engines',async({page})=>{
+  await data(page);await page.goto('/bus/?stop=6_510');
+  const map=page.locator('#bus-map');await expect(map).toHaveAttribute('data-map-zoom','16');await map.scrollIntoViewIfNeeded();
+  const cdp=await page.context().newCDPSession(page);
+  async function point(){
+   return map.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    for(const f of [.25,.35,.45,.65,.75])for(const vert of [.5,.4,.6]){
+     const x=Math.round(r.left+r.width*f),y=Math.round(r.top+r.height*vert);
+     const target=document.elementFromPoint(x,y);
+     if(target&&el.contains(target)&&!target.closest('.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-control,.leaflet-interactive,button,a'))return {x,y};
+    }
+    throw Error('No clear map background');
+   });
+  }
+  async function event(type,pts){await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts});}
+  const touch={id:1,radiusX:2,radiusY:2,force:1};
+  async function tap(p){await event('touchStart',[{...p,...touch}]);await event('touchEnd',[]);}
+  const pause=()=>page.waitForTimeout(70);
+  let p=await point();await tap(p);await pause();await tap(p);
+  await expect(map).toHaveAttribute('data-map-zoom','17');
+  await page.waitForTimeout(450);p=await point();await tap(p);await pause();
+  await event('touchStart',[{...p,...touch}]);for(const dy of [20,45,70])await event('touchMove',[{x:p.x,y:p.y+dy,...touch}]);
+  await event('touchEnd',[]);await expect(map).toHaveAttribute('data-map-zoom','18');
+  await page.waitForTimeout(450);p=await point();await tap(p);await pause();
+  await event('touchStart',[{...p,...touch}]);for(const dy of [-20,-45,-70])await event('touchMove',[{x:p.x,y:p.y+dy,...touch}]);
+  await event('touchEnd',[]);await expect(map).toHaveAttribute('data-map-zoom','17');
+  await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(map).toBeVisible();
+  // Normal zoom controls still work after ending the held gesture.
+  await page.locator('.leaflet-control-zoom-out').click();await expect(map).toHaveAttribute('data-map-zoom','16');
+  await page.waitForTimeout(450);p=await point();
+  // Native two-finger pinch is not captured by the one-handed recognizer.
+  await event('touchStart',[{x:p.x-16,y:p.y,...touch,id:1},{x:p.x+16,y:p.y,...touch,id:2}]);
+  await event('touchMove',[{x:p.x-35,y:p.y,...touch,id:1},{x:p.x+35,y:p.y,...touch,id:2}]);
+  await event('touchEnd',[]);
+  await expect.poll(async()=>Number(await map.getAttribute('data-map-zoom'))).toBeGreaterThan(16);
+  await cdp.detach();
+ });
 });

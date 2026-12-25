@@ -1,12 +1,12 @@
 import {makeMap} from './map.mjs';
 
 const strings={
- es:['Mostrar mapa','Ocultar mapa','Parada','Mi ubicación','Centrar en la parada seleccionada','Centrar en mi ubicación','Buscando tu ubicación…','Mapa centrado en tu ubicación.'],
- en:['Show map','Hide map','Stop','My location','Center on selected stop','Center on my location','Finding your location…','Map centered on your location.'],
- ru:['Показать карту','Скрыть карту','Остановка','Где я','К выбранной остановке','К моему местоположению','Определяем местоположение…','Карта отцентрирована по твоему местоположению.'],
- fr:['Afficher la carte','Masquer la carte','Arrêt','Ma position','Centrer sur l’arrêt sélectionné','Centrer sur ma position','Recherche de votre position…','Carte centrée sur votre position.'],
- uk:['Показати карту','Сховати карту','Зупинка','Де я','До вибраної зупинки','До мого розташування','Визначаємо розташування…','Карту відцентровано за твоїм розташуванням.'],
- zh:['显示地图','收起地图','所选站点','我的位置','定位到所选站点','定位到我的位置','正在获取位置…','地图已定位到您的位置。']
+ es:['Mostrar mapa','Ocultar mapa','Parada','Mi ubicación','Centrar en la parada seleccionada','Centrar en mi ubicación','Buscando tu ubicación…'],
+ en:['Show map','Hide map','Stop','My location','Center on selected stop','Center on my location','Finding your location…'],
+ ru:['Показать карту','Скрыть карту','Остановка','Где я','К выбранной остановке','К моему местоположению','Определяем местоположение…'],
+ fr:['Afficher la carte','Masquer la carte','Arrêt','Ma position','Centrer sur l’arrêt sélectionné','Centrer sur ma position','Recherche de votre position…'],
+ uk:['Показати карту','Сховати карту','Зупинка','Де я','До вибраної зупинки','До мого розташування','Визначаємо розташування…'],
+ zh:['显示地图','收起地图','所选站点','我的位置','定位到所选站点','定位到我的位置','正在获取位置…']
 };
 export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
  const el=id=>document.getElementById(id),toggle=el('map-toggle'),content=el('map-content'),stop=el('map-to-stop'),me=el('map-to-me');
@@ -20,7 +20,7 @@ export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
    b.title=title;b.setAttribute('aria-label',title);
   }
   stop.hidden=!selection;stop.disabled=!api;me.disabled=!api||geo==='wait';me.setAttribute('aria-busy',String(geo==='wait'));
-  el('map-location-note').textContent=geo==='wait'?t[6]:geo==='found'?t[7]:geo==='error'?l.noGeo:'';
+  el('map-location-note').textContent=geo==='wait'?t[6]:geo==='error'?l.noGeo:'';
   el('map-note').textContent=failed?l.noMap:badTiles?l.tileFail:'';
  }
  async function ensure(){
@@ -39,7 +39,7 @@ export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
   if(open){if(api){api.resume();if(pendingStop){api.focus(pendingStop);pendingStop=null;}}else void ensure();}
  }
  toggle.addEventListener('click',()=>setOpen(!open));
- stop.addEventListener('click',()=>{++epoch;geo='';if(open&&selection)api?.focus(selection,true);paint();});
+ stop.addEventListener('click',()=>{++epoch;geo='';if(open&&selection)api?.focus(selection,17);paint();});
  me.addEventListener('click',()=>{
   if(!open||!api||geo==='wait')return;
   const id=++epoch;geo='wait';paint();
