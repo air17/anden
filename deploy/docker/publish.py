@@ -9,7 +9,7 @@ import shutil
 import subprocess as sp
 import tempfile
 import time
-from urllib.request import urlopen
+from urllib.request import urlopen, Request, HTTPRedirectHandler, build_opener
 
 ROOT = Path('/srv/anden')
 CURRENT = ROOT / 'current'
@@ -192,7 +192,76 @@ def cleanup(current, previous):
             shutil.rmtree(old)
 
 
-def switch(release, restart=True):
+# Verify actual public routes, not just the release receipt or worker. The
+# installed trusted publisher is responsible for both activation and rollback.
+PUBLIC_ORIGIN = 'https://anden.air17.eu.org'
+PUBLIC_ROUTES = {
+    '/':'index.html', '/metro/':'metro/index.html', '/renfe/':'renfe/index.html',
+    '/bus/':'bus/index.html', '/admin/':'admin/index.html',
+    '/robots.txt':'robots.txt', '/sitemap.xml':'sitemap.xml',
+    '/sw.js':'sw.js', '/manifest.webmanifest':'manifest.webmanifest',
+}
+ROLLBACK_REQUIRED = {'/', '/renfe/', '/sw.js'}
+
+
+def public_files(release, strict=True):
+    """Check all staged public URLs (and their executable entry assets).
+    For rollback, older retained revisions need only the routes they shipped.
+    """
+    public = release/'public'
+    files = {}
+    for route, name in PUBLIC_ROUTES.items():
+        path = public/name
+        if not path.is_file() or path.is_symlink():
+            if strict or route in ROLLBACK_REQUIRED:
+                raise RuntimeError('Missing public route: '+route)
+            continue
+        data = path.read_bytes()
+        if not data:
+            raise RuntimeError('Empty public route: '+route)
+        files[route] = data
+    # Match the fingerprinted JS and CSS referenced by actual HTML entrypoints.
+    # No external URL can be injected into the host verifier.
+    assets = set()
+    for route,data in files.items():
+        if route.endswith('/'):
+            assets.update(re.findall(rb'(?:src|href)="/(assets/[a-f0-9]{20}/[A-Za-z0-9_./-]+\.(?:mjs|js|css))"', data))
+    if len(assets)>64:
+        raise RuntimeError('Too many public entry assets')
+    for raw in sorted(assets):
+        name=raw.decode('ascii')
+        candidate=public/name
+        if '..' in Path(name).parts or candidate.is_symlink() or not candidate.is_file():
+            raise RuntimeError('Missing public asset: '+name)
+        if not candidate.resolve().is_relative_to(public.resolve()):
+            raise RuntimeError('Invalid public asset: '+name)
+        files['/'+name]=candidate.read_bytes()
+    return files
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def open_public(route):
+    # Bypass intermediary caches, disallow redirects, and compare identity bytes.
+    request=Request(PUBLIC_ORIGIN+route+'?verify='+str(time.time_ns()),
+                    headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
+    return build_opener(NoRedirect()).open(request,timeout=8)
+
+
+def verify_public(release, strict=True):
+    for route, expected in public_files(release,strict).items():
+        try:
+            with open_public(route) as res:
+                if res.status!=200 or res.read(len(expected)+1)!=expected:
+                    raise RuntimeError('Unexpected public content: '+route)
+        except Exception as error:
+            raise RuntimeError('Public route verification failed: '+route) from error
+
+
+def switch(release, restart=True, *, strict=True):
     link = ROOT / '.next'
     link.unlink(missing_ok=True)
     link.symlink_to(release)
@@ -203,9 +272,7 @@ def switch(release, restart=True):
         with urlopen('http://127.0.0.1:8788/api/' + route, timeout=5) as res:
             if not json.load(res)['stations']:
                 raise RuntimeError('Empty station catalogue')
-    with urlopen('https://anden.air17.eu.org/sw.js', timeout=10) as res:
-        if res.read() != (release / 'public/sw.js').read_bytes():
-            raise RuntimeError('Public assets mismatch')
+    verify_public(release,strict)
 
 
 # Temporary operator permission only for first GHCR publication while visibility is pending.
@@ -241,7 +308,7 @@ def recover():
     receipt = new / 'public/release.txt'
     if not (CURRENT.resolve() == new and receipt.is_file()
             and receipt.read_text().strip() == new.name.replace('-', ' ')):
-        switch(old)  # Restart conservatively after any interruption.
+        switch(old, strict=False)  # Retained releases may predate newer routes.
     journal.unlink()
 
 def backend_fingerprint(checkout):
@@ -269,7 +336,7 @@ def activate(release, previous, fast):
         atomic_write(release / 'public/release.txt', release.name.replace('-', ' ')+'\n')
         print('Published', release)
     except Exception:
-        switch(previous, restart=not fast)
+        switch(previous, restart=not fast, strict=False)
         journal.unlink()
         raise
     journal.unlink()
@@ -302,6 +369,7 @@ def deploy(run):
         staged = Path(tmp)/'.anden-release'
         staged.mkdir()
         static_release(public, staged, previous)
+        public_files(staged)  # Reject missing routes/assets before touching CURRENT.
         image = 'anden-backend:' + release.name
         try:
             sp.run(['docker','pull',verified],check=True,timeout=240)

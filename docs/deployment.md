@@ -34,3 +34,23 @@ sudo install -o root -g root -m 0755 deploy/docker/rollback.sh /usr/local/lib/an
 sudo /usr/local/lib/anden/rollback.sh "$PREVIOUS"
 ```
 `PREVIOUS` is the recorded absolute retained release. The helper validates the local image, stops both triggers, waits for queued/running/activating work, acquires the same publisher lock, checks the release again and refuses an unresolved transaction. After verification, the operator explicitly restores the correct protocol and re-enables path/timer. Do not run `make down` on the reference production stack.
+
+## Public route gate (operator-installed publisher)
+
+The trusted publisher is installed separately from the Git checkout and is intentionally not replaced by CI. The updated script now preflights the staged public routes and fingerprinted entry scripts/styles, then compares the actual public HTTPS responses to the staged bytes before writing the release receipt. Missing assets, 404, redirects, stale/wrong content, or failed requests trigger the existing rollback to the retained release. Rollback validates the routes that the older revision actually shipped. CI also checks public pages, canonical URLs, the sitemap, robots, worker and manifest after the receipt; this independent check works even with an older installed publisher, but automatic host rollback requires the updated publisher to be installed.
+
+Update the trusted script as the server operator only, after reviewing the exact tested checkout. The following installation holds the same nonblocking release lock as the watcher; if a deployment is in progress it refuses to replace the script. It preserves the previous root-owned script and does not change application data or restart the current release.
+
+```sh
+# Run from the reviewed checkout on the reference host:
+git rev-parse HEAD
+sudo flock -n /srv/anden/lock sh -c '
+  set -eu
+  cp -p /usr/local/lib/anden/publish.py /usr/local/lib/anden/publish.py.pre-route-gate
+  install -o root -g root -m 0644 "$1" /usr/local/lib/anden/publish.py.new
+  mv /usr/local/lib/anden/publish.py.new /usr/local/lib/anden/publish.py
+' sh "$(pwd)/deploy/docker/publish.py"
+sudo cmp deploy/docker/publish.py /usr/local/lib/anden/publish.py
+```
+
+If the lock is held, wait until the current deployment completes, then retry. Do not copy unreviewed repo code into the privileged publisher path. The next normal deployment automatically uses the gate. If necessary, restore the saved script only under the same lock.
