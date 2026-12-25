@@ -23,3 +23,6 @@ class OpsTests(unittest.TestCase):
             ctl.run('status');self.assertFalse(list(Path(tmp).glob('refresh-*')))
             ctl.run('catalogues');self.assertTrue((Path(tmp)/'refresh-catalogues').exists())
             self.assertFalse((Path(tmp)/'refresh-gtfs').exists())
+            result=ctl.run('bus_catalogues');self.assertTrue((Path(tmp)/'refresh-bus_catalogues').exists())
+            self.assertEqual(result['busCatalogue']['state'],'unknown')
+            self.assertGreater(result['busCatalogue']['counts']['6'],4000)

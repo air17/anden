@@ -9,14 +9,16 @@ from zoneinfo import ZoneInfo
 MADRID = ZoneInfo('Europe/Madrid')
 REQUESTS = Path('/requests')
 OUTPUT = {'gtfs': Path('/var/cache/anden-gtfs/legs.db'),
-          'catalogues': Path('/var/cache/anden-catalogues/catalogues.json')}
-COMMAND = {'gtfs': ['renfe_directions.py'], 'catalogues': ['catalogue_update.py', '--publish']}
+          'catalogues': Path('/var/cache/anden-catalogues/catalogues.json'),
+          'bus_catalogues': Path('/var/cache/anden-catalogues/bus-catalogue-status.json')}
+COMMAND = {'gtfs': ['renfe_directions.py'], 'catalogues': ['catalogue_update.py', '--publish'],
+           'bus_catalogues': ['bus_catalogue_update.py', '--publish']}
 
 
 def slot(job, now):
     day = now.astimezone(MADRID).replace(minute=15, second=0, microsecond=0)
-    if job == 'catalogues':
-        monday = day.replace(hour=4) - timedelta(days=day.weekday())
+    if job in ('catalogues','bus_catalogues'):
+        monday = day.replace(hour=4,minute=45 if job=='bus_catalogues' else 15) - timedelta(days=day.weekday())
         return monday if monday <= now else monday - timedelta(days=7)
     if day.replace(hour=15) <= now:
         return day.replace(hour=15)
@@ -26,17 +28,24 @@ def slot(job, now):
 
 
 def execute(job):
+    started=time.time()
     try:
         subprocess.run([sys.executable, *COMMAND[job]], timeout=300, check=True)
         return True
     except (subprocess.SubprocessError, OSError) as exc:
         print('Refresh failed:', job, type(exc).__name__, file=sys.stderr)
+        if job=='bus_catalogues':
+            from bus_catalogue import CatalogueStore
+            from bus_catalogue_update import failure
+            report=OUTPUT[job]
+            if not report.exists() or report.stat().st_mtime<started:
+                failure(CatalogueStore(report.parent))
         return False
 
 
 def tick(job, now):
     target = OUTPUT[job]
-    marker = target.parent / '.last-attempt'
+    marker = target.parent / ('.last-bus-attempt' if job=='bus_catalogues' else '.last-attempt')
     request = REQUESTS / ('refresh-' + job)
     manual = str(request.lstat().st_mtime_ns) if request.is_file() and not request.is_symlink() else ''
     due = slot(job, now).timestamp()

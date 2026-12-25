@@ -141,7 +141,7 @@ async function analysisFixture(page){
  await page.screenshot({path:'artifacts/admin54.png',fullPage:true});
  await start.click();await expect(page.locator('#analysis')).toContainText('Не удалось выполнить анализ',{timeout:6500});
  await expect(progress).toContainText('Не удалось выполнить анализ');
- await page.locator('#updates > summary').click();await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
+ await page.locator('#updates > summary').click();await expect(page.locator('#bus-catalogue-detail')).toContainText('Без изменений');await expect(page.locator('#bus-catalogue-detail')).toContainText('Interurbanos');await expect(page.locator('#bus-catalogue-detail')).toContainText('Проверка:');for(const width of [320,390,1100]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}await page.getByText('Обновить всё').click();await expect(page.locator('#jobs')).toContainText('Обновляем');
  await expect(page.locator('#state')).toHaveText('Ошибка');
  const catalogue=page.locator('#catalogue-changes');
  await expect(catalogue).toBeVisible({timeout:8000});

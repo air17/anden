@@ -179,3 +179,5 @@ header{flex-wrap:wrap;gap:8px}header nav{gap:16px;flex-wrap:wrap}header nav a{mi
 .map-version-label{display:block;margin:14px 0 6px}
 #map-version{width:100%;font:inherit;min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:11px;background:var(--night-raised,#f9faf9);color:var(--ink);margin-bottom:10px}
 @media(max-width:760px){.columns{grid-template-areas:'analysis' 'updates' 'emt' 'map-settings'}.admin-jump{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#bus-catalogue-detail{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}.job>div{min-width:0}

@@ -1,7 +1,8 @@
 """Build the hidden bus map from the official CRTM M6/M8 open-data services.
 
-Offline release asset; only run on an operator's request. Download a complete
-snapshot, validate it, then replace atomically. No requests during rail startup.
+Builds the bundled release asset on request; the weekly runtime refresh also
+uses the same source parser through bus_catalogue_update. No requests during
+rail startup.
 """
 import argparse
 from collections import defaultdict
@@ -55,7 +56,9 @@ def build(mode):
     for f in rows(mode,0,FIELDS):
         a=f['attributes']; g=f['geometry']
         if not current(a,today):continue
-        station=a['IDESTACION']; code=str(a.get('CODIGOEMPRESA' if mode==6 else 'CODIGOESTACION') or '').strip()
+        station=a['IDESTACION']
+        if station in stops:raise ValueError('Duplicate station in upstream snapshot')
+        code=str(a.get('CODIGOEMPRESA' if mode==6 else 'CODIGOESTACION') or '').strip()
         # The EMT printed stop number is CODIGOEMPRESA, *not* internal CODIGOESTACION.
         # If absent do not silently substitute a different EMT stop's number.
         if not re.fullmatch(r'\d{1,7}',code):code=''
