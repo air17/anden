@@ -54,3 +54,55 @@ test('a lone stop opens directly after explicit geolocation',async({page,context
  await page.getByRole('button',{name:'Near me'}).click();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 06012');
  await expect(page.getByRole('dialog')).not.toBeVisible();await expect(page).toHaveURL(/stop=8_06012/);
 });
+
+test('hide, persist and reopen map without losing a board or fetching hidden tiles',async({page})=>{
+ await page.setViewportSize({width:390,height:780});await data(page);
+ const hits=[];page.on('request',r=>hits.push(r.url()));
+ await page.goto('/bus/?stop=6_510');await expect(page.locator('.bus-pin.selected')).toBeVisible();
+ await page.getByRole('button',{name:'Hide map'}).click();
+ await expect(page.locator('#bus-map')).toBeHidden();await expect(page.locator('#map-toggle')).toHaveAttribute('aria-expanded','false');
+ hits.length=0;await page.reload();await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
+ await expect(page.locator('#bus-map')).toBeHidden();expect(hits.some(u=>u.includes('leaflet.js')||u.includes('tile.openstreetmap.org'))).toBeFalsy();
+ const q=page.locator('#bus-search');await q.fill('06669');await q.press('Enter');await expect(page.locator('#stop-kind')).toContainText('06669');
+ await expect(page.locator('#bus-map')).toBeHidden();await page.getByRole('button',{name:'Show map'}).click();
+ await expect(page.locator('.bus-pin.selected')).toHaveAttribute('title',/06669/);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth)).toBeTruthy();
+});
+test('recenter on location or selected stop without replacing the board; preserve camera across folding',async({page,context})=>{
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:40.408341,longitude:-3.690488});
+ await data(page);const queries=[];page.on('request',r=>{if(r.url().includes('/api/bus/arrivals?'))queries.push(r.url());});
+ await page.goto('/bus/?stop=8_06669');await expect(page.locator('#arrivals-list')).toContainText('INTERCAMBIADOR DE PLAZA CASTILLA');
+ async function centered(selector){return await page.evaluate(selector=>{
+  const dot=document.querySelector(selector);if(!dot)return false;
+  const a=dot.getBoundingClientRect(),b=document.querySelector('#bus-map').getBoundingClientRect();
+  return Math.abs((a.left+a.right-b.left-b.right)/2)<=3&&Math.abs((a.top+a.bottom-b.top-b.bottom)/2)<=3;
+ },selector);}
+ const count=queries.length;await page.getByRole('button',{name:'Center on my location'}).click();
+ await expect.poll(()=>centered('.location-dot')).toBeTruthy();await expect(page.getByRole('dialog')).toBeHidden();
+ await expect(page.locator('#stop-kind')).toContainText('06669');await expect(page).toHaveURL(/stop=8_06669/);
+ await page.getByRole('button',{name:'Hide map'}).click();await page.setViewportSize({width:375,height:740});
+ await page.getByRole('button',{name:'Show map'}).click();await expect.poll(()=>centered('.location-dot')).toBeTruthy();
+ await page.getByRole('button',{name:'Center on selected stop'}).click();await expect.poll(()=>centered('.bus-pin.selected')).toBeTruthy();
+ expect(queries.length).toBe(count);
+ await page.locator('#language-select').selectOption('ru');await expect(page.getByRole('button',{name:'К выбранной остановке'})).toBeVisible();
+});
+test('GPS only on explicit tap; a late response cannot move the reopened map',async({page})=>{
+ await page.addInitScript(()=>{
+  window.__geoCalls=0;Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,fail){window.__geoCalls++;window.__geoOk=ok;window.__geoFail=fail;}}});
+ });
+ await data(page);await page.goto('/bus/?stop=6_510');await expect(page.locator('.bus-pin.selected')).toBeVisible();expect(await page.evaluate(()=>window.__geoCalls)).toBe(0);
+ await page.getByRole('button',{name:'Center on my location'}).click();await expect(page.locator('#map-to-me')).toHaveAttribute('aria-busy','true');
+ await page.getByRole('button',{name:'Hide map'}).click();await page.getByRole('button',{name:'Show map'}).click();
+ await page.evaluate(()=>window.__geoOk({coords:{latitude:40.1,longitude:-3.2}}));await expect(page.locator('.location-dot')).toHaveCount(0);
+ await page.getByRole('button',{name:'Center on my location'}).click();await page.evaluate(()=>window.__geoFail({code:1}));
+ await expect(page.locator('#map-location-note')).toContainText('Location unavailable');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
+});
+
+test('preview operator sign uses official proportional blue/white artwork without changing city/regional keys',async({page})=>{
+ await data(page);await page.goto('/bus/');
+ const tab=page.locator('.network-nav [aria-current=page]');
+ await page.locator('#theme-select').selectOption('light');await expect(tab.locator('.emt-blue')).toBeVisible();await expect(tab.locator('.emt-white')).toBeHidden();
+ expect(await tab.locator('.emt-blue').evaluate(el=>el.complete&&el.naturalWidth===128&&el.naturalHeight===96&&el.clientWidth/el.clientHeight===4/3)).toBeTruthy();
+ await page.locator('#theme-select').selectOption('dark');await expect(tab.locator('.emt-white')).toBeVisible();await expect(tab.locator('.emt-blue')).toBeHidden();
+ await expect(page.locator('.legend .blue')).toBeVisible();await expect(page.locator('.legend .green')).toBeVisible();
+});
