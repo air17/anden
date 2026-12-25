@@ -57,12 +57,26 @@ function choose(s,scroll=true){
  const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);header();mapView.pick(s);void refresh();
  if(scroll&&matchMedia('(max-width:720px)').matches)$('bus-board').scrollIntoView({block:'start',behavior:'instant'});
 }
+const sourceLabels={
+ es:['Previsión EMT','Horario CRTM · sin confirmar','Consultar EMT · parada'],
+ en:['EMT estimate','CRTM time · unconfirmed','Check EMT · stop'],
+ ru:['Прогноз EMT','Время CRTM · не подтверждено','Проверить у EMT · остановка'],
+ uk:['Прогноз EMT','Час CRTM · не підтверджено','Перевірити в EMT · зупинка'],
+ fr:['Prévision EMT','Horaire CRTM · non confirmé','Vérifier sur EMT · arrêt'],
+ zh:['EMT 预计到站','CRTM 时间 · 未确认','在 EMT 查询 · 站点']
+};
 const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hourCycle:'h23'}).format(new Date(iso));
 function renderBoard(board){
  const list=$('arrivals-list');list.replaceChildren();const fresh=board.arrivals.filter(row=>Number.isFinite(Date.parse(row.at))&&Date.parse(row.at)>=Date.now()-30000);
  $('board-status').textContent=(fresh.length?'':label.noData+' ')+label.update+' '+localTime(board.asOf,true)+' · '+label.time;
+ const blue=selected.network==='6', forecast=blue&&board.source==='emt', source=sourceLabels[lang]||sourceLabels.en;
+ if(blue){
+  const summary=$('board-status');summary.prepend(document.createTextNode((forecast?source[0]:source[1])+' · '));
+  if(forecast)summary.append(document.createTextNode(' · Powered by EMT de Madrid'));
+  else{const a=make('a','',source[2]+' '+selected.code);a.href='https://www.emtmadrid.es/EMTBUS/MiBus';a.target='_blank';a.rel='noopener';summary.append(' · ',a);}
+ }
  for(const row of fresh){const item=make('div','bus-row');const name=make('span','line '+(selected.network==='6'?'blue':'green'),row.line);
-  const dest=make('span','dest',row.destination);dest.append(make('small','',row.vehicle?label.vehicle:label.operator));const min=Math.max(0,Math.ceil((Date.parse(row.at)-Date.now())/60000)),t=make('time','',min<=0?label.now:min+' '+label.minute);t.dateTime=row.at;t.append(make('small','',localTime(row.at)));item.append(name,dest,t);list.append(item);}
+  const dest=make('span','dest',row.destination);dest.append(make('small','',blue?(forecast?source[0]:source[1]):row.vehicle?label.vehicle:label.operator));const min=Math.max(0,Math.ceil((Date.parse(row.at)-Date.now())/60000)),t=make('time','',min<=0?label.now:min+' '+label.minute);t.dateTime=row.at;t.append(make('small','',localTime(row.at)));item.append(name,dest,t);list.append(item);}
 }
 async function refresh(){
  clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s)return;
