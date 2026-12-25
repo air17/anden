@@ -29,3 +29,13 @@ class StaticRelease(unittest.TestCase):
         self.assertTrue(pub.reuse('push','abc','abc'))
         self.assertFalse(pub.reuse('push','abc','def'))
         self.assertFalse(pub.reuse('workflow_dispatch','abc','abc'))
+
+    def test_metro_entrypoint_is_source_file_for_installed_host_publisher(self):
+        public = Path(__file__).resolve().parent/'public'
+        root = public/'index.html'
+        metro = public/'metro'/'index.html'
+        self.assertTrue(metro.is_file())
+        self.assertFalse(metro.is_symlink())
+        self.assertEqual(root.read_bytes(),metro.read_bytes())
+        out=pub.render(public)
+        self.assertEqual(out['index.html'],out['metro/index.html'])
