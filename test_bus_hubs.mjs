@@ -3,21 +3,25 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {parseStops,fold,searchStops,initialStop,nearby,liveCode,distance} from './public/bus/model.mjs';
-import {hubDefinitions,buildHubs,collapseNearby,collectHub,combineHub} from './public/bus/hubs.mjs';
+import {hubDefinitions,buildHubs,collapseNearby,collectHub,combineHub,directionalUnits,bearingDifference} from './public/bus/hubs.mjs';
 const catalog=JSON.parse(gunzipSync(readFileSync('data/bus-catalogue.json.gz')));
 const physical=parseStops(catalog),{groups,owners,display}=buildHubs(physical,fold);
 test('curated hubs all match real catalogue, unique codes and distinct physical locations',()=>{
- assert.equal(groups.length,24);
- assert.equal(owners.size,hubDefinitions.reduce((n,x)=>n+x[3].length,0));
+ assert.equal(groups.filter(g=>!g.directional).length,24);
+ assert.ok(groups.some(g=>g.directional));
+ assert.equal(owners.size,groups.reduce((n,g)=>n+g.points.length,0));
  for(const g of groups){
-  assert.ok(g.members.every(s=>s.routes.length&&s.code&&owners.get(s.id)===g));
+  assert.ok(g.points.length<=10&&g.members.length<=10);
+  assert.ok(g.points.every(s=>s.routes.length&&s.code&&owners.get(s.id)===g));
+  if(g.directional)assert.ok(g.points.every(a=>g.points.every(b=>distance(a.lat,a.lon,b.lat,b.lon)<=10&&bearingDifference(a.bearing,b.bearing)<=30)));
   assert.equal(new Set(g.members.map(liveCode)).size,g.members.length);
   assert.ok(g.members.every(a=>g.members.every(b=>distance(a.lat,a.lon,b.lat,b.lon)<350)));
   assert.equal(display.filter(s=>s.id===g.id).length,1);
  }
  assert.equal(display.length,physical.length-owners.size+groups.length);
  assert.ok(!owners.has('6_785'));
- assert.equal(groups.find(s=>s.id==='hub-pavones').members.length,15);
+ assert.equal(groups.find(s=>s.id==='hub-pavones').members.length,10);
+ assert.notEqual(owners.get('8_50070')?.id,'hub-pavones');
  assert.equal(groups.find(s=>s.id==='hub-hospital-12-octubre').members.length,8);
 });
 test('hub names, numeric exact boarding posts, mixed network, deep links, and geolocation',()=>{
@@ -44,9 +48,9 @@ test('combined rows preserve exact posts and network, time ordering and partial 
  const iso=x=>new Date(100000+x).toISOString();
  const board=(at,source)=>({source,asOf:iso(0),arrivals:[{line:'20',destination:'Fixture',at:iso(at),vehicle:true}]});
  const r=combineHub(g,[{stop:a,board:board(2000,'ok')},{stop:b,board:board(1000,'crtm')}],g.members.length);
- assert.equal(r.received,2);assert.equal(r.total,15);assert.equal(r.unconfirmed,false);
+ assert.equal(r.received,2);assert.equal(r.total,10);assert.equal(r.arrivals[0].realtime,false);assert.equal(r.arrivals[1].realtime,true);
  assert.equal(r.arrivals[0].postId,b.id);assert.equal(r.arrivals[0].postNetwork,'8');assert.equal(r.arrivals[1].postCode,a.code);
- assert.equal(combineHub(g,[{stop:a,board:board(2000,'crtm')}],1).unconfirmed,true);
+ assert.equal(combineHub(g,[{stop:a,board:board(2000,'crtm')}],1).arrivals[0].realtime,false);
 });
 test('hub fanout is bounded and returns successful boards even if others fail',async()=>{
  const g=groups.find(s=>s.id==='hub-pavones'),signal=new AbortController().signal;
@@ -65,4 +69,21 @@ test('cancellation stops new post requests and progress',async()=>{
  let calls=0,progress=0;
  const r=await collectHub(g,async stop=>{calls++;if(calls===2)ac.abort();await new Promise(r=>setTimeout(r,1));return {stop:liveCode(stop),asOf:new Date().toISOString(),arrivals:[]};},ac.signal,()=>progress++);
  assert.ok(calls<=3);assert.equal(progress,0);assert.equal(r.received,0);
+});
+
+test('same-heading microgroups respect exact distance, angle, unknown bearings and do not chain',()=>{
+ const y=40.4,m=x=>y+x/6371000*180/Math.PI;
+ const fixture=(id,meters,bearing)=>({id,network:id[0],code:id.slice(2),name:'Fixture',key:'fixture',lat:m(meters),lon:-3.7,bearing,routes:[['1','D']]});
+ const a=fixture('6_1',0,359),b=fixture('8_2',9.5,1),c=fixture('6_3',19.4,1);
+ const unknown=fixture('6_4',0,null),opposite=fixture('6_5',1,180),wide=fixture('8_6',1,40);
+ const units=directionalUnits([c,unknown,opposite,b,a,wide]);
+ const u=units.find(g=>g.includes(a));
+ assert.deepEqual(u.map(x=>x.id),['6_1','8_2']);
+ assert.ok(!u.includes(c)&&!u.includes(unknown)&&!u.includes(opposite)&&!u.includes(wide));
+ assert.equal(bearingDifference(359,1),2);
+ assert.equal(directionalUnits([a,fixture('8_9',10.01,0)]).length,2);
+ assert.equal(directionalUnits([a,fixture('8_9',9.99,29)]).length,1);
+ assert.equal(directionalUnits([a,fixture('8_9',9.99,30)]).length,2);
+ const {groups:small}=buildHubs([a,b,c,unknown,opposite,wide],fold,[]);
+ assert.equal(small.length,1);assert.equal(small[0].directional,true);assert.ok(bearingDifference(small[0].bearing,0)<=1);
 });

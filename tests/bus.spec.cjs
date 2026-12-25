@@ -532,8 +532,9 @@ test('Bus navigation label stays untranslated in every language on all three boa
 
 test('Pavones hub loads all distinct boarding posts, preserves mixed networks and partial failures',async({page})=>{
  await data(page);
- const {hubDefinitions}=await import('../public/bus/hubs.mjs');
- const def=hubDefinitions.find(x=>x[0]==='pavones'),members=catalogue.stops.filter(s=>def[3].includes(s[0]));
+ const {buildHubs}=await import('../public/bus/hubs.mjs');
+ const {parseStops,fold}=await import('../public/bus/model.mjs');
+ const hub=buildHubs(parseStops(catalogue),fold).groups.find(x=>x.id==='hub-pavones'),members=catalogue.stops.filter(s=>hub.members.some(m=>m.id===s[0]));
  const byCode=new Map(members.map(s=>[s[0][0]+'_'+s[1],s]));
  let active=0,peak=0;const queried=[];
  // Use real catalogue boarding-point/line/destination evidence with explicit
@@ -543,28 +544,48 @@ test('Pavones hub loads all distinct boarding posts, preserves mixed networks an
   if(!post)return r.fallback();
   queried.push(code);active++;peak=Math.max(active,peak);
   await new Promise(resolve=>setTimeout(resolve,35));active--;
-  if(code==='8_50070')return r.fulfill({status:503,json:{error:'fixture'}});
+  if(code==='8_50066')return r.fulfill({status:503,json:{error:'fixture'}});
   const [line,destination]=post[6][0];
-  return r.fulfill({json:{stop:code,asOf:new Date().toISOString(),source:code.startsWith('6_')?'ok':'crtm',arrivals:[{line,destination,at:new Date(Date.now()+90000).toISOString(),vehicle:true}]}});
+  return r.fulfill({json:{stop:code,asOf:new Date().toISOString(),source:code.startsWith('6_')&&code!=='6_3031'?'ok':'crtm',arrivals:[{line,destination,at:new Date(Date.now()+90000).toISOString(),vehicle:true}]}});
  });
  await page.goto('/bus/?stop=hub-pavones');
  await expect(page.locator('#stop-name')).toHaveText('Pavones');
- await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 15 stops');
+ await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 10 stops');
  await expect(page.locator('.hub-pin.selected')).toHaveAttribute('title','Pavones');
  await expect(page.locator('#bus-refresh')).toBeEnabled();
- await expect(page.locator('#board-status')).toContainText('14/15 stops');
+ await expect(page.locator('#board-status')).toContainText('9/10 stops');
  await expect(page.locator('#board-status')).toContainText('Some stops unavailable');
- await expect(page.locator('.hub-row')).toHaveCount(14);
+ await expect(page.locator('.hub-row')).toHaveCount(9);
  expect(new Set(queried)).toEqual(new Set(byCode.keys()));expect(peak).toBeLessThanOrEqual(3);
  await expect(page.locator('.hub-row .line.blue').first()).toBeVisible();
  await expect(page.locator('.hub-row .line.green').first()).toBeVisible();
- await page.locator('#language-select').selectOption('ru');await expect(page.locator('#stop-kind')).toContainText('15 остановок');
+ await expect(page.locator('.hub-row .schedule-icon')).toHaveCount(3);
+ await expect(page.locator('.hub-row').filter({hasText:'№ 3031'}).locator('.schedule-icon')).toHaveAttribute('aria-label','Real time not confirmed');
+ await expect(page.locator('.hub-row').filter({hasText:'№ 3029'}).locator('.line.blue')).toBeVisible();
+ await page.locator('#language-select').selectOption('ru');await expect(page.locator('#stop-kind')).toContainText('10 остановок');
  await page.locator('#language-select').selectOption('en');
  await page.locator('.hub-post').filter({hasText:'№ 3031'}).click();
  await expect(page.locator('#stop-kind')).toHaveText('EMT · № 3031');await expect(page).toHaveURL(/stop=6_5392/);
+ const back=page.locator('#parent-hub');await expect(back).toHaveAttribute('href','/bus/?stop=hub-pavones');await back.click();await expect(page).toHaveURL(/stop=hub-pavones/);await expect(page.locator('#parent-hub')).toBeHidden();
  await page.locator('#bus-selector').click();await page.locator('#bus-search').fill('Pavones');
  await expect(page.getByRole('option').first().locator('.bus-result-name')).toHaveText('Pavones');
  await page.getByRole('option').first().click();await expect(page).toHaveURL(/stop=hub-pavones/);
  await page.reload();await expect(page.locator('#stop-name')).toHaveText('Pavones');
- await expect(page.locator('#bus-refresh')).toBeEnabled();await expect(page.locator('.hub-row')).toHaveCount(14);
+ await expect(page.locator('#bus-refresh')).toBeEnabled();await expect(page.locator('.hub-row')).toHaveCount(9);
+});
+
+
+test('nearby same-direction EMT and regional posts have one directional map pin and parent link',async({page})=>{
+ await data(page);
+ const {buildHubs}=await import('../public/bus/hubs.mjs');const {parseStops,fold}=await import('../public/bus/model.mjs');
+ const hub=buildHubs(parseStops(catalogue),fold).groups.find(g=>g.directional&&g.members.some(s=>s.network==='6')&&g.members.some(s=>s.network==='8'));
+ await page.goto('/bus/?stop='+hub.id);
+ await expect(page.locator('#stop-name')).toHaveText(hub.name);
+ await expect(page.locator('#stop-kind')).toContainText('2 stops');
+ await expect(page.locator('.hub-pin.selected svg')).toBeVisible();
+ expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('rotate('+hub.bearing+'deg)');
+ const member=hub.members.find(s=>s.network==='6');
+ await page.goto('/bus/?stop='+member.id);await expect(page.locator('#stop-kind')).toHaveText('EMT · № '+member.code);
+ await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop='+hub.id);
+ await page.locator('#parent-hub').click();await expect(page).toHaveURL(new RegExp('stop='+hub.id));
 });

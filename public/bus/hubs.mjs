@@ -26,27 +26,93 @@ export const hubDefinitions=[
  ["torrejon","Torrejón de Ardoz – Plaza de España",["Estación Torrejón","Terminal Plaza de España"],["8_07430","8_15082","8_15084","8_15442","8_20266"]]
 ];
 
-// Resolve the current catalogue rather than invent or retain a missing stop.
+// A same-direction microgroup requires recorded outgoing bearings, not
+// guessed names. Complete-link constraints prevent chaining A–B–C past 10m.
+import {distance} from './model.mjs';
+export const MAX_HUB_POSTS=10,POST_RADIUS=10,MAX_BEARING_DELTA=30;
+const meters=(a,b)=>distance(a.lat,a.lon,b.lat,b.lon);
+export const bearingDifference=(a,b)=>Math.abs(((a-b+540)%360)-180);
+const eligible=s=>!!s.code&&s.routes.length>0;
+const keyOf=s=>s.network+'_'+s.code;
+const hasBearing=s=>Number.isFinite(s.bearing);
+const canJoin=(s,unit)=>unit.length<MAX_HUB_POSTS&&unit.every(p=>meters(s,p)<=POST_RADIUS&&bearingDifference(s.bearing,p.bearing)<=MAX_BEARING_DELTA);
+const ordered=(a,b)=>a.id===b.id?0:a.id<b.id?-1:1;
+export function directionalUnits(physical){
+ // Grid only accelerates candidate discovery; exact haversine and angular
+ // checks determine every member. Cell is wider than 10m within Madrid.
+ const cells=new Map(),units=[];
+ const indices=s=>[Math.floor(s.lat*111195/12),Math.floor(s.lon*85000/12)];
+ for(const s of [...physical].sort(ordered)){
+  let best=null,bestDist=Infinity;
+  if(eligible(s)&&hasBearing(s)){
+   const [y,x]=indices(s);
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    for(const unit of cells.get((y+dy)+':'+(x+dx))||[]){
+     if(!canJoin(s,unit))continue;
+     const d=meters(s,unit[0]);
+     if(d<bestDist||(d===bestDist&&ordered(unit[0],best[0])<0)){best=unit;bestDist=d;}
+    }
+   }
+   if(!best){
+    best=[s];units.push(best);
+    const k=y+':'+x;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(best);
+    continue;
+   }
+   best.push(s);continue;
+  }
+  units.push([s]);
+ }
+ return units;
+}
+const uniqueBoards=members=>[...new Map(members.map(s=>[keyOf(s),s])).values()];
+function center(members){
+ // The medoid is an actual boarding point with the smallest total walking
+ // distance to the other reviewed points; no distant outlier drags it away.
+ return [...members].sort((a,b)=>members.reduce((n,x)=>n+meters(a,x)-meters(b,x),0)||ordered(a,b))[0];
+}
+function meanBearing(members){
+ const radians=members.map(s=>s.bearing*Math.PI/180);
+ return (Math.round(Math.atan2(radians.reduce((n,x)=>n+Math.sin(x),0),radians.reduce((n,x)=>n+Math.cos(x),0))*180/Math.PI)+360)%360;
+}
+function makeHub(id,name,aliases,points,fold,directional=false){
+ const members=uniqueBoards(points),networks=new Set(members.map(s=>s.network));
+ const names=[...new Set([name,...aliases].map(fold))];
+ const routes=[...new Map(members.flatMap(s=>s.routes).map(row=>[JSON.stringify(row),row])).values()];
+ const average=k=>points.reduce((n,s)=>n+s[k],0)/points.length;
+ return {id,name,network:networks.size===1?members[0].network:'mixed',code:'',key:[...names,...points.map(s=>s.key)].join(' '),aliases:names,lat:average('lat'),lon:average('lon'),bearing:directional?meanBearing(points):null,routes,members,points,directional};
+}
+// Curated hubs use the nearest complete microgroups, capped at ten actual
+// catalogue points. Overflow points remain independently reachable.
 export function buildHubs(physical,fold,definitions=hubDefinitions){
  for(const s of physical)delete s.hubId;
  const by=new Map(physical.map(s=>[s.id,s])),owners=new Map(),groups=[];
- for(const [slug,name,aliases,ids] of definitions){
-  const unique=new Set(),members=[];
-  for(const id of ids){
-   const s=by.get(id),code=s?.code&&s.network+'_'+s.code;
-   if(!s||!code||!s.routes.length||unique.has(code)||owners.has(id))continue;
-   unique.add(code);members.push(s);
-  }
-  // Fail closed on a future catalogue relocating a platform far away.
-  // This guard never adds members; the reviewed IDs are the only membership rule.
-  if(members.length<2||members.some(a=>members.some(b=>Math.hypot((a.lat-b.lat)*111195,(a.lon-b.lon)*111195*Math.cos(a.lat*Math.PI/180))>350)))continue;
-  const id='hub-'+slug,networks=new Set(members.map(s=>s.network));
-  const names=[name,...aliases].map(fold);
-  const routes=[...new Map(members.flatMap(s=>s.routes).map(row=>[JSON.stringify(row),row])).values()];
-  const average=k=>members.reduce((n,s)=>n+s[k],0)/members.length;
-  const hub={id,name,network:networks.size===1?members[0].network:'mixed',code:'',key:[...names,...members.map(s=>s.key)].join(' '),aliases:names,lat:average('lat'),lon:average('lon'),bearing:null,routes,members};
-  for(const s of members){s.hubId=id;owners.set(s.id,hub);}
+ const units=directionalUnits(physical),unitById=new Map(units.flatMap(u=>u.map(s=>[s.id,u])));
+ function register(hub){
+  for(const s of hub.points){s.hubId=hub.id;owners.set(s.id,hub);}
   groups.push(hub);
+ }
+ for(const [slug,name,aliases,ids] of definitions){
+  const reviewed=ids.map(id=>by.get(id)).filter(s=>s&&eligible(s)&&!owners.has(s.id));
+  if(reviewed.length<2||reviewed.some(a=>reviewed.some(b=>meters(a,b)>350)))continue;
+  const anchor=center(reviewed);
+  const candidates=[...new Set(reviewed.map(s=>unitById.get(s.id)))];
+  candidates.sort((a,b)=>Math.min(...a.map(s=>meters(anchor,s)))-Math.min(...b.map(s=>meters(anchor,s)))||ordered(a[0],b[0]));
+  const points=[],codes=new Set();
+  for(const unit of candidates){
+   if(unit.some(s=>owners.has(s.id)||!eligible(s)))continue;
+   // Include a nearby same-direction unit in full, or leave it separate.
+   if(points.length+unit.length>MAX_HUB_POSTS||unit.some(s=>meters(anchor,s)>200))continue;
+   if(unit.some(s=>codes.has(keyOf(s))))continue;
+   points.push(...unit);for(const s of unit)codes.add(keyOf(s));
+  }
+  if(uniqueBoards(points).length<2)continue;
+  register(makeHub('hub-'+slug,name,aliases,points,fold));
+ }
+ for(const unit of units){
+  if(unit.length<2||unit.some(s=>owners.has(s.id)))continue;
+  // Names remain the real named stop; exact numeric search is still possible.
+  const primary=[...unit].sort((a,b)=>b.routes.length-a.routes.length||ordered(a,b))[0];
+  register(makeHub('hub-near-'+unit[0].id,primary.name,unit.map(s=>s.name),unit,fold,true));
  }
  return {groups,owners,display:[...groups,...physical.filter(s=>!owners.has(s.id))]};
 }
@@ -64,12 +130,12 @@ export function collapseNearby(ranked,owners){
 export const liveMembers=s=>s.members||[s];
 
 export function combineHub(hub,boards,finished){
- const arrivals=boards.flatMap(({stop,board})=>board.arrivals.map(row=>({...row,postId:stop.id,postCode:stop.code,postNetwork:stop.network,source:board.source||'crtm'})));
+ const arrivals=boards.flatMap(({stop,board})=>board.arrivals.map(row=>({...row,postId:stop.id,postCode:stop.code,postNetwork:stop.network,source:board.source||'crtm',realtime:typeof row.realtime==='boolean'?row.realtime:['emt','ok'].includes(board.source)})));
  arrivals.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.postId.localeCompare(b.postId));
  // Timestamp the newest actual response; never invent a time for failed posts.
  const asOf=boards.map(({board})=>board.asOf).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]||null;
  return {hub:true,stop:hub.id,asOf,arrivals,received:boards.length,finished,total:hub.members.length,
-  hasEMT:boards.some(({board})=>board.source==='emt'),unconfirmed:boards.some(({stop,board})=>stop.network==='6'&&!['emt','ok'].includes(board.source))};
+  hasEMT:boards.some(({board})=>board.source==='emt')};
 }
 
 // Bounded, cancellable progressive loading. Each post still uses the normal
