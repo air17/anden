@@ -1,0 +1,50 @@
+const {test,expect}=require('@playwright/test');
+const fs=require('node:fs'),zlib=require('node:zlib'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),catalogue=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root,'data/bus-catalogue.json.gz'))));
+const recorded=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/bus-operator.json')));
+async function data(page){
+ await page.route('**/api/bus/stops',r=>r.fulfill({json:catalogue}));
+ await page.route('**/api/bus/arrivals?*',async r=>{
+  const code=new URL(r.request().url()).searchParams.get('stop');
+  const raw=recorded[code]?.stopTimes;
+  const now=Date.now();const asOf=new Date(now).toISOString();
+  // Relative times from recorded boards. No live operator calls in CI.
+  const arrivals=(raw?.times?.Time||[]).map(t=>({line:t.line.shortDescription,destination:t.destinationStop.name,at:new Date(now+Date.parse(t.time)-Date.parse(raw.actualDate)).toISOString(),vehicle:!!t.codVehicle}));
+  await r.fulfill({json:{stop:code,asOf,arrivals}});
+ });
+ await page.route('https://tile.openstreetmap.org/**',r=>r.abort());
+}
+test('bus is unlisted on both rail shells, bus deep link has return tabs',async({page})=>{
+ const requests=[];page.on('request',r=>requests.push(r.url()));
+ for(const route of ['/','/renfe/']){await page.goto(route);await expect(page.locator('.network-nav a')).toHaveCount(2);await expect(page.locator('.network-nav a[href="/bus/"]')).toHaveCount(0);}
+ expect(requests.some(u=>u.includes('/bus/'))).toBeFalsy();
+ await data(page);await page.goto('/bus/');await expect(page.locator('.network-nav a')).toHaveCount(3);await expect(page.locator('meta[name=robots]')).toHaveAttribute('content',/noindex/);
+ await page.locator('.network-nav a[href="/renfe/"]').click();await expect(page).toHaveURL(/\/renfe\/$/);await expect(page.locator('.network-nav a')).toHaveCount(2);
+});
+test('direct number/name autocomplete works without the map, including ambiguous networks',async({page})=>{
+ await data(page);await page.route('**/bus/vendor/leaflet.js',r=>r.abort());
+ await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
+ await expect(page.locator('#bus-status')).toContainText('13');const q=page.getByRole('combobox',{name:'FIND A STOP'});
+ await q.fill('2044');const choices=page.getByRole('option');await expect(choices.filter({hasText:'EMT'}).first()).toBeVisible();await expect(choices.filter({hasText:'Interurban'}).first()).toBeVisible();
+ await q.press('Enter');await expect(page.locator('#stop-name')).toHaveText('Select a stop');await choices.filter({hasText:'Interurban'}).first().click();await expect(page.locator('#stop-kind')).toContainText('2044');
+ await q.fill('canovas del castillo');await expect(page.getByRole('option').filter({hasText:'№ 78'}).first()).toBeVisible();
+ await q.fill('78');await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
+ await q.fill('06669');await q.press('Enter');await expect(page.locator('#stop-name')).toHaveText('CTRA.M607-CIUDAD ESCOLAR');await expect(page.locator('#arrivals-list')).toContainText('INTERCAMBIADOR DE PLAZA CASTILLA');await expect(page.locator('#bus-map')).toHaveCount(1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
+test('map marker opens correct board and shared stop survives reload',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');
+ const pin=page.locator('.bus-pin.selected');await expect(pin).toBeVisible();await pin.click();
+ await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');await page.reload();await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
+ await page.locator('#directions summary').click();await expect(page.locator('#route-list li').first()).toBeVisible();
+});
+
+test('mobile location offers both co-located networks, no auto-selection until tapped',async({page,context})=>{
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:40.408341,longitude:-3.690488});
+ await page.setViewportSize({width:390,height:780});await data(page);await page.goto('/bus/');
+ await page.getByRole('button',{name:'Near me'}).click();const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
+ const choices=modal.locator('.near-stop');expect(await choices.count()).toBeGreaterThan(2);
+ await expect(choices.first()).toHaveAttribute('data-stop','6_1040');await expect(choices.nth(1)).toHaveAttribute('data-stop','8_2044');
+ await expect(choices.first().locator('.route-hint').first()).toContainText('→');expect(await choices.first().locator('.route-hint').count()).toBeLessThanOrEqual(3);
+ await expect(page.locator('#stop-name')).toHaveText('Select a stop');await choices.nth(1).click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
+});

@@ -293,6 +293,8 @@ def create_app(http):
     for path in ('/api/incidents','/api/stations','/api/renfe/stations','/api/arrivals','/api/renfe/arrivals'):
         app.router.add_get(path,api)
     app.router.add_post('/api/admin',admin)
+    from bus_service import install_buses
+    install_buses(app)  # On demand only; no bus traffic when visiting either rail board.
     install_push(app,http)  # Optional. No worker or private storage until configured.
     app.router.add_route('*','/api',unknown)
     app.router.add_route('*','/api/{tail:.*}',unknown)

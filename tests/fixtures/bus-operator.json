@@ -1,0 +1,426 @@
+{
+  "6_78": {
+    "stopTimes": {
+      "actualDate": "2026-12-25T05:50:47+01:00",
+      "stop": {
+        "codStop": "6_78",
+        "shortCodStop": "78",
+        "name": "Neptuno",
+        "park": 0,
+        "nightLinesService": 0
+      },
+      "times": {
+        "Time": [
+          {
+            "line": {
+              "codLine": "6_N_10___",
+              "shortDescription": "N10",
+              "description": "N10-CIBELES-PALOMERAS",
+              "codMode": "6",
+              "updateDate": "2025-06-19T11:39:35+02:00",
+              "updateKmlDate": "2025-06-19T11:36:01+02:00",
+              "nightService": 1,
+              "active": true,
+              "shortItinerary": {},
+              "companyCode": ""
+            },
+            "direction": 2,
+            "destination": "Cibeles-Ayuntamiento",
+            "destinationStop": {
+              "codStop": "6_5443",
+              "shortCodStop": "5443",
+              "name": "Cibeles-Ayuntamiento",
+              "park": 0,
+              "nightLinesService": 1
+            },
+            "time": "2026-12-25T06:37:34+01:00",
+            "codVehicle": "",
+            "codIssue": ""
+          },
+          {
+            "line": {
+              "codLine": "6_N_25___",
+              "shortDescription": "N25",
+              "description": "N25-ALONSO MARTINEZ-VILLA VALLECA",
+              "codMode": "6",
+              "updateDate": "2025-06-19T12:47:54+02:00",
+              "updateKmlDate": "2025-06-19T12:44:27+02:00",
+              "nightService": 1,
+              "active": true,
+              "shortItinerary": {},
+              "companyCode": ""
+            },
+            "direction": 2,
+            "destination": "Alonso Martínez",
+            "destinationStop": {
+              "codStop": "6_491",
+              "shortCodStop": "491",
+              "name": "Alonso Martínez",
+              "park": 0,
+              "nightLinesService": 1
+            },
+            "time": "2026-12-25T06:48:50+01:00",
+            "codVehicle": "",
+            "codIssue": ""
+          }
+        ]
+      },
+      "linesStatus": {
+        "LineStatus": [
+          {
+            "line": {
+              "codLine": "6__001___",
+              "shortDescription": "001"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__10___",
+              "shortDescription": "10"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__14___",
+              "shortDescription": "14"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__27___",
+              "shortDescription": "27"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__34___",
+              "shortDescription": "34"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__37___",
+              "shortDescription": "37"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__45___",
+              "shortDescription": "45"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__809___",
+              "shortDescription": "809"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__810___",
+              "shortDescription": "810"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__811___",
+              "shortDescription": "811"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__812___",
+              "shortDescription": "812"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__813___",
+              "shortDescription": "813"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__814___",
+              "shortDescription": "814"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__815___",
+              "shortDescription": "815"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__817___",
+              "shortDescription": "817"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__825___",
+              "shortDescription": "825"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__826___",
+              "shortDescription": "826"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6__C03___",
+              "shortDescription": "C03"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_10___",
+              "shortDescription": "N10"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_11___",
+              "shortDescription": "N11"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_12___",
+              "shortDescription": "N12"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_13___",
+              "shortDescription": "N13"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_14___",
+              "shortDescription": "N14"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_15___",
+              "shortDescription": "N15"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_17___",
+              "shortDescription": "N17"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_25___",
+              "shortDescription": "N25"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_26___",
+              "shortDescription": "N26"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "6_N_9___",
+              "shortDescription": "N9"
+            },
+            "SAEStatus": true
+          }
+        ]
+      }
+    }
+  },
+  "8_06669": {
+    "stopTimes": {
+      "actualDate": "2026-12-25T05:50:47+01:00",
+      "stop": {
+        "codStop": "8_06669",
+        "shortCodStop": "06669",
+        "name": "CTRA.M607-CIUDAD ESCOLAR",
+        "park": 0,
+        "nightLinesService": 0
+      },
+      "times": {
+        "Time": [
+          {
+            "line": {
+              "codLine": "8__724___",
+              "shortDescription": "724",
+              "description": "724-MADRID (Plaza de Castilla)-MANZANARES-EL BOALO",
+              "codMode": "8",
+              "updateDate": "2025-08-01T09:10:27+02:00",
+              "updateKmlDate": "2025-08-01T09:06:54+02:00",
+              "nightService": 0,
+              "active": true,
+              "shortItinerary": {},
+              "companyCode": ""
+            },
+            "direction": 2,
+            "destination": "EL BOALO-MADRID (Interc.Pza.Castilla)",
+            "destinationStop": {
+              "codStop": "8_17472",
+              "shortCodStop": "17472",
+              "name": "INTERCAMBIADOR DE PLAZA CASTILLA",
+              "park": 0,
+              "nightLinesService": 0
+            },
+            "time": "2026-12-25T08:38:06+01:00",
+            "codVehicle": "",
+            "codIssue": "8__724____25_07:30:00_2_-__1_8__724___"
+          },
+          {
+            "line": {
+              "codLine": "8__712___",
+              "shortDescription": "712",
+              "description": "712-MADRID (Plaza de Castilla) - TRES CANTOS (Por Avda. de Encuartes)",
+              "codMode": "8",
+              "updateDate": "2025-07-31T16:25:53+02:00",
+              "updateKmlDate": "2025-07-31T16:21:34+02:00",
+              "nightService": 0,
+              "active": true,
+              "shortItinerary": {},
+              "companyCode": ""
+            },
+            "direction": 2,
+            "destination": "TRES CANTOS-MADRID (Intercambiador Pza. Castilla nivel -1)",
+            "destinationStop": {
+              "codStop": "8_17470",
+              "shortCodStop": "17470",
+              "name": "INTERCAMBIADOR DE PLAZA CASTILLA",
+              "park": 0,
+              "nightLinesService": 0
+            },
+            "time": "2026-12-25T08:55:14+01:00",
+            "codVehicle": "",
+            "codIssue": "8__712____2_07:00:00_2_g.__2_8__712___"
+          }
+        ]
+      },
+      "linesStatus": {
+        "LineStatus": [
+          {
+            "line": {
+              "codLine": "8__712___",
+              "shortDescription": "712"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__713___",
+              "shortDescription": "713"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__714___",
+              "shortDescription": "714"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__716___",
+              "shortDescription": "716"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__717___",
+              "shortDescription": "717"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__721___",
+              "shortDescription": "721"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__722___",
+              "shortDescription": "722"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__724___",
+              "shortDescription": "724"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__725___",
+              "shortDescription": "725"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8__726___",
+              "shortDescription": "726"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8_N_701___",
+              "shortDescription": "N701"
+            },
+            "SAEStatus": true
+          },
+          {
+            "line": {
+              "codLine": "8_N_702___",
+              "shortDescription": "N702"
+            },
+            "SAEStatus": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+"""Read-only, on-demand bus stop boards. Isolated from rail workers and polling."""
+import asyncio
+from collections import OrderedDict
+from datetime import datetime, timezone
+import gzip
+import json
+from pathlib import Path
+import re
+import time
+
+from aiohttp import ClientSession, ClientTimeout, ClientError, web
+
+CATALOGUE = Path(__file__).parent / 'data/bus-catalogue.json.gz'
+UPSTREAM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php'
+LIMIT = 384 * 1024
+CODE = re.compile(r'[68]_[0-9]{1,7}\Z')
+
+
+def stamp(value):
+    if not isinstance(value, str):return None
+    try:
+        x=datetime.fromisoformat(value.replace('Z','+00:00'))
+        return x if x.utcoffset() is not None else None
+    except (ValueError,TypeError,OverflowError):return None
+
+
+def normalize(data, stop, now):
+    board=data['stopTimes']
+    if board['stop']['codStop']!=stop:raise ValueError('stop mismatch')
+    updated=stamp(board['actualDate'])
+    if updated is None or not -30<=(now-updated).total_seconds()<=120:
+        raise ValueError('stale operator response')
+    times=board.get('times')
+    if not isinstance(times,dict):raise ValueError('malformed times')
+    entries=times.get('Time',[])
+    if isinstance(entries,dict):entries=[entries]
+    if not isinstance(entries,list):raise ValueError('malformed trips')
+    result=[];seen=set()
+    for entry in entries:
+        if not isinstance(entry,dict):continue
+        line=entry.get('line')
+        if not isinstance(line,dict) or str(line.get('codMode'))!=stop[0]:continue
+        name=str(line.get('shortDescription') or '').strip()[:20]
+        terminal=entry.get('destinationStop')
+        dest=(terminal.get('name') if isinstance(terminal,dict) else '') or entry.get('destination')
+        eta=stamp(entry.get('time'))
+        if not name or not isinstance(dest,str) or not dest.strip() or eta is None:continue
+        if not -30<=(eta-now).total_seconds()<=86400:continue
+        dest=dest.strip()[:160]
+        key=(name,dest,eta)
+        if key in seen:continue
+        seen.add(key)
+        # A fresh operator response may also contain timetable-based entries.
+        # A vehicle ID is merely attribution, not proof of GPS measurement.
+        result.append(dict(line=name,destination=dest,at=eta.isoformat(),
+                           vehicle=bool(str(entry.get('codVehicle') or '').strip())))
+    result.sort(key=lambda t:datetime.fromisoformat(t['at']))
+    return dict(stop=stop,asOf=updated.isoformat(),arrivals=result[:80])
+
+
+async def fetch_board(session,stop):
+    async with session.get(UPSTREAM,params={'codStop':stop,'type':'1','orderBy':'2','stopTimesByIti':'3'},
+                           allow_redirects=False) as res:
+        if res.status!=200:raise ValueError('operator unavailable')
+        payload=bytearray()
+        async for part in res.content.iter_chunked(16384):
+            payload.extend(part)
+            if len(payload)>LIMIT:raise ValueError('response too large')
+    return normalize(json.loads(payload),stop,datetime.now(timezone.utc))
+
+
+def install_buses(app):
+    # No catalogue load, network connection or background timer on rail visits.
+    session=None;valid=None;lock=asyncio.Lock();pending={};cache=OrderedDict()
+    def valid_codes():
+        with gzip.open(CATALOGUE,'rt',encoding='utf-8') as file:
+            stops=json.load(file)['stops']
+        return {f'{r[0][0]}_{r[1]}' for r in stops if r[1]}
+    def response(data,status=200):
+        return web.json_response(data,status=status,headers={'Cache-Control':'no-store'})
+    async def catalogue(request):
+        return web.FileResponse(CATALOGUE,headers={'Content-Type':'application/json','Content-Encoding':'gzip',
+                        'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
+    async def update(stop):
+        try:
+            try:
+                board=await fetch_board(session,stop);status=200;ttl=15
+            except (ClientError,TimeoutError,ValueError,KeyError,TypeError,AttributeError):
+                board={'error':'operator_unavailable'};status=502;ttl=6
+            cache[stop]=(time.monotonic()+ttl,board,status)
+            cache.move_to_end(stop)
+            if len(cache)>512:cache.popitem(last=False)
+            return board,status
+        finally:pending.pop(stop,None)
+    async def arrivals(request):
+        nonlocal session,valid
+        codes=request.query.getall('stop',[])
+        if len(codes)!=1 or not CODE.fullmatch(codes[0]):return response({'error':'invalid_stop'},400)
+        stop=codes[0]
+        if valid is None:
+            async with lock:
+                if valid is None:valid=await asyncio.to_thread(valid_codes)
+        if stop not in valid:return response({'error':'unknown_stop'},404)
+        cached=cache.get(stop)
+        if cached and cached[0]>time.monotonic():return response(*cached[1:])
+        if stop not in pending:
+            if len(pending)>=6:return response({'error':'busy'},503)
+            if session is None:session=ClientSession(trust_env=True,timeout=ClientTimeout(total=7))
+            pending[stop]=asyncio.create_task(update(stop))
+        return response(*(await asyncio.shield(pending[stop])))
+    async def close(_):
+        tasks=list(pending.values())
+        for task in tasks:task.cancel()
+        if tasks:await asyncio.gather(*tasks,return_exceptions=True)
+        if session is not None:await session.close()
+    app.router.add_get('/api/bus/stops',catalogue)
+    app.router.add_get('/api/bus/arrivals',arrivals)
+    app.on_cleanup.append(close)
