@@ -1,3 +1,4 @@
+import {networkCopy} from './network-copy.mjs';
 import {zhMessages} from './zh-i18n.mjs?v=41';
 export const messages = {
   zh: zhMessages,
@@ -373,6 +374,7 @@ export const messages = {
   }
 };
 
+for(const [lang,copy] of Object.entries(networkCopy))Object.assign(messages[lang],copy);
 const DEFAULT_LANGUAGE='en';
 const spanishFallbackLanguages=new Set([
  // Portuguese, Romanian and the regional languages of Spain.

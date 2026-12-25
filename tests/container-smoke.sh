@@ -49,7 +49,7 @@ for route, station in [('/api/stations','410'),('/api/renfe/stations','35702')]:
 import gzip, re
 with urlopen(base+'/bus/', timeout=3) as response:
     html = response.read().decode()
-    assert 'noindex' in html and 'href="/renfe/"' in html
+    assert 'noindex' not in html and 'href="/renfe/"' in html
     module = re.search(r'src="(/assets/[0-9a-f]{20}/bus/board\.mjs)"', html)
     assert module, html[:200]
 with urlopen(base+module.group(1), timeout=3) as response:

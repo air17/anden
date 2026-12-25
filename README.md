@@ -1,8 +1,8 @@
 # Andén
 
-**Your next train in Madrid.** A lightweight, mobile-first PWA for Metro de Madrid and Cercanías Madrid, with clear source freshness, line filters, and an offline snapshot when you lose connectivity.
+**Your next ride in Madrid.** A lightweight, mobile-first PWA for Metro de Madrid, Cercanías Madrid and city/interurban buses. Rail boards include line filters and offline snapshots; the [bus board](docs/bus-preview.md) adds a stop map, search and operator arrival estimates.
 
-**[Open Andén →](https://anden.air17.eu.org)** · [Metro](https://anden.air17.eu.org/) · [Cercanías](https://anden.air17.eu.org/renfe/) · [Report an issue](https://github.com/air17/anden/issues)
+**[Open Andén →](https://anden.air17.eu.org)** · [Metro](https://anden.air17.eu.org/) · [Cercanías](https://anden.air17.eu.org/renfe/) · [Buses](https://anden.air17.eu.org/bus/) · [Report an issue](https://github.com/air17/anden/issues)
 
 <p align="center">
   <img src="docs/screenshots/metro.png" width="310" alt="Andén Metro page on a phone">
@@ -17,7 +17,7 @@ cd anden
 docker compose up -d
 ```
 
-Open [Metro](http://localhost:8788/) or [Cercanías](http://localhost:8788/renfe/). Docker creates private storage and starts the catalogue/GTFS worker. No account, API key, domain, Hermes or .env file is required. Live boards and dataset refreshes need operator access. The default installation is accessible only on this computer.
+Open [Metro](http://localhost:8788/), [Cercanías](http://localhost:8788/renfe/) or [Buses](http://localhost:8788/bus/). Docker creates private storage and starts the catalogue/GTFS worker. No account, API key, domain, Hermes or .env file is required to start. Authenticated blue-bus estimates require an EMT MobilityLabs app; otherwise the board labels its fallback explicitly. Live boards and dataset refreshes need operator access. The default installation is accessible only on this computer.
 
 | Goal | Command |
 | --- | --- |

@@ -1,3 +1,4 @@
+import {networkCopy} from '../network-copy.mjs';
 const keys='bus kicker title sub search near map regional board choose guide refresh routes credits language placeholder loading available matches none fail retry incoming noData unavailable update minute now operator vehicle time noMap noGeo nearby chooseMatch tileFail noDirection'.split(' ');
 const languages={
 es:['Bus','MADRID · AUTOBUSES','Tu próximo autobús','Busca una parada o selecciónala en el mapa.','BUSCAR PARADA','Cerca de mí','Mapa de paradas','Interurbanos','PRÓXIMAS LLEGADAS','Selecciona una parada','Pulsa un punto del mapa o busca el número del poste.','Actualizar','Líneas y destinos de esta parada','Catálogo adaptado','Idioma','Número o nombre de parada','Cargando paradas…','paradas disponibles','Coincidencias','Sin coincidencias','No se han podido cargar las paradas.','Reintentar','Consultando al operador…','No hay próximas llegadas publicadas.','Tiempo real no disponible. Inténtalo de nuevo.','Actualizado','min','Ahora','Hora del operador','Vehículo asignado','hora Madrid','El mapa no está disponible. Puedes buscar por nombre o número.','Ubicación no disponible. Busca una parada.','Paradas cercanas','Elige la parada correcta','No se ha podido cargar el mapa de calles. La búsqueda sigue disponible.','Destino no publicado'],
@@ -8,4 +9,4 @@ uk:['Автобуси','МАДРИД · АВТОБУСИ','Твій наступ
 zh:['公交','马德里 · 公交','下一班公交车','搜索站点或在地图上选择。','查找站点','附近','公交站点地图','城际公交','即将到站','选择站点','点击地图标记或输入站牌上的编号。','刷新','本站线路和终点','经整理的站点目录','语言','站点编号或名称','正在加载站点…','个站点','匹配项','没有匹配项','无法加载站点。','重试','正在查询运营商…','暂无下一班车信息。','实时数据暂不可用，请重试。','更新时间','分钟','即将到达','运营商时间','已分配车辆','马德里时间','地图不可用，仍可按名称或编号搜索。','无法获取位置，请搜索站点。','附近站点','请选择正确的站点','街道底图加载失败，仍可搜索站点。','未公布终点']
 };
 export const languagesAvailable=Object.keys(languages);
-export function dictionary(lang){return Object.fromEntries(keys.map((k,i)=>[k,(languages[lang]||languages.en)[i]]));}
+export function dictionary(lang){return {...Object.fromEntries(keys.map((k,i)=>[k,(languages[lang]||languages.en)[i]])),...(networkCopy[lang]||networkCopy.en)};}

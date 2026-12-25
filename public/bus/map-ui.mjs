@@ -16,8 +16,8 @@ export function mapPanel({stops,select,cluster,lang,labels}){
   const t=strings[lang()]||strings.en,l=labels();
   toggle.setAttribute('aria-expanded',String(open));el('map-toggle-text').textContent=t[open?1:0];
   content.hidden=!open;toggle.closest('.bus-columns').classList.toggle('map-folded',!open);
-  for(const [b,caption,title] of [[stop,t[2],t[4]],[me,t[3],t[5]]]){
-   b.querySelector('span').textContent=caption;b.title=title;b.setAttribute('aria-label',title);
+  for(const [b,title] of [[stop,t[4]],[me,t[5]]]){
+   b.title=title;b.setAttribute('aria-label',title);
   }
   stop.hidden=!selection;stop.disabled=!api;me.disabled=!api||geo==='wait';me.setAttribute('aria-busy',String(geo==='wait'));
   el('map-location-note').textContent=geo==='wait'?t[6]:geo==='found'?t[7]:geo==='error'?l.noGeo:'';
