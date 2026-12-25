@@ -71,7 +71,7 @@ export async function makeMap(container,stops,callbacks){
  const bikes=bikeLayer(map,L,{lang:callbacks.lang,credit:callbacks.bikeCredit});
  const group=new L.LayerGroup().addTo(map);let selected=null,raf=0,paused=false,view=null,positionDot=null;
  function draw(){
-  raf=0;if(paused)return;map.getContainer().dataset.mapZoom=String(map.getZoom());group.clearLayers();const buckets=new Map(),bounds=map.getBounds().pad(.08),z=map.getZoom(),step=z<12?55:z<15?39:z<17?25:17;
+  raf=0;if(paused||map.getContainer().dataset.quickZoomActive==='true')return;map.getContainer().dataset.mapZoom=String(map.getZoom());group.clearLayers();const buckets=new Map(),bounds=map.getBounds().pad(.08),z=map.getZoom(),step=z<12?55:z<15?39:z<17?25:17;
   for(const s of stops){
    if(!bounds.contains([s.lat,s.lon]))continue;
    const p=map.project([s.lat,s.lon],z);const key=s.id===selected?'selected':Math.floor(p.x/step)+':'+Math.floor(p.y/step);
@@ -93,9 +93,9 @@ export async function makeMap(container,stops,callbacks){
    });
   }
  }
- function paint(){if(!paused&&!raf)raf=requestAnimationFrame(draw);}
+ function paint(){if(!paused&&!raf&&map.getContainer().dataset.quickZoomActive!=='true')raf=requestAnimationFrame(draw);}
  map.on('zoom',()=>{map.getContainer().dataset.mapZoom=String(map.getZoom());});
- map.on('moveend zoomend resize',paint);paint();
+ map.on('moveend zoomend resize quickzoomend',paint);paint();
  return {
   focus(s,minimumZoom=16){bikes.busPicked();selected=s.id;map.setView([s.lat,s.lon],Math.max(map.getZoom(),minimumZoom),{animate:false});paint();},
   near(lat,lon){

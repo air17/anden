@@ -70,7 +70,9 @@ export function bindQuickZoom(map,L,tiles){
  function paint(){frame=0;if(anchor)setContinuous(initial+pending);}
  const tap=quickZoomGesture({
   begin(x,y){
-   map.stop();
+   // Suppress any already queued marker redraw until the gesture ends.
+   el.dataset.quickZoomActive="true";
+   if(typeof map._stop==='function')map._stop();else map.stop();
    anchor=point(x,y);anchorLatLng=map.containerPointToLatLng(anchor);initial=map.getZoom();
    restoreDrag=!!map.dragging?.enabled();
    if(restoreDrag)map.dragging.disable();
@@ -85,6 +87,7 @@ export function bindQuickZoom(map,L,tiles){
   },
   end(cancelled){
    if(frame){cancelAnimationFrame(frame);frame=0;}
+   delete el.dataset.quickZoomActive;
    if(dragZoom){
     if(!cancelled)setContinuous(initial+pending);
     if(tiles)tiles.options.updateWhenZooming=previousTileUpdates;
@@ -102,6 +105,7 @@ export function bindQuickZoom(map,L,tiles){
    }
    if(restoreDrag)map.dragging.enable();
    restoreDrag=false;anchor=null;anchorLatLng=null;moving=false;dragZoom=false;
+   map.fire('quickzoomend');
   }
  });
  const now=()=>performance.now();
