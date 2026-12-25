@@ -44,3 +44,6 @@
 #map-location-note:empty{display:none}
 
 #board-status>.schedule-icon{display:inline-block;width:16px;height:16px;color:var(--night-amber,#875b23);vertical-align:-3px;margin-right:5px;pointer-events:none}
+
+/* A hub row always retains its exact boarding point and source. */
+.hub-row-meta{display:flex!important;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:3px}.hub-post{font:inherit;font-weight:700;color:var(--night-ink,var(--ink));background:transparent;border:0;text-decoration:underline;text-underline-offset:2px;padding:3px 0;min-height:26px;cursor:pointer}.hub-row-meta span{color:var(--night-secondary,var(--muted))}.near-stop .badge.mixed{background:var(--night-raised,#e8e9e5);color:var(--ink)}

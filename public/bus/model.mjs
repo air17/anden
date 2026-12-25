@@ -6,13 +6,14 @@ export function parseStops(catalogue){
 export function searchStops(stops,query,max=30){
  let q=fold(query);if(!q)return [];
  const net=/^(emt|interurbanos?|interurban|interurbains?|пригородные|приміські|城际公交)(?: |$)/u.exec(q);
- if(net){stops=stops.filter(s=>s.network===(net[1]==='emt'?'6':'8'));q=q.slice(net[0].length);if(!q)return stops.slice(0,max);}
+ if(net){const network=net[1]==='emt'?'6':'8';stops=stops.filter(s=>s.network===network||s.members?.some(m=>m.network===network));q=q.slice(net[0].length);if(!q)return stops.filter(s=>!s.hubId).slice(0,max);}
  const numeric=/^\d+$/.test(q),words=q.split(' ');const matches=[];
  for(const s of stops){
-  const rank=numeric?(s.code&&Number(s.code)===Number(q)?0:s.code.startsWith(q)?2:9):s.key===q?0:s.key.startsWith(q)?1:words.every(w=>s.key.includes(w))?2:9;
+  if(numeric&&s.members||!numeric&&s.hubId)continue;
+  const rank=numeric?(s.code&&Number(s.code)===Number(q)?0:String(s.code||'').startsWith(q)?2:9):s.aliases?.includes(q)||s.key===q?0:s.key.startsWith(q)||s.aliases?.some(a=>a.startsWith(q))?1:words.every(w=>s.key.includes(w))?2:9;
   if(rank<9)matches.push([rank,s]);
  }
- return matches.sort((a,b)=>a[0]-b[0]||a[1].name.localeCompare(b[1].name,'es')||a[1].id.localeCompare(b[1].id)).slice(0,max).map(x=>x[1]);
+ return matches.sort((a,b)=>a[0]-b[0]||Number(!!b[1].members)-Number(!!a[1].members)||a[1].name.localeCompare(b[1].name,'es')||a[1].id.localeCompare(b[1].id)).slice(0,max).map(x=>x[1]);
 }
 export const liveCode=s=>s.code?s.network+'_'+s.code:null;
 export function distance(lat1,lon1,lat2,lon2){
