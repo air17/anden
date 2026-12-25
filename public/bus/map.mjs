@@ -82,8 +82,8 @@ export async function makeMap(container,stops,callbacks){
    const color=b.some(x=>x.network!==s.network)||s.network==='mixed'?'mixed':s.network==='6'?'blue':'green';
    const node=document.createElement('i');node.className=color;
    if(!single)node.textContent=String(b.length);
-   else if(s.members){node.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" d="M3 5h10M3 8h10M3 11h10"/></svg>';}
    else if(Number.isFinite(s.bearing)){node.innerHTML='<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="white" d="M8 1 14 14 8 11 2 14z"/></svg>';node.firstChild.style.transform='rotate('+s.bearing+'deg)';}
+   else if(s.members){node.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" d="M3 5h10M3 8h10M3 11h10"/></svg>';}
    const size=single?(s.id===selected?29:22):Math.min(43,27+Math.floor(Math.log2(b.length))*2);
    const name=single?(s.members?s.name:(s.network==='6'?'EMT':'Interurbanos')+' '+s.code+' · '+s.name):b.length+' · '+callbacks.stopsText();
    const marker=new L.Marker([lat,lon],{title:name,alt:name,zIndexOffset:selected===s.id?500:0,icon:new L.DivIcon({className:'bus-pin'+(single&&s.members?' hub-pin':'')+(s.id===selected?' selected':''),html:node,iconSize:[size,size],iconAnchor:[size/2,size/2]})}).addTo(group);
