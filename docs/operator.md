@@ -10,7 +10,7 @@ Browser test for the full enrollment flow: `python3 test_device_browser.py` uses
 
 ### Incident analysis, scheduling and history
 
-On the enrolled device, use the footer → **Управление** → DeepSeek Flash. The API key is sent to `/api/admin` only in the signed `saveKey` POST body. It is not the browser signing key. The server stores it **unencrypted** in `$ANDEN_STATE/deepseek.key` (0600 under 0700, outside the web root). Protect backups accordingly. Status contains a boolean, never the key. Saving checks format, not balance or provider access. Replace or delete it on the same page. Revoke a compromised key with DeepSeek.
+On the enrolled device, use the footer → **Admin panel** («Админ-панель» in Russian) → DeepSeek Flash. The API key is sent to `/api/admin` only in the signed `saveKey` POST body. It is not the browser signing key. The server stores it **unencrypted** in `$ANDEN_STATE/deepseek.key` (0600 under 0700, outside the web root). Protect backups accordingly. Status contains a boolean, never the key. Saving checks format, not balance or provider access. Replace or delete it on the same page. Revoke a compromised key with DeepSeek.
 
 There are two ways to update the same incident schedule:
 
