@@ -9,13 +9,13 @@ const strings={
  zh:['显示地图','收起地图','所选站点','我的位置','定位到所选站点','定位到我的位置','正在获取位置…']
 };
 export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
- const el=id=>document.getElementById(id),toggle=el('map-toggle'),content=el('map-content'),stop=el('map-to-stop'),me=el('map-to-me');
+ const el=id=>document.getElementById(id),toggle=el('map-toggle'),card=toggle.closest('details'),content=el('map-content'),stop=el('map-to-stop'),me=el('map-to-me');
  let open=true,api=null,creating=false,selection=null,pendingStop=null,failed=false,badTiles=false,epoch=0,geo='';
  try{const saved=localStorage.getItem('anden-bus-map');open=saved===null?!localStorage.getItem('anden-bus-last-stop'):saved!=='closed';}catch{}
  function paint(){
   const t=strings[lang()]||strings.en,l=labels();
   toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',t[open?1:0]);toggle.title=t[open?1:0];
-  content.hidden=!open;toggle.closest('.bus-columns').classList.toggle('map-folded',!open);
+  card.open=open;content.hidden=!open;toggle.closest('.bus-columns').classList.toggle('map-folded',!open);
   for(const [b,title] of [[stop,t[4]],[me,t[5]]]){
    b.title=title;b.setAttribute('aria-label',title);
   }
@@ -38,7 +38,7 @@ export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
   ++epoch;geo='';if(open)api?.suspend();open=next;paint();remember();
   if(open){if(api){api.resume();if(pendingStop){api.focus(pendingStop);pendingStop=null;}}else void ensure();}
  }
- toggle.addEventListener('click',()=>setOpen(!open));
+ toggle.addEventListener('click',event=>{event.preventDefault();setOpen(!open);});
  stop.addEventListener('click',()=>{++epoch;geo='';if(open&&selection)api?.focus(selection,17);paint();});
  me.addEventListener('click',()=>{
   if(!open||!api||geo==='wait')return;

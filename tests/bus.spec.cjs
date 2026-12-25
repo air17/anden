@@ -265,21 +265,28 @@ test('saved stop without map preference defaults closed; first selector choice w
  await page.goto('/bus/');await expect(page.locator('#stop-kind')).toContainText('5703');await page.locator('#bus-selector').click();
  await page.locator('#bus-search').fill('06669');await page.locator('#bus-search').press('Enter');await expect(page.locator('#stop-kind')).toContainText('06669');await expect(page.locator('#bus-map')).toBeHidden();
 });
-test('compact icon-only map and refresh controls keep translated accessible names',async({page})=>{
- await data(page);await page.goto('/bus/?stop=6_510');const map=page.locator('#map-toggle'),refresh=page.locator('#bus-refresh');
+test('full-width expandable map card and compact refresh keep translated accessible names',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');const map=page.locator('#map-toggle'),card=page.locator('details.map-card'),refresh=page.locator('#bus-refresh');
+ await expect(card).toHaveAttribute('open','');
  for(const w of [320,390,1100]){
   await page.setViewportSize({width:w,height:800});
   for(const lang of ['en','ru','es','fr','uk','zh']){
    await page.locator('#language-select').selectOption(lang);
+   await expect(map.locator('.map-title')).not.toHaveText('');await expect(map.locator('.map-title')).toHaveCSS('font-size','15px');
    for(const button of [map,refresh]){
-    await expect(button).toHaveText('');await expect(button.locator('svg')).toHaveCount(1);const title=await button.getAttribute('title');
+    await expect(button.locator('svg')).toHaveCount(1);const title=await button.getAttribute('title');
     expect(title.length).toBeGreaterThan(0);await expect(button).toHaveAttribute('aria-label',title);
-    const box=await button.boundingBox();expect(box.width).toBe(34);expect(box.height).toBe(34);
    }
+   const head=await map.boundingBox(),box=await card.boundingBox(),r=await refresh.boundingBox();
+   expect(head.width).toBeGreaterThan(box.width-5);expect(head.height).toBeGreaterThanOrEqual(44);
+   await expect(refresh).toHaveText('');expect(r.width).toBe(34);expect(r.height).toBe(34);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   }
  }
- await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');await map.click();await expect(map).toHaveAttribute('aria-label','Show map');
+ await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');
+ await map.locator('.map-title').click();await expect(card).not.toHaveAttribute('open','');await expect(map).toHaveAttribute('aria-label','Show map');
+ await map.focus();await page.keyboard.press('Enter');await expect(card).toHaveAttribute('open','');await expect(page.locator('#bus-map')).toBeVisible();
+ await map.focus();await page.keyboard.press('Space');await expect(card).not.toHaveAttribute('open','');
  await expect(refresh).toHaveAccessibleName('Refresh');const request=page.waitForRequest(r=>r.url().includes('/api/bus/arrivals?'));await refresh.click();await request;
 });
 test('notification button becomes actionable only after its listener is installed',async({page})=>{
@@ -521,4 +528,43 @@ test('Bus navigation label stays untranslated in every language on all three boa
    await expect(page.locator('.network-nav a[href="/bus/"]')).toHaveText('Bus');
   }
  }
+});
+
+test('Pavones hub loads all distinct boarding posts, preserves mixed networks and partial failures',async({page})=>{
+ await data(page);
+ const {hubDefinitions}=await import('../public/bus/hubs.mjs');
+ const def=hubDefinitions.find(x=>x[0]==='pavones'),members=catalogue.stops.filter(s=>def[3].includes(s[0]));
+ const byCode=new Map(members.map(s=>[s[0][0]+'_'+s[1],s]));
+ let active=0,peak=0;const queried=[];
+ // Use real catalogue boarding-point/line/destination evidence with explicit
+ // simulated ETA responses. This test never contacts a live operator.
+ await page.route('**/api/bus/arrivals?*',async r=>{
+  const code=new URL(r.request().url()).searchParams.get('stop'),post=byCode.get(code);
+  if(!post)return r.fallback();
+  queried.push(code);active++;peak=Math.max(active,peak);
+  await new Promise(resolve=>setTimeout(resolve,35));active--;
+  if(code==='8_50070')return r.fulfill({status:503,json:{error:'fixture'}});
+  const [line,destination]=post[6][0];
+  return r.fulfill({json:{stop:code,asOf:new Date().toISOString(),source:code.startsWith('6_')?'ok':'crtm',arrivals:[{line,destination,at:new Date(Date.now()+90000).toISOString(),vehicle:true}]}});
+ });
+ await page.goto('/bus/?stop=hub-pavones');
+ await expect(page.locator('#stop-name')).toHaveText('Pavones');
+ await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 15 stops');
+ await expect(page.locator('.hub-pin.selected')).toHaveAttribute('title','Pavones');
+ await expect(page.locator('#bus-refresh')).toBeEnabled();
+ await expect(page.locator('#board-status')).toContainText('14/15 stops');
+ await expect(page.locator('#board-status')).toContainText('Some stops unavailable');
+ await expect(page.locator('.hub-row')).toHaveCount(14);
+ expect(new Set(queried)).toEqual(new Set(byCode.keys()));expect(peak).toBeLessThanOrEqual(3);
+ await expect(page.locator('.hub-row .line.blue').first()).toBeVisible();
+ await expect(page.locator('.hub-row .line.green').first()).toBeVisible();
+ await page.locator('#language-select').selectOption('ru');await expect(page.locator('#stop-kind')).toContainText('15 остановок');
+ await page.locator('#language-select').selectOption('en');
+ await page.locator('.hub-post').filter({hasText:'№ 3031'}).click();
+ await expect(page.locator('#stop-kind')).toHaveText('EMT · № 3031');await expect(page).toHaveURL(/stop=6_5392/);
+ await page.locator('#bus-selector').click();await page.locator('#bus-search').fill('Pavones');
+ await expect(page.getByRole('option').first().locator('.bus-result-name')).toHaveText('Pavones');
+ await page.getByRole('option').first().click();await expect(page).toHaveURL(/stop=hub-pavones/);
+ await page.reload();await expect(page.locator('#stop-name')).toHaveText('Pavones');
+ await expect(page.locator('#bus-refresh')).toBeEnabled();await expect(page.locator('.hub-row')).toHaveCount(14);
 });
