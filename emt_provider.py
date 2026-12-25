@@ -188,8 +188,12 @@ class Provider:
                 if not isinstance(tok,str) or not re.fullmatch(r'[!-~]{1,4096}',tok) or ttl<=0:raise Unavailable()
                 counter = entry.get('apiCounter') or {}
                 if isinstance(counter,dict):
-                    remaining=max(0,int(counter.get('dailyUse',25000))-int(counter.get('current',0)))
-                    self.allowance=min(25000,self.used+remaining)
+                    # Only use a complete, positive numeric limit. Missing or
+                    # undocumented counters must not invalidate an otherwise valid login.
+                    limit=str(counter.get('dailyUse','')); used=str(counter.get('current',''))
+                    if re.fullmatch(r'[0-9]{1,10}',limit) and int(limit)>0 and re.fullmatch(r'[0-9]{1,10}',used):
+                        remaining=max(0,int(limit)-int(used))
+                        self.allowance=min(25000,self.used+remaining)
                 self.token=tok; self.expires=time.monotonic()+max(1,min(ttl,86400)-min(30,ttl//5))
                 return tok
             except Unavailable as e:

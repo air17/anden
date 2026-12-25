@@ -105,14 +105,17 @@ class EmtFlow(unittest.IsolatedAsyncioTestCase):
     async def test_token_expires_and_many_stops_share_login(self):
         self.settings.configure('saveEmt',RAW)
         current=emt.Provider(self.settings);v,k=self.settings.snapshot()
-        current.request=AsyncMock(return_value={'code':'00','data':[{'accessToken':'one','tokenSecExpiration':90}]})
-        with patch.object(emt.time,'monotonic',return_value=100):
-            first=await asyncio.gather(*(current.ensure_token(None,v,k) for _ in range(6)))
-            self.assertEqual(first,['one']*6);self.assertEqual(current.request.await_count,1)
-        with patch.object(emt.time,'monotonic',return_value=200):
-            current.request.return_value={'code':'00','data':[{'accessToken':'two','tokenSecExpiration':90}]}
-            self.assertEqual(await current.ensure_token(None,v,k),'two')
-            self.assertEqual(current.request.await_count,2)
+        current.request=AsyncMock(return_value={'code':'00','data':[{'accessToken':'one','tokenSecExpiration':90,'apiCounter':{'dailyUse':0,'current':9}}]})
+        start=emt.time.monotonic()
+        first=await asyncio.gather(*(current.ensure_token(None,v,k) for _ in range(6)))
+        self.assertEqual(first,['one']*6);self.assertEqual(current.request.await_count,1)
+        self.assertGreater(current.expires,start+60);self.assertLessEqual(current.expires,emt.time.monotonic()+90)
+        self.assertEqual(current.allowance,25000)
+        current.expires=start-1
+        current.request.return_value={'code':'00','data':[{'accessToken':'two','tokenSecExpiration':90,'apiCounter':{'dailyUse':100,'current':90}}]}
+        self.assertEqual(await current.ensure_token(None,v,k),'two')
+        self.assertEqual(current.request.await_count,2)
+        self.assertEqual(current.allowance-current.used,10)
 
     async def test_auth_failure_and_storage(self):
         self.settings.configure('saveEmt',RAW);self.bad_login=True

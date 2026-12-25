@@ -65,6 +65,7 @@ const sourceLabels={
  fr:['Prévision EMT','Horaire CRTM · non confirmé','Vérifier sur EMT · arrêt'],
  zh:['EMT 预计到站','CRTM 时间 · 未确认','在 EMT 查询 · 站点']
 };
+const horizonLabels={es:'Sin hora exacta: fuera del horizonte de previsión.',en:'Outside the forecast window; no exact ETA.',ru:'Вне горизонта прогноза EMT; точного времени пока нет.',uk:'Поза межами прогнозу EMT; точного часу ще немає.',fr:'Hors de la fenêtre de prévision, sans horaire précis.',zh:'超出预测时段，暂无具体到站时间。'};
 const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hourCycle:'h23'}).format(new Date(iso));
 function renderBoard(board){
  const list=$('arrivals-list');list.replaceChildren();const fresh=board.arrivals.filter(row=>Number.isFinite(Date.parse(row.at))&&Date.parse(row.at)>=Date.now()-30000);
@@ -72,7 +73,10 @@ function renderBoard(board){
  const blue=selected.network==='6', forecast=blue&&board.source==='emt', source=sourceLabels[lang]||sourceLabels.en;
  if(blue){
   const summary=$('board-status');summary.prepend(document.createTextNode((forecast?source[0]:source[1])+' · '));
-  if(forecast)summary.append(document.createTextNode(' · Powered by EMT de Madrid'));
+  if(forecast){
+   if(board.outsideHorizon&&!fresh.length)summary.textContent=source[0]+' · '+(horizonLabels[lang]||horizonLabels.en)+' · '+label.update+' '+localTime(board.asOf,true);
+   summary.append(document.createTextNode(' · Powered by EMT de Madrid'));
+  }
   else{const a=make('a','',source[2]+' '+selected.code);a.href='https://www.emtmadrid.es/EMTBUS/MiBus';a.target='_blank';a.rel='noopener';summary.append(' · ',a);}
  }
  for(const row of fresh){const item=make('div','bus-row');const name=make('span','line '+(selected.network==='6'?'blue':'green'),row.line);
