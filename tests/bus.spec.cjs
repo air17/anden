@@ -272,7 +272,7 @@ test('full-width expandable map card and compact refresh keep translated accessi
   await page.setViewportSize({width:w,height:800});
   for(const lang of ['en','ru','es','fr','uk','zh']){
    await page.locator('#language-select').selectOption(lang);
-   await expect(map.locator('.map-title')).not.toHaveText('');
+   await expect(map.locator('.map-title')).not.toHaveText('');await expect(map.locator('.map-title')).toHaveCSS('font-size','15px');
    for(const button of [map,refresh]){
     await expect(button.locator('svg')).toHaveCount(1);const title=await button.getAttribute('title');
     expect(title.length).toBeGreaterThan(0);await expect(button).toHaveAttribute('aria-label',title);
