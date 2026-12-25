@@ -86,6 +86,14 @@ test('older host manifest cannot prefetch bus assets on rail install',async()=>{
  const historical=source.replace(/^const CACHE=.*?;const ASSETS=.*?;/,"const CACHE='fixture';const ASSETS="+JSON.stringify(paths)+";");
  let install,pending,received;runInNewContext(historical,{self:{addEventListener:(k,fn)=>{if(k==='install')install=fn;},skipWaiting:()=>{}},
   Request:class{constructor(path){this.path=path;}},caches:{open:async()=>({addAll:async requests=>{received=Array.from(requests,r=>r.path);}})}});
- install({waitUntil:p=>{pending=p;}});await pending;assert.deepEqual(received,['/','/renfe/','/assets/abc/app.mjs']);
+ install({waitUntil:p=>{pending=p;}});await pending;assert.deepEqual(received,['/','/renfe/','/assets/abc/app.mjs','/metro/']);
  assert.equal(worker().request('/bus/'),undefined);assert.equal(worker().request('/assets/abc/bus/board.mjs','cors'),undefined);
+});
+
+test('legacy host cache can open the Metro alias from its cached root',async()=>{
+ let handle;const matched=[];
+ runInNewContext(source,{URL,Response,self:{location:{origin:'https://anden.test'},addEventListener:(type,fn)=>{if(type==='fetch')handle=fn;}},
+  fetch:async()=>{throw new TypeError('offline');},caches:{match:async key=>{matched.push(key);if(key==='/')return new Response('metro shell');}}});
+ let response;handle({request:{url:'https://anden.test/metro/',method:'GET',mode:'navigate'},respondWith:p=>{response=p;}});
+ assert.equal(await (await response).text(),'metro shell');assert.ok(matched.includes('/'));
 });
