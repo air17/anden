@@ -17,7 +17,7 @@ test('the installed worker caches both boards and all three integrated features'
   if(keys.length!==1)return [];
   return (await (await caches.open(keys[0])).keys()).map(r=>new URL(r.url).pathname);
  });
- for(const path of ['/','/renfe/','/subscriptions.mjs','/install-ios.mjs','/install-ios.css','/wide-route.mjs'])expect(assets).toContain(path);
+ for(const path of ['/','/renfe/','/subscriptions.mjs','/install-ios.mjs','/install-ios.css','/wide-route.mjs','/network-copy.mjs','/operator-emt-blue.png','/operator-emt-white.png'])expect(assets).toContain(path);
  await context.setOffline(true);
  for(const path of ['/renfe/','/']){
   await page.goto(path,{waitUntil:'domcontentloaded'});
