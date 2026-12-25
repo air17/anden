@@ -5,7 +5,8 @@ const $=id=>document.getElementById(id);
 let pref='auto';try{pref=JSON.parse(localStorage.getItem('anden-language'))||'auto';}catch{}
 if(!langs.includes(pref))pref='auto';
 let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',map=null,lastBoard=null,seq=0,controller=null,timer=null,mapFailed=false,tilesFailed=false,loading=true,loadFailed=false;
-let geoEpoch=0,nearStops=[];
+let geoEpoch=0,nearStops=[],sourceDates={};
+function showDates(){const items=Object.entries(sourceDates).filter(([k,v])=>['6','8'].includes(k)&&/^\d{8}$/.test(v));$('source-dates').textContent=items.map(([k,v])=>(k==='6'?'EMT':label.regional)+' · '+v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6)).join(' / ');}
 const originalURL=new URL(location.href);
 function applyLang(){
  lang=pref==='auto'?(navigator.languages||[navigator.language]).map(l=>l.split('-')[0]).find(l=>langs.includes(l))||'en':pref;
@@ -16,7 +17,7 @@ function applyLang(){
  $('map-note').textContent=mapFailed?label.noMap:tilesFailed?label.tileFail:'';
  if(stops.length){if(!$('bus-options').hidden)show(results,searchKind);else statusCount();}
  else $('bus-status').textContent=loadFailed?label.fail:label.loading;
- if($('near-dialog').open)fillNearby();map?.repaint();
+ showDates();if($('near-dialog').open)fillNearby();map?.repaint();
 }
 $('language-select').addEventListener('change',e=>{pref=e.target.value;try{localStorage.setItem('anden-language',JSON.stringify(pref));}catch{}applyLang();});
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
@@ -112,7 +113,7 @@ $('locate-stop').addEventListener('click',()=>{if(!navigator.geolocation){$('bus
  },()=>{if(epoch===geoEpoch){$('locate-stop').disabled=false;$('bus-status').textContent=label.noGeo;}},{enableHighAccuracy:true,timeout:10000,maximumAge:30000});});
 async function load(){
  loading=true;loadFailed=false;$('retry-stops').hidden=true;$('locate-stop').disabled=true;$('bus-status').textContent=label.loading;
- try{const res=await fetch('/api/bus/stops');if(!res.ok)throw Error('catalogue');stops=parseStops(await res.json());if(!stops.length)throw Error('empty');
+ try{const res=await fetch('/api/bus/stops');if(!res.ok)throw Error('catalogue');const catalogue=await res.json();stops=parseStops(catalogue);sourceDates=catalogue.sources||{};showDates();if(!stops.length)throw Error('empty');
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else statusCount();
  const deep=stops.find(s=>s.id===originalURL.searchParams.get('stop'));if(deep)choose(deep,false);
  // Start map last; map assets/tiles can fail without blocking typed lookup.
