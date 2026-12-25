@@ -265,21 +265,28 @@ test('saved stop without map preference defaults closed; first selector choice w
  await page.goto('/bus/');await expect(page.locator('#stop-kind')).toContainText('5703');await page.locator('#bus-selector').click();
  await page.locator('#bus-search').fill('06669');await page.locator('#bus-search').press('Enter');await expect(page.locator('#stop-kind')).toContainText('06669');await expect(page.locator('#bus-map')).toBeHidden();
 });
-test('compact icon-only map and refresh controls keep translated accessible names',async({page})=>{
- await data(page);await page.goto('/bus/?stop=6_510');const map=page.locator('#map-toggle'),refresh=page.locator('#bus-refresh');
+test('full-width expandable map card and compact refresh keep translated accessible names',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');const map=page.locator('#map-toggle'),card=page.locator('details.map-card'),refresh=page.locator('#bus-refresh');
+ await expect(card).toHaveAttribute('open','');
  for(const w of [320,390,1100]){
   await page.setViewportSize({width:w,height:800});
   for(const lang of ['en','ru','es','fr','uk','zh']){
    await page.locator('#language-select').selectOption(lang);
+   await expect(map.locator('.map-title')).not.toHaveText('');
    for(const button of [map,refresh]){
-    await expect(button).toHaveText('');await expect(button.locator('svg')).toHaveCount(1);const title=await button.getAttribute('title');
+    await expect(button.locator('svg')).toHaveCount(1);const title=await button.getAttribute('title');
     expect(title.length).toBeGreaterThan(0);await expect(button).toHaveAttribute('aria-label',title);
-    const box=await button.boundingBox();expect(box.width).toBe(34);expect(box.height).toBe(34);
    }
+   const head=await map.boundingBox(),box=await card.boundingBox(),r=await refresh.boundingBox();
+   expect(head.width).toBeGreaterThan(box.width-5);expect(head.height).toBeGreaterThanOrEqual(44);
+   await expect(refresh).toHaveText('');expect(r.width).toBe(34);expect(r.height).toBe(34);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   }
  }
- await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');await map.click();await expect(map).toHaveAttribute('aria-label','Show map');
+ await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');
+ await map.locator('.map-title').click();await expect(card).not.toHaveAttribute('open','');await expect(map).toHaveAttribute('aria-label','Show map');
+ await map.focus();await page.keyboard.press('Enter');await expect(card).toHaveAttribute('open','');await expect(page.locator('#bus-map')).toBeVisible();
+ await map.focus();await page.keyboard.press('Space');await expect(card).not.toHaveAttribute('open','');
  await expect(refresh).toHaveAccessibleName('Refresh');const request=page.waitForRequest(r=>r.url().includes('/api/bus/arrivals?'));await refresh.click();await request;
 });
 test('notification button becomes actionable only after its listener is installed',async({page})=>{

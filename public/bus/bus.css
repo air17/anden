@@ -47,3 +47,6 @@
 
 /* A hub row always retains its exact boarding point and source. */
 .hub-row-meta{display:flex!important;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:3px}.hub-post{font:inherit;font-weight:700;color:var(--night-ink,var(--ink));background:transparent;border:0;text-decoration:underline;text-underline-offset:2px;padding:3px 0;min-height:26px;cursor:pointer}.hub-row-meta span{color:var(--night-secondary,var(--muted))}.near-stop .badge.mixed{background:var(--night-raised,#e8e9e5);color:var(--ink)}
+
+/* Entire native card summary is the disclosure control, no separate button. */
+.map-card>summary.map-head{display:flex;width:100%;height:auto;min-height:50px;box-sizing:border-box;gap:10px;justify-content:space-between;align-items:center;list-style:none;padding:14px 15px;border:0;border-radius:17px;background:transparent;text-align:left;cursor:pointer}.map-card>summary.map-head::-webkit-details-marker{display:none}.map-card>summary.map-head::marker{content:""}.map-card>summary.map-head:hover{background:var(--night-raised,#f5f5f0)}.map-card>summary.map-head:focus-visible{outline-offset:-3px}.map-title{min-width:0;overflow-wrap:anywhere;color:var(--ink);font:800 1.36rem/1.17 Manrope,system-ui,sans-serif;letter-spacing:-.04em}.map-card>summary svg{flex:none;color:var(--muted)}
