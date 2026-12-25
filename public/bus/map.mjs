@@ -43,7 +43,7 @@ async function mapEngine(container,callbacks){
    const [L]=await Promise.race([Promise.all([loadLibrary(candidate),ready]),deadline]);
    if(!callbacks.visible()){link.remove();return null;}
    // Both 1.9 and 2.0 export these constructors; no deprecated factories.
-   map=new L.Map(target,{maxZoom:19,minZoom:6,zoomControl:false,doubleClickZoom:false,scrollWheelZoom:false});map.setView([40.4168,-3.7038],13);
+   map=new L.Map(target,{maxZoom:19,minZoom:6,zoomControl:false,doubleClickZoom:false,scrollWheelZoom:false,zoomSnap:.25});map.setView([40.4168,-3.7038],13);
    const ZoomControl=L.ZoomControl||L.Control.Zoom;new ZoomControl({position:'topright'}).addTo(map);
    // Keep one visible attribution and send the origin/referrer required by the tile policy.
    const tiles=new L.TileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
@@ -64,7 +64,7 @@ export async function makeMap(container,stops,callbacks){
  const engine=await mapEngine(container,callbacks);
  if(!engine)return null;
  const {L,map,tiles}=engine;
- const resetQuickZoom=bindQuickZoom(map,L);
+ const resetQuickZoom=bindQuickZoom(map,L,tiles);
  let errors=0,loaded=false;
  tiles.on('tileload',()=>{loaded=true;callbacks.tileError(false);});
  tiles.on('tileerror',()=>{if(!loaded&&++errors>=2)callbacks.tileError(true);});
@@ -94,6 +94,7 @@ export async function makeMap(container,stops,callbacks){
   }
  }
  function paint(){if(!paused&&!raf)raf=requestAnimationFrame(draw);}
+ map.on('zoom',()=>{map.getContainer().dataset.mapZoom=String(map.getZoom());});
  map.on('moveend zoomend resize',paint);paint();
  return {
   focus(s,minimumZoom=16){bikes.busPicked();selected=s.id;map.setView([s.lat,s.lon],Math.max(map.getZoom(),minimumZoom),{animate:false});paint();},

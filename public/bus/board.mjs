@@ -127,22 +127,23 @@ function renderBoard(board){
  for(const row of fresh){const item=make('div','bus-row');const name=make('span','line '+(selected.network==='6'?'blue':'green'),row.line);
   const dest=make('span','dest',row.destination);if(!blue)dest.append(make('small','',row.vehicle?label.vehicle:label.operator));const min=Math.max(0,Math.ceil((Date.parse(row.at)-Date.now())/60000)),t=make('time','',min<=0?label.now:min+' '+label.minute);t.dateTime=row.at;t.append(make('small','',localTime(row.at)));item.append(name,dest,t);list.append(item);}
 }
+function refreshBusy(busy){const button=$('bus-refresh');button.disabled=busy;button.setAttribute('aria-busy',String(busy));$('arrivals-list').setAttribute('aria-busy',String(busy));}
 async function refresh(){
- clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s)return;
+ clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s){refreshBusy(false);return;}
  // A tab can sleep for hours. Don't flash an old board while refreshing.
  if(lastBoard&&Date.now()-Date.parse(lastBoard.asOf)>120000)lastBoard=null;
- syncEMTCredit();const code=liveCode(s);if(!code){$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;return;}
- const ac=controller=new AbortController();if(!lastBoard){$('arrivals-list').replaceChildren();$('board-status').textContent=label.incoming;}
+ syncEMTCredit();const code=liveCode(s);if(!code){refreshBusy(false);$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;return;}
+ refreshBusy(true);const ac=controller=new AbortController();if(!lastBoard){$('arrivals-list').replaceChildren();$('board-status').textContent=label.incoming;}
  const timeout=setTimeout(()=>ac.abort(),10000);
  try{const res=await fetch('/api/bus/arrivals?stop='+encodeURIComponent(code),{signal:ac.signal,cache:'no-store'});if(!res.ok)throw Error('operator');
  const board=await res.json();if(ticket!==seq)return;
  if(board.stop!==code||!Array.isArray(board.arrivals)||!Number.isFinite(Date.parse(board.asOf)))throw Error('wrong board');
  lastBoard=board;renderBoard(board);
  }catch{if(ticket===seq){lastBoard=null;syncEMTCredit();$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;}}
- finally{clearTimeout(timeout);if(ticket===seq){controller=null;if(!document.hidden)timer=setTimeout(refresh,30000);}}
+ finally{clearTimeout(timeout);if(ticket===seq){controller=null;refreshBusy(false);if(!document.hidden)timer=setTimeout(refresh,30000);}}
 }
 $('bus-refresh').addEventListener('click',refresh);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);++seq;controller?.abort();controller=null;}else if(selected)void refresh();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);++seq;controller?.abort();controller=null;refreshBusy(false);}else if(selected)void refresh();});
 const nearbyLabels={
  es:['Paradas a menos de 200 m de la más cercana · Distancia desde tu ubicación','Cerrar','Sin destinos publicados'],
  en:['Stops within 200 m of the nearest stop · Distance from you','Close','No destinations published'],

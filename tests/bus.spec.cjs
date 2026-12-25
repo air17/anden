@@ -15,6 +15,22 @@ async function data(page){
  });
  await page.route('https://tile.openstreetmap.org/**',r=>r.abort());
 }
+test('bus refresh rotates only while the board request is pending, including failure',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');
+ const button=page.locator('#bus-refresh'),icon=button.locator('svg');
+ await expect(button).toBeVisible();await expect(button).toBeEnabled();
+ for(const fail of [false,true]){
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  const route=async r=>{await gate;if(fail)return r.fulfill({status:503,json:{error:'fixture'}});return r.fallback();};
+  await page.route('**/api/bus/arrivals?*',route);
+  try{
+   await button.click();await expect(button).toHaveAttribute('aria-busy','true');await expect(button).toBeDisabled();
+   await expect(icon).toHaveCSS('animation-name','spin');await expect(button).toHaveCSS('animation-name','none');
+   release();await expect(button).toBeEnabled();await expect(button).toHaveAttribute('aria-busy','false');await expect(icon).toHaveCSS('animation-name','none');
+  }finally{release();await page.unroute('**/api/bus/arrivals?*',route);}
+ }
+});
+
 test('blue board distinguishes official predictions from unconfirmed CRTM times',async({page})=>{
  await data(page);let source='emt';const now=new Date().toISOString();
  await page.route('**/api/bus/arrivals?*',r=>r.fulfill({json:{source,stop:'6_78',asOf:now,arrivals:[{at:new Date(Date.now()+71000).toISOString(),line:'45',destination:'REINA VICTORIA'}]}}));
@@ -470,10 +486,16 @@ test.describe('touch quick zoom',()=>{
   let p=await point();await tap(p);await pause();await tap(p);
   await expect(map).toHaveAttribute('data-map-zoom','17');
   await page.waitForTimeout(450);p=await point();await tap(p);await pause();
-  await event('touchStart',[{...p,...touch}]);for(const dy of [20,45,70])await event('touchMove',[{x:p.x,y:p.y+dy,...touch}]);
+  await event('touchStart',[{...p,...touch}]);
+  const startMarker=await map.locator('.bus-pin.selected').elementHandle();
+  for(const dy of [20,40,60,80,100,120,140]){
+   await event('touchMove',[{x:p.x,y:p.y+dy,...touch}]);
+   await expect.poll(async()=>Number(await map.getAttribute('data-map-zoom'))).toBeCloseTo(17+dy/140,2);
+  }
+  expect(await startMarker.evaluate(el=>el.isConnected)).toBe(true);
   await event('touchEnd',[]);await expect(map).toHaveAttribute('data-map-zoom','18');
   await page.waitForTimeout(450);p=await point();await tap(p);await pause();
-  await event('touchStart',[{...p,...touch}]);for(const dy of [-20,-45,-70])await event('touchMove',[{x:p.x,y:p.y+dy,...touch}]);
+  await event('touchStart',[{...p,...touch}]);for(const dy of [-20,-40,-60,-80,-100,-120,-140]){await event('touchMove',[{x:p.x,y:p.y+dy,...touch}]);await expect.poll(async()=>Number(await map.getAttribute('data-map-zoom'))).toBeCloseTo(18+dy/140,2);}
   await event('touchEnd',[]);await expect(map).toHaveAttribute('data-map-zoom','17');
   await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(map).toBeVisible();
   // Normal zoom controls still work after ending the held gesture.
