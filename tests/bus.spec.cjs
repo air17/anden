@@ -97,3 +97,12 @@ test('GPS only on explicit tap; a late response cannot move the reopened map',as
  await page.getByRole('button',{name:'Center on my location'}).click();await page.evaluate(()=>window.__geoFail({code:1}));
  await expect(page.locator('#map-location-note')).toContainText('Location unavailable');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
 });
+
+test('preview operator sign uses official proportional blue/white artwork without changing city/regional keys',async({page})=>{
+ await data(page);await page.goto('/bus/');
+ const tab=page.locator('.network-nav [aria-current=page]');
+ await page.locator('#theme-select').selectOption('light');await expect(tab.locator('.emt-blue')).toBeVisible();await expect(tab.locator('.emt-white')).toBeHidden();
+ expect(await tab.locator('.emt-blue').evaluate(el=>el.complete&&el.naturalWidth===128&&el.naturalHeight===96&&el.clientWidth/el.clientHeight===4/3)).toBeTruthy();
+ await page.locator('#theme-select').selectOption('dark');await expect(tab.locator('.emt-white')).toBeVisible();await expect(tab.locator('.emt-blue')).toBeHidden();
+ await expect(page.locator('.legend .blue')).toBeVisible();await expect(page.locator('.legend .green')).toBeVisible();
+});
