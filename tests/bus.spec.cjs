@@ -386,3 +386,15 @@ test('collapsed map does not request configuration or either library',async({pag
  await expect(page.locator('#bus-map')).toBeHidden();
  expect(requests.some(p=>p.includes('leaflet')||p==='/api/bus/map-config')).toBe(false);
 });
+test('blue live backup identifies OKTransit and never labels it as official EMT',async({page})=>{
+ await data(page);let horizon=false;
+ await page.route('**/api/bus/arrivals?*',r=>r.fulfill({json:{source:'ok',stop:'6_5703',asOf:new Date().toISOString(),outsideHorizon:horizon,arrivals:horizon?[]:[{at:new Date(Date.now()+90000).toISOString(),line:'86',destination:'Estacion De Atocha',vehicle:true}]}}));
+ await page.goto('/bus/?stop=6_785');
+ await expect(page.locator('#board-status')).toContainText('OKTransit estimate');
+ await expect(page.locator('#arrivals-list')).toContainText('Estacion De Atocha');await expect(page.locator('#emt-credit')).toBeHidden();
+ horizon=true;await page.locator('#bus-refresh').click();
+ await expect(page.locator('#board-status')).toContainText('Outside the forecast window');
+ await expect(page.locator('#arrivals-list .bus-row')).toHaveCount(0);
+ await page.locator('#language-select').selectOption('ru');
+ await expect(page.locator('#board-status')).toContainText('Прогноз OKTransit');
+});

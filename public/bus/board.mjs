@@ -101,7 +101,8 @@ const sourceLabels={
  fr:['Prévision EMT','Horaire CRTM · non confirmé'],
  zh:['EMT 预计到站','CRTM 时间 · 未确认']
 };
-const horizonLabels={es:'Sin hora exacta: fuera del horizonte de previsión.',en:'Outside the forecast window; no exact ETA.',ru:'Вне горизонта прогноза EMT; точного времени пока нет.',uk:'Поза межами прогнозу EMT; точного часу ще немає.',fr:'Hors de la fenêtre de prévision, sans horaire précis.',zh:'超出预测时段，暂无具体到站时间。'};
+const okLabels={es:'Previsión OKTransit',en:'OKTransit estimate',ru:'Прогноз OKTransit',uk:'Прогноз OKTransit',fr:'Prévision OKTransit',zh:'OKTransit 预计到站'};
+const horizonLabels={es:'Sin hora exacta: fuera del horizonte de previsión.',en:'Outside the forecast window; no exact ETA.',ru:'Вне горизонта прогноза; точного времени пока нет.',uk:'Поза межами прогнозу; точного часу ще немає.',fr:'Hors de la fenêtre de prévision, sans horaire précis.',zh:'超出预测时段，暂无具体到站时间。'};
 const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hourCycle:'h23'}).format(new Date(iso));
 function syncEMTCredit(){
  $('emt-credit').hidden=!(bikeData||(selected?.network==='6'&&lastBoard?.source==='emt'));
@@ -110,10 +111,11 @@ function renderBoard(board){
  syncEMTCredit();
  const list=$('arrivals-list');list.replaceChildren();const fresh=board.arrivals.filter(row=>Number.isFinite(Date.parse(row.at))&&Date.parse(row.at)>=Date.now()-30000);
  $('board-status').textContent=(fresh.length?'':label.noData+' ')+label.update+' '+localTime(board.asOf,true)+' · '+label.time;
- const blue=selected.network==='6', forecast=blue&&board.source==='emt', source=sourceLabels[lang]||sourceLabels.en;
+ const blue=selected.network==='6', forecast=blue&&['emt','ok'].includes(board.source), source=sourceLabels[lang]||sourceLabels.en;
+ const prefix=board.source==='ok'?(okLabels[lang]||okLabels.en):forecast?source[0]:source[1];
  if(blue){
-  const summary=$('board-status');summary.prepend(document.createTextNode((forecast?source[0]:source[1])+' · '));
-  if(forecast&&board.outsideHorizon&&!fresh.length)summary.textContent=source[0]+' · '+(horizonLabels[lang]||horizonLabels.en)+' · '+label.update+' '+localTime(board.asOf,true);
+  const summary=$('board-status');summary.prepend(document.createTextNode(prefix+' · '));
+  if(forecast&&board.outsideHorizon&&!fresh.length)summary.textContent=prefix+' · '+(horizonLabels[lang]||horizonLabels.en)+' · '+label.update+' '+localTime(board.asOf,true);
  }
  for(const row of fresh){const item=make('div','bus-row');const name=make('span','line '+(selected.network==='6'?'blue':'green'),row.line);
   const dest=make('span','dest',row.destination);if(!blue)dest.append(make('small','',row.vehicle?label.vehicle:label.operator));const min=Math.max(0,Math.ceil((Date.parse(row.at)-Date.now())/60000)),t=make('time','',min<=0?label.now:min+' '+label.minute);t.dateTime=row.at;t.append(make('small','',localTime(row.at)));item.append(name,dest,t);list.append(item);}

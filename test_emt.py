@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch, AsyncMock, Mock
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -62,7 +62,7 @@ class EmtFlow(unittest.IsolatedAsyncioTestCase):
         upstream.router.add_post('/transport/busemtmad/stops/{id}/arrives/all/',board)
         self.server=TestServer(upstream);await self.server.start_server()
         patcher=patch.object(emt,'BASE',str(self.server.make_url('/')).rstrip('/'));patcher.start();self.addCleanup(patcher.stop)
-        app=web.Application();bus.install_buses(app,self.settings)
+        self.ok=Mock(board=AsyncMock(return_value=None));app=web.Application();bus.install_buses(app,self.settings,ok_provider=self.ok)
         self.client=TestClient(TestServer(app));await self.client.start_server()
         def fake(sess,stop):
             d=FIXTURE[stop]
@@ -125,3 +125,16 @@ class EmtFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(emt.Settings(self.settings.path.parent).snapshot()[1],('application-test','private-test'))
         with self.assertRaises(ValueError):self.settings.configure('saveEmt','{"clientId":"bad","passKey":"a\\nb"}')
         self.assertEqual(self.settings.snapshot()[1],('application-test','private-test'))
+
+
+    async def test_official_emt_wins_and_oktransit_is_the_next_fallback(self):
+        self.ok.board.return_value=dict(stop='6_78',source='ok',asOf=NOW.isoformat(),arrivals=[])
+        self.assertEqual((await self.get())['source'],'ok')
+        self.assertEqual(self.ok.board.await_count,1)
+        self.settings.configure('saveEmt',RAW)
+        self.assertEqual((await self.get())['source'],'emt')
+        self.assertEqual(self.ok.board.await_count,1)
+        self.fail=429
+        self.ok.board.return_value=dict(stop='6_62',source='ok',asOf=NOW.isoformat(),arrivals=[])
+        self.assertEqual((await self.get('6_62'))['source'],'ok')
+        self.mock.assert_not_awaited()

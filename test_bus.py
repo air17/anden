@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 import tempfile
 from map_settings import MapSettings,MODERN,LEGACY
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch, AsyncMock, Mock
 
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
@@ -35,7 +35,7 @@ class BusOperatorTests(unittest.TestCase):
 
 class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.status=bus.BusStatus();d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.map_settings=MapSettings(d.name);app=web.Application();bus.install_buses(app,bus_status=self.status,map_settings=self.map_settings);self.client=TestClient(TestServer(app));await self.client.start_server()
+        self.status=bus.BusStatus();d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.map_settings=MapSettings(d.name);self.ok=Mock(board=AsyncMock(return_value=None));app=web.Application();bus.install_buses(app,bus_status=self.status,map_settings=self.map_settings,ok_provider=self.ok);self.client=TestClient(TestServer(app));await self.client.start_server()
     async def asyncTearDown(self):await self.client.close()
     async def test_complete_compressed_snapshot(self):
         res=await self.client.get('/api/bus/stops');self.assertEqual(res.status,200)
@@ -92,3 +92,25 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r.headers['Cache-Control'],'no-store')
                 fetch.assert_not_called()
         self.assertEqual(MapSettings(self.map_settings.path.parent).current(),MODERN)
+
+
+    async def test_oktransit_preferred_for_blue_and_never_used_for_green(self):
+        from oktransit_bus import normalize,instant
+        fixture=json.loads((Path(__file__).parent/'tests/fixtures/bus-oktransit.json').read_text())
+        d=fixture['6_5703'];board=normalize(d,'6_5703',instant(d['currentTime']))
+        self.ok.board.return_value=board
+        with patch.object(bus,'fetch_board',AsyncMock()) as fetch:
+            for _ in range(2):
+                response=await self.client.get('/api/bus/arrivals?stop=6_5703')
+                self.assertEqual(await response.json(),board)
+            self.ok.board.assert_awaited_once()
+            args=self.ok.board.await_args.args
+            self.assertEqual(args[1],'6_5703')
+            self.assertIn('86',args[2])
+            fetch.assert_not_called()
+        self.assertEqual(self.status.snapshot()['bus_emt']['source'],'ok')
+        green=FIXTURE['8_06669']
+        with patch.object(bus,'fetch_board',AsyncMock(return_value=bus.normalize(green,'8_06669',bus.stamp(green['stopTimes']['actualDate'])))) as fetch:
+            r=await self.client.get('/api/bus/arrivals?stop=8_06669')
+            self.assertEqual(r.status,200);fetch.assert_awaited_once()
+        self.assertEqual(self.ok.board.await_count,1)

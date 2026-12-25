@@ -11,6 +11,7 @@ from threading import Lock
 
 from aiohttp import ClientSession, ClientTimeout, ClientError, web
 from emt_provider import Provider
+from oktransit_bus import Provider as OkProvider
 from map_settings import MODERN
 
 CATALOGUE = Path(__file__).parent / 'data/bus-catalogue.json.gz'
@@ -113,16 +114,21 @@ class BusStatus:
             return result
 
 
-def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None):
+def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None, ok_provider=None):
     from bicimad import install_bikes
     install_bikes(app)
     emt=Provider(emt_settings)
+    ok=ok_provider if ok_provider is not None else OkProvider()
     # No catalogue load, network connection or background timer on rail visits.
     session=None;valid=None;lock=asyncio.Lock();pending={};cache=OrderedDict()
     def valid_codes():
         with gzip.open(CATALOGUE,'rt',encoding='utf-8') as file:
             stops=json.load(file)['stops']
-        return {f'{r[0][0]}_{r[1]}' for r in stops if r[1]}
+        result={}
+        for r in stops:
+            if r[1]:
+                result.setdefault(f'{r[0][0]}_{r[1]}',set()).update(x[0] for x in r[6] if x)
+        return result
     def response(data,status=200):
         return web.json_response(data,status=status,headers={'Cache-Control':'no-store'})
     async def map_config(request):
@@ -136,11 +142,20 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         if monitor:monitor.count(network,'calls')
         try:
             try:
-                board=await emt.board(session,stop) if stop.startswith('6_') else None
+                blue=stop.startswith('6_')
+                deadline=time.monotonic()+9
+                board=await emt.board(session,stop) if blue else None
+                if blue and board is None:
+                    # Prefer genuine third-party forecasts over timetable-like
+                    # CRTM data, but reserve time for the proven fallback.
+                    try:
+                        async with asyncio.timeout(max(.1,min(3.5,deadline-time.monotonic()-2.5))):
+                            board=await ok.board(session,stop,valid[stop])
+                    except TimeoutError:
+                        board=None
                 if board is None:
-                    # Even on EMT timeout leave room for CRTM before the UI deadline.
-                    if stop.startswith('6_') and emt_settings and emt_settings.snapshot()[1]:
-                        async with asyncio.timeout(4.5):board=await fetch_board(session,stop)
+                    if blue:
+                        async with asyncio.timeout(max(.1,deadline-time.monotonic())):board=await fetch_board(session,stop)
                     else:board=await fetch_board(session,stop)
                 status=200;ttl=15
             except (ClientError,TimeoutError,ValueError,KeyError,TypeError,AttributeError):
