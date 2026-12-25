@@ -207,7 +207,7 @@ test('subscription controls fit 320px and desktop; cross-network list navigation
  await expect(bell).toHaveAttribute('aria-pressed','false');
  await bell.click();
  await opener.click();
- await expect(dialog.getByRole('link',{name:'Almendrales',exact:true})).toHaveAttribute('href','/?station=410');
+ await expect(dialog.getByRole('link',{name:'Almendrales',exact:true})).toHaveAttribute('href','/metro/?station=410');
  await dialog.getByRole('link',{name:'Almendrales',exact:true}).click();
  await expect(page.locator('#station-name')).toHaveText('Almendrales');
  await expect(bell).toHaveAttribute('aria-pressed','true');

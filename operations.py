@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from admin_control import Device
 from emt_provider import Settings as EmtSettings
+from bus_service import BusStatus
 from incident_analysis import Analysis, presenter
 
 
@@ -27,6 +28,7 @@ class Control:
         self.directory = Path(state)
         self.device = Device(self.directory)
         self.emt = EmtSettings(self.directory)
+        self.bus_status = BusStatus()
         self.analysis = Analysis(self.directory)
         self.origin = origin
         self.catalogues = Path(os.getenv('ANDEN_CATALOGUES','/var/cache/anden-catalogues/catalogues.json'))
@@ -92,7 +94,7 @@ class Control:
 
     def run(self,action,value=''):
         if action=='monitor':
-            return self.http.monitor.snapshot(self.http.usage_log)
+            return dict(self.http.monitor.snapshot(self.http.usage_log),bus=self.bus_status.snapshot())
         with self.lock:
             self.reload()
             if action in ('saveKey','deleteKey'):
@@ -118,6 +120,6 @@ class Control:
                 ai=self.analysis.status()
                 ai['current']=[dict(view(dict(network=n,alert=a)),stale=feed['stale'])
                                for n,feed in alerts.items() for a in feed['alerts']]
-            return {'ai':ai,'emt':self.emt.public_status(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
+            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

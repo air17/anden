@@ -79,7 +79,7 @@ class Monitor:
                 if remaining <= 0:
                     w['p95'] = ms
                     break
-            for net in ('metro','renfe'):
+            for net in ('metro','renfe','bus_emt','bus_regional'):
                 w[net] = {k:c[net,k] for k in ('total','hits','joined','calls','failed','stale','errors')}
             for network, names in (('metro', ('en','es','xml','crtm','ok')),
                                    ('renfe', ('renfe_board','renfe_gtfs'))):

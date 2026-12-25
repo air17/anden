@@ -28,10 +28,10 @@ test('blue board distinguishes official predictions from unconfirmed CRTM times'
 test('all three public tabs navigate between networks without bus startup on rail pages',async({page})=>{
  const requests=[];page.on('request',r=>requests.push(new URL(r.url()).pathname));await data(page);
  await page.setViewportSize({width:320,height:720});
- for(const route of ['/','/renfe/']){
+ for(const route of ['/metro/','/renfe/']){
   requests.length=0;await page.goto(route);const nav=page.locator('.network-nav');
   await expect(nav.locator('a')).toHaveCount(3);
-  expect(await nav.locator('a').evaluateAll(as=>as.map(a=>a.getAttribute('href')))).toEqual(['/','/renfe/','/bus/']);
+  expect(await nav.locator('a').evaluateAll(as=>as.map(a=>a.getAttribute('href')))).toEqual(['/metro/','/renfe/','/bus/']);
   await expect(nav.locator('a[aria-current=page]')).toHaveAttribute('href',route);
   await expect(nav.locator('.emt-blue')).toBeVisible();
   expect(requests.some(path=>path.startsWith('/api/bus/')||path.includes('/bus/'))).toBeFalsy();
@@ -288,11 +288,11 @@ test('shared preferences, header and bus notification drawer work across all net
  await drawer.locator('[data-subscription-focus="add:renfe:C5"]').click();
  await expect(drawer.locator('[data-subscription-focus="line:renfe:C5"]')).toBeChecked();
  const stationLink=drawer.getByRole('link',{name:'Almendrales'});
- await expect(stationLink).toHaveAttribute('href','/?station=410');
+ await expect(stationLink).toHaveAttribute('href','/metro/?station=410');
  const navigation=page.waitForRequest(req=>req.isNavigationRequest()&&new URL(req.url()).searchParams.get('station')==='410');
  await stationLink.click();await navigation;
  await expect(page.locator('#station-name')).toHaveText('Almendrales');
- await expect(page).toHaveURL(/\/$/);
+ await expect(page).toHaveURL(/\/metro\/$/);
  await expect(page.locator('#theme-select')).toHaveValue('dark');
  await expect(page.locator('#language-select')).toHaveValue('en');
  await page.locator('.network-nav a[href="/renfe/"]').click();
@@ -306,4 +306,56 @@ test('shared preferences, header and bus notification drawer work across all net
  await expect(drawer).toBeHidden();
  await page.emulateMedia({reducedMotion:'reduce'});
  await expect(page.locator('.topbar')).toHaveCSS('view-transition-name','none');
+});
+
+test('auto preferences display actual values while keeping native Auto selected',async({page})=>{
+ await data(page);await page.emulateMedia({colorScheme:'dark'});
+ await page.addInitScript(()=>Object.defineProperty(navigator,'languages',{value:['ru-RU','en-US']}));
+ const lang=page.locator('#language-select'),theme=page.locator('#theme-select');
+ const langValue=page.locator('#language-select + .effective-select-value'),themeValue=page.locator('#theme-select + .effective-select-value');
+ for(const route of ['/','/renfe/','/bus/']){
+  await page.goto(route);await expect(page.locator('html')).toHaveAttribute('lang','ru');
+  await expect(lang).toHaveValue('auto');await expect(theme).toHaveValue('auto');
+  await expect(langValue).toBeVisible();await expect(langValue).toHaveText('Русский');
+  await expect(themeValue).toBeVisible();await expect(themeValue).toHaveText('Тёмная');
+  await expect(lang.locator('option[value=auto]')).toHaveText(/Авто/i);
+  await expect(theme.locator('option[value=auto]')).toHaveText('Авто');
+  await expect(themeValue).toHaveCSS('pointer-events','none');
+  await lang.selectOption('en');await expect(langValue).toBeHidden();await expect(themeValue).toHaveText('Dark');
+  await theme.selectOption('light');await expect(themeValue).toBeHidden();
+  await lang.selectOption('auto');await expect(langValue).toHaveText('Русский');
+  await theme.selectOption('auto');await expect(themeValue).toHaveText('Тёмная');
+  await page.emulateMedia({colorScheme:'light'});await expect(themeValue).toHaveText('Светлая');
+  await expect(theme).toHaveValue('auto');
+  await page.emulateMedia({colorScheme:'dark'});await expect(themeValue).toHaveText('Тёмная');
+ }
+ await page.goto('/admin/');
+ await expect(themeValue).toHaveText('Тёмная');
+ await theme.selectOption('light');await expect(themeValue).toBeHidden();
+});
+
+test('share links retain the selected transport stop or station, not an unrelated parameter',async({page})=>{
+ await data(page);
+ await page.addInitScript(()=>{window.shared=[];Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.shared.push(data)});});
+ for(const [path,route,param,id] of [['/?station=410&other=x','/metro/','station','410'],['/renfe/?station=35702&other=x','/renfe/','station','35702'],['/bus/?stop=6_510&other=x','/bus/','stop','6_510']]){
+  await page.goto(path);
+  if(param==='stop')await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
+  await page.locator('#share').click();
+  const shared=await page.evaluate(()=>window.shared.at(-1)),url=new URL(shared.url);
+  expect(url.pathname).toBe(route);expect(url.searchParams.get(param)).toBe(id);expect(url.searchParams.has('other')).toBe(false);
+  await page.goto(shared.url);
+  if(param==='stop')await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
+  else await expect(page.locator('#station-name')).toHaveText(route==='/metro/'?'Almendrales':'Doce de Octubre');
+ }
+});
+test('public transport routes have canonical metadata and sitemap, admin is noindex',async({page,request})=>{
+ const origin='https://anden.air17.eu.org';
+ for(const route of ['/metro/','/renfe/','/bus/']){
+  const res=await request.get(route);expect(res.ok()).toBe(true);
+  const html=await res.text();expect(html).toContain('rel="canonical" href="'+origin+route+'"');expect(html).toContain('property="og:description"');
+ }
+ await page.goto('/?station=410');await expect(page).toHaveURL(/\/metro\/(?:\?station=410)?$/);await expect(page.locator('#station-name')).toHaveText('Almendrales');
+ const sitemap=await (await request.get('/sitemap.xml')).text();for(const route of ['/metro/','/renfe/','/bus/'])expect(sitemap).toContain('<loc>'+origin+route+'</loc>');
+ expect(sitemap).not.toContain('/admin/');expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap: '+origin+'/sitemap.xml');
+ expect(await (await request.get('/admin/')).text()).toContain('noindex,nofollow');
 });

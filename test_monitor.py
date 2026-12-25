@@ -20,3 +20,7 @@ class Metrics(unittest.TestCase):
         self.assertEqual(s['60']['total'],3)
         clock.return_value+=2700
         self.assertFalse(m.snapshot()['windows']['60']['total'])
+
+    def test_bus_board_counters_are_separate(self):
+        m=Monitor();m.request(200,.01,'bus_emt',False);m.request(502,.02,'bus_regional',False)
+        s=m.snapshot()['windows']['15'];self.assertEqual(s['bus_emt']['total'],1);self.assertEqual(s['bus_regional']['errors'],1);self.assertEqual(s['metro']['total'],0)

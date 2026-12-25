@@ -418,9 +418,9 @@ class Handler(SimpleHTTPRequestHandler):
                 lines = control.stations('metro').get('lines', {}) if networks[0]=='metro' else {}
                 result = annotate(result, networks[0], lines)
             return self.json_response(200,result)
-        if parsed.path == '/renfe':
+        if parsed.path in ('/renfe','/metro'):
             self.send_response(308)
-            self.send_header('Location', '/renfe/' + ('?' + parsed.query if parsed.query else ''))
+            self.send_header('Location', parsed.path+'/' + ('?' + parsed.query if parsed.query else ''))
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
@@ -452,6 +452,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_response(502, {'error': str(exc)})
         if parsed.path.startswith('/api/'):
             return self.json_response(404, {'error': 'Unknown endpoint'})
+        if parsed.path=='/metro/':
+            self.path='/index.html'+('?' + parsed.query if parsed.query else '')
+            parsed=urlsplit(self.path)
         public = (ROOT / 'public').resolve()
         decoded = unquote(parsed.path)
         target = (public / decoded.lstrip('/')).resolve()

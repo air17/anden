@@ -18,7 +18,8 @@ function drawMonitor(data){
  const size=Number($('#monitor-window').value),w=data.windows[size];
  const series=data.series.slice(-size),max=Math.max(...series.map(r=>r[0]));
  const state=$('#monitor-state'),metrics=$('#monitor-metrics'),nets=$('#monitor-nets');
- const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale;
+ const trouble=w.errors||w.limited||w.metro.failed||w.renfe.failed||w.metro.stale||w.renfe.stale||w.bus_emt?.failed||w.bus_regional?.failed;
+ renderBusStatus(data.bus);
  const sources={...w.metro.sources,...w.renfe.sources};
  const fallback=Object.values(sources).some(s=>s.attempts>s.success);
  state.textContent=trouble?'Есть сбои':fallback?'Сбои источников':w.total?'Без сбоев':'Нет запросов';
@@ -46,8 +47,8 @@ function drawMonitor(data){
  $('#monitor-peak').textContent=`Пик: ${metricNumber(max)}`;
  chart.setAttribute('aria-label',`Запросы по минутам, пик ${max}, за текущую минуту ${series.at(-1)[0]}`);
  $('#monitor-errors').textContent=`5xx: ${w.errors} (из них 503: ${w.busy}) · Лимит 429: ${w.limited} · Другие 4xx: ${w.bad}`;
- for(const [key,name] of [['metro','Metro'],['renfe','Cercanías']]){
-  const n=w[key],box=document.createElement('div'),title=document.createElement('strong');
+ for(const [key,name] of [['metro','Metro'],['renfe','Cercanías'],['bus_emt','EMT'],['bus_regional','Interurbanos']]){
+  const n=w[key]||{total:0,hits:0,joined:0,calls:0,failed:0,stale:0,errors:0},box=document.createElement('div'),title=document.createElement('strong');
   title.textContent=name;box.append(title);nets.append(box);
   pair(box,'Запросы табло',metricNumber(n.total));
   pair(box,'Из свежего кеша',percent(n.hits,n.total));
@@ -108,8 +109,10 @@ function mount(){
  panel.id='anden-admin';
  // Only static markup here. All API text is assigned via textContent.
  panel.innerHTML=`
-  <div class="overview-heading"><h2>Состояние сети</h2><small>Время по Мадриду</small></div>
-  <div id="networks"></div>
+  <details id="network-overview" class="admin-card overview-card" open>
+   <summary><span class="admin-card-heading"><span class="admin-card-title">Состояние сети</span><small>Время по Мадриду</small></span><span id="network-summary" class="admin-card-status"></span></summary>
+   <div id="networks" class="admin-card-body"></div>
+  </details>
   <nav class="admin-jump" aria-label="Разделы управления">
    <a href="#analysis">Происшествия</a><a href="#updates">Обновления</a><a href="#emt">Автобусы EMT</a><a href="#monitor" id="monitor-link">Мониторинг</a>
   </nav>
@@ -136,9 +139,9 @@ function mount(){
    </div>
   </details>
   <div class="columns">
-   <section id="analysis">
-    <div class="eyebrow">Metro · Cercanías</div>
-    <h2>Происшествия</h2>
+   <details id="analysis" class="admin-card" open>
+    <summary><span class="admin-card-heading"><span class="eyebrow">Metro · Cercanías</span><span class="admin-card-title">Происшествия</span></span><span id="analysis-summary" class="admin-card-status"></span></summary>
+    <div class="admin-card-body">
     <p>По расписанию: 05:00, 11:00 и 16:30 по Мадриду · GPT-6.2 Sol (medium). Вручную — DeepSeek Flash, возможна плата за запросы.</p>
     <div class="result" role="status">
      <div class="line"><strong id="state"></strong><small id="time"></small></div>
@@ -158,9 +161,10 @@ function mount(){
      <div class="line"><button id="save" class="outline"></button><button type="button" id="delete">Удалить ключ</button></div>
      <small id="receipt" role="status">Ключ хранится только на сервере.</small>
     </form>
-   </section>
-   <section id="emt">
-    <div class="eyebrow">Autobuses · EMT Madrid</div><h2>Прогнозы синих автобусов</h2>
+   </div></details>
+   <details id="emt" class="admin-card" open>
+    <summary><span class="admin-card-heading"><span class="eyebrow">Autobuses · EMT Madrid</span><span class="admin-card-title">Прогнозы синих автобусов</span></span><span id="emt-summary" class="admin-card-status"></span></summary>
+    <div class="admin-card-body">
     <p>Для прогноза EMT в реальном времени подключи приложение MobilityLabs (Protected).</p><div class="result emt-result" role="status"><small>Состояние подключения</small><strong id="emt-state"></strong></div>
     <form id="emt-form" autocomplete="off"><h3>Данные приложения</h3><small>Не пароль личного аккаунта. Проверка при открытии автобусного табло.</small>
      <label for="emt-client">X-ClientId</label><input id="emt-client" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
@@ -168,9 +172,10 @@ function mount(){
      <div class="line"><button class="outline" id="emt-save">Сохранить</button><button type="button" class="outline" id="emt-delete">Удалить</button></div>
      <small>Оба значения хранятся только на сервере. Сохранённые ключи не отображаются.</small>
     </form>
-   </section>
-   <section id="updates">
-    <div class="eyebrow">Andén</div><h2>Обновление данных</h2><p>Управление расписаниями, каталогами и кэшем. Можно обновлять по отдельности.</p>
+   </div></details>
+   <details id="updates" class="admin-card" open>
+    <summary><span class="admin-card-heading"><span class="eyebrow">Andén</span><span class="admin-card-title">Обновление данных</span></span><span id="updates-summary" class="admin-card-status"></span></summary>
+    <div class="admin-card-body"><p>Управление расписаниями, каталогами и кэшем. Можно обновлять по отдельности.</p>
     <div id="jobs"></div>
     <button class="outline" id="view-catalogue" hidden>Изменения каталогов</button>
     <button id="all">Обновить всё</button>
@@ -178,7 +183,7 @@ function mount(){
      <div class="line"><h2 id="catalogue-title">Изменения каталогов</h2><button aria-label="Закрыть">×</button></div>
      <div id="catalogue-list"></div>
     </dialog>
-   </section>
+   </div></details>
   </div>
   <aside id="run-progress" hidden>
    <div role="status" aria-atomic="true"><div class="line"><strong></strong><span></span></div><p></p></div>
@@ -186,7 +191,12 @@ function mount(){
   </aside>`;
  $('main').append(panel);
  startMonitor(panel);
- $('#monitor-link').addEventListener('click',()=>{$('#monitor').open=true;});
+ // Result dialogs must remain visible even if their source card is closed
+ // while a job is running. Native details keeps focus and keyboard semantics.
+ panel.append($('#changes'),$('#catalogue-changes'));
+ for(const link of panel.querySelectorAll('.admin-jump a'))link.addEventListener('click',()=>{
+  const target=document.getElementById(link.hash.slice(1));if(target?.tagName==='DETAILS')target.open=true;
+ });
  for(const [key,[title,hint]] of Object.entries(labels)){
   const row=document.createElement('div');row.className='job line';
   row.innerHTML='<div><strong></strong><small></small><span></span></div><button class="outline" type="button">Обновить</button>';
@@ -355,7 +365,26 @@ function showCatalogue(report){
 }
 
 let waiting=false,waitingCatalogue=false;
-function render({networks,jobs,updated,ai,catalogueReport}){
+function renderBusStatus(bus){
+ const container=$('#networks');if(!container||!bus)return;
+ for(const [key,name] of [['bus_emt','EMT · Автобусы'],['bus_regional','Interurbanos']]){
+  const n=bus[key]||{},id='network-'+key;
+  let card=document.getElementById(id);
+  if(!card){card=document.createElement('div');card.id=id;card.className=key;card.innerHTML='<strong></strong><span></span><small></small>';container.append(card);}
+  card.dataset.stale=String(n.state==='error');
+  card.querySelector('strong').textContent=name;
+  card.querySelector('span').textContent=Number.isInteger(n.stops)?'Остановок: '+metricNumber(n.stops):'Каталог недоступен';
+  const date=n.catalogueDate,cat=date?'Каталог: '+date.slice(6,8)+'.'+date.slice(4,6)+'.'+date.slice(0,4):'';
+  const provider=n.source==='emt'?'EMT':n.source==='crtm'?'CRTM':'';
+  const state={ok:'Ответ получен',error:'Ошибка запроса',old:'Нет свежей проверки',unknown:'Ещё не проверено'}[n.state]||'Нет данных';
+  card.querySelector('small').textContent=[state,provider,clock(n.lastCheck),cat].filter(Boolean).join(' · ');
+ }
+ const badge=$('#network-summary'),railWarning=Array.from(container.children).some(card=>card.dataset.stale==='true');
+ const unchecked=Object.values(bus).some(n=>['unknown','old'].includes(n.state));
+ badge.textContent=railWarning?'Есть сбои или устаревшие данные':unchecked?'Не все источники проверены':'Актуально';
+ badge.dataset.warn=String(railWarning);
+}
+function render({networks,jobs,updated,ai,catalogueReport,bus}){
  if(!$('#anden-admin'))mount();
  const view=$('#view-catalogue');
  view.hidden=!catalogueReport;
@@ -374,6 +403,8 @@ function render({networks,jobs,updated,ai,catalogueReport}){
   if(ai?.stage==='done'&&ai.state==='success'&&ai.report)showChanges(ai);
  }
  $('#networks').replaceChildren();
+ const stale=Object.values(networks).some(n=>n.stale||!n.updated);
+ $('#network-summary').textContent=stale?'Есть устаревшие данные':'Актуально';$('#network-summary').dataset.warn=String(stale);
  for(const [key,title] of [['metro','Metro'],['renfe','Cercanías']]){
   const n=networks[key],card=document.createElement('div');
   card.innerHTML='<strong></strong><span></span><small></small>';
@@ -383,16 +414,22 @@ function render({networks,jobs,updated,ai,catalogueReport}){
   card.querySelector('small').textContent=[n.stale?'Данные устарели':'',clock(n.updated)].filter(Boolean).join(' · ')||'Нет данных';
   $('#networks').append(card);
  }
+ renderBusStatus(bus);
  for(const key of Object.keys(labels)){
   const status=$(`[data-job="${key}"]`).parentElement.querySelector('span');
   status.dataset.state=jobs[key]||'';
   const state={success:'Готово',running:'Обновляем…',error:'Не удалось обновить'}[jobs[key]];
   status.textContent=[state,clock(updated[key])].filter(Boolean).join(' · ');
  }
+ const jobStates=Object.values(jobs),jobRunning=jobStates.includes('running'),jobError=jobStates.includes('error');
+ $('#updates-summary').textContent=jobRunning?'Обновляем…':jobError?'Есть ошибки':jobStates.includes('success')?'Готово':'Нет обновлений';
+ $('#updates-summary').dataset.warn=String(jobError);
  const emt=latest.emt||{};
  $('#emt-save').textContent=emt.configured?'Заменить':'Сохранить';$('#emt-delete').hidden=!emt.configured;
  $('#emt-state').dataset.state=emt.state==='ok'?'success':['missing','untested'].includes(emt.state)?'idle':'error';
  $('#emt-state').textContent=({missing:'Нет данных приложения',untested:'Сохранено, прогноз пока не проверен',ok:'Прогнозы EMT доступны',auth:'EMT не принял авторизацию',quota:'Достигнут лимит запросов',busy:'Много запросов, повторим позже',storage_error:'Не удалось прочитать данные приложения',unavailable:'EMT временно недоступен'})[emt.state]||'Нет данных';
+ $('#emt-summary').textContent=({ok:'Подключено',missing:'Не подключено',untested:'Ожидает проверки',auth:'Ошибка доступа',quota:'Лимит',busy:'Ожидание',unavailable:'Нет связи',storage_error:'Ошибка'})[emt.state]||'Нет данных';
+ $('#emt-summary').dataset.warn=String(!['ok','missing','untested'].includes(emt.state));
  $('#configured').textContent=ai?.configured?'Ключ сохранён':'Нет ключа';
  $('#configured').dataset.state=ai?.configured?'success':'idle';
  $('#save').textContent=ai?.configured?'Заменить ключ':'Сохранить ключ';
@@ -400,6 +437,8 @@ function render({networks,jobs,updated,ai,catalogueReport}){
  $('#analyze').textContent=ai?.state==='running'?'Анализируем…':'Запустить анализ';
  $('#state').dataset.state=ai?.state||'error';
  $('#state').textContent={running:'Идёт анализ',success:'Готово',error:'Ошибка',idle:ai?.configured?'Можно запускать':'Добавь API-ключ'}[ai?.state]||'Анализ недоступен';
+ $('#analysis-summary').textContent=$('#state').textContent;
+ $('#analysis-summary').dataset.warn=String(ai?.state==='error');
  $('#message').textContent=ai?.message||'';
  $('#time').textContent=clock(ai?.updatedAt);
  $('#count').textContent=ai?.updatedAt||ai?.count?`Событий: ${ai.count}`:'';

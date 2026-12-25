@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import time
+from threading import Lock
 
 from aiohttp import ClientSession, ClientTimeout, ClientError, web
 from emt_provider import Provider
@@ -72,7 +73,46 @@ async def fetch_board(session,stop):
     return normalize(json.loads(payload),stop,datetime.now(timezone.utc))
 
 
-def install_buses(app, emt_settings=None):
+class BusStatus:
+    """Anonymous, in-memory status of real on-demand board checks; no polling."""
+    def __init__(self):
+        self.lock=Lock()
+        self.catalogue=None
+        self.last={}
+
+    def record(self, network, board, status, now=None):
+        with self.lock:
+            self.last[network]=(time.time() if now is None else now,
+                                status==200, board.get('source','crtm') if status==200 else None)
+
+    def snapshot(self, now=None):
+        now=time.time() if now is None else now
+        with self.lock:
+            if self.catalogue is None:
+                counts={'6':None,'8':None};dates={}
+                try:
+                    with gzip.open(CATALOGUE,'rt',encoding='utf-8') as file:
+                        data=json.load(file)
+                    counts={k:sum(row[0].startswith(k+'_') for row in data['stops']) for k in ('6','8')}
+                    dates=data.get('sources',{})
+                except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):
+                    pass
+                self.catalogue=counts,dates
+            counts,dates=self.catalogue
+            result={}
+            for key,network in (('6','bus_emt'),('8','bus_regional')):
+                last=self.last.get(network)
+                timestamp,ok,source=last or (None,None,None)
+                state='unknown' if last is None else 'old' if now-timestamp>300 else 'ok' if ok else 'error'
+                date=dates.get(key)
+                result[network]={'stops':counts[key],
+                    'catalogueDate':date if isinstance(date,str) and re.fullmatch(r'\d{8}',date) else None,
+                    'state':state,'lastCheck':datetime.fromtimestamp(timestamp,timezone.utc).isoformat() if last else None,
+                    'lastOk':ok,'source':source}
+            return result
+
+
+def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None):
     from bicimad import install_bikes
     install_bikes(app)
     emt=Provider(emt_settings)
@@ -89,6 +129,8 @@ def install_buses(app, emt_settings=None):
                         'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
     async def update(key):
         stop,version=key
+        network='bus_emt' if stop.startswith('6_') else 'bus_regional'
+        if monitor:monitor.count(network,'calls')
         try:
             try:
                 board=await emt.board(session,stop) if stop.startswith('6_') else None
@@ -100,6 +142,8 @@ def install_buses(app, emt_settings=None):
                 status=200;ttl=15
             except (ClientError,TimeoutError,ValueError,KeyError,TypeError,AttributeError):
                 board={'error':'operator_unavailable'};status=502;ttl=6
+                if monitor:monitor.count(network,'failed')
+            if bus_status:bus_status.record(network,board,status)
             cache[key]=(time.monotonic()+ttl,board,status)
             cache.move_to_end(key)
             if len(cache)>512:cache.popitem(last=False)
@@ -114,10 +158,16 @@ def install_buses(app, emt_settings=None):
             async with lock:
                 if valid is None:valid=await asyncio.to_thread(valid_codes)
         if stop not in valid:return response({'error':'unknown_stop'},404)
+        network='bus_emt' if stop.startswith('6_') else 'bus_regional'
+        if board_key is not None:request[board_key]=network
         key=(stop,emt_settings.snapshot()[0] if stop.startswith('6_') and emt_settings else 0)
         cached=cache.get(key)
-        if cached and cached[0]>time.monotonic():return response(*cached[1:])
-        if key not in pending:
+        if cached and cached[0]>time.monotonic():
+            if monitor:monitor.count(network,'hits')
+            return response(*cached[1:])
+        if key in pending:
+            if monitor:monitor.count(network,'joined')
+        else:
             if len(pending)>=6:return response({'error':'busy'},503)
             if session is None:session=ClientSession(trust_env=True,timeout=ClientTimeout(total=7))
             pending[key]=asyncio.create_task(update(key))

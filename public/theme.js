@@ -8,13 +8,13 @@
   ru:['Тема','Авто','Светлая','Тёмная'],uk:['Тема','Авто','Світла','Темна'],
   fr:['Thème','Auto','Clair','Sombre'],zh:['主题','跟随系统','浅色','深色']
  };
- let mode,select;
+ let mode,select,refreshThemeLabel=()=>{};
  function apply(value){
   mode=modes.includes(value)?value:'auto';
   const dark=mode==='auto'?system.matches:mode==='dark';
   root.dataset.theme=dark?'dark':'light';
   document.querySelector('meta[name="theme-color"]').content=dark?'#101b25':'#f6f5f1';
-  if(select)select.value=mode;
+  if(select){select.value=mode;refreshThemeLabel();}
  }
  try{apply(localStorage.getItem(key));}catch{apply('auto');}
  system.addEventListener('change',()=>apply(mode));
@@ -26,10 +26,29 @@
   for(const value of modes)select.add(new Option('',value));
   select.value=mode;
   select.onchange=()=>{apply(select.value);try{localStorage.setItem(key,mode);}catch{}};
+  // Keep the native list and the saved preference intact. A non-interactive
+  // mirror covers only the closed value when Auto is selected, so the real
+  // select still opens its unmodified options and works with the keyboard.
+  function effectiveValue(control,resolve){
+   const mirror=document.createElement('span');mirror.className='effective-select-value';mirror.setAttribute('aria-hidden','true');mirror.hidden=true;
+   const text=document.createElement('span');mirror.append(text);control.after(mirror);
+   const update=()=>{
+    const option=Array.from(control.options).find(o=>o.value===resolve());
+    const show=control.value==='auto'&&!!option&&option.value!=='auto';
+    mirror.hidden=!show;text.textContent=show?option.textContent:'';
+    if(show)control.setAttribute('aria-description',option.textContent);else control.removeAttribute('aria-description');
+   };
+   control.addEventListener('change',update);
+   return update;
+  }
+  refreshThemeLabel=effectiveValue(select,()=>root.dataset.theme);
+  const langSelect=document.getElementById('language-select');
+  const refreshLanguageLabel=langSelect?effectiveValue(langSelect,()=>root.lang.split('-')[0]):()=>{};
   function localize(){
    const [label,...choices]=labels[root.lang.split('-')[0]]||labels.en;
    row.querySelector('label span').textContent=label;
    choices.forEach((text,i)=>select.options[i].textContent=text);
+   refreshThemeLabel();refreshLanguageLabel();
   }
   localize();new MutationObserver(localize).observe(root,{attributes:true,attributeFilter:['lang']});
   const language=document.querySelector('.language-control');

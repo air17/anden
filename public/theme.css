@@ -73,3 +73,17 @@ body>.theme-control{margin:24px auto 0;max-width:400px;border-top:1px solid var(
  @keyframes anden-out{to{opacity:0}}
  @keyframes anden-in{from{opacity:0}to{opacity:1}}
 }
+
+/* Native picker retains Auto; the closed field displays the effective choice.
+   Cover its value area without intercepting touch, mouse or keyboard. */
+.theme-control>div>.effective-select-value,
+.preferences-panel :is(.language-select-wrap,.theme-control>div)>.effective-select-value{
+ position:absolute;inset:1px 25px 1px 1px;display:grid;align-items:center;
+ padding:0 10px 0 11px;background:var(--night-surface,#fff);color:var(--ink);
+ border-radius:9px 0 0 9px;pointer-events:none;white-space:nowrap;
+}
+.preferences-panel :is(.language-select-wrap,.theme-control>div)>.effective-select-value{
+ background:var(--night-raised,#f3f4f1);font:600 13px/1.4 'DM Sans',system-ui,sans-serif;
+}
+.effective-select-value>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.effective-select-value[hidden]{display:none!important}

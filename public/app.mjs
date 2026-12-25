@@ -8,8 +8,9 @@ import {translateNetwork} from './renfe-i18n.mjs?v=72';
 import {isRenfeSourceStale,departureClock} from './renfe-utils.mjs?v=87';
 import {filterBoard,renfeBoardPage} from './board-filters.mjs?v=88';
 import {fares,markZone} from './fare-zones.mjs?v=66';
-import {initSubscriptions} from './subscriptions.mjs?v=97';
+import {initSubscriptions} from './subscriptions.mjs?v=98';
 const network=document.documentElement.dataset.network==='renfe'?'renfe':'metro';
+if(network==='metro'&&['/','/metro'].includes(location.pathname))history.replaceState(history.state,'','/metro/'+location.search+location.hash);
 const fare=fares(network);
 const tagged=(node,id,name)=>markZone(node,fare(id,name),lang);
 const renfe=network==='renfe';
@@ -686,7 +687,8 @@ function showShareMessage(key){
  shareMessage=key;$('share-status').textContent=key?t(key):'';$('share-status').hidden=!key;
 }
 $('share').addEventListener('click',async()=>{
- const button=$('share'),url=new URL(renfe?'/renfe/':'/',location.origin).href;
+ const button=$('share'),target=new URL(renfe?'/renfe/':'/metro/',location.origin);
+ target.searchParams.set('station',String(selected.id));const url=target.href;
  button.disabled=true;showShareMessage(null);$('share-link').hidden=true;
  try{
   if(typeof navigator.share==='function'){
