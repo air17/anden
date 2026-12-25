@@ -1,9 +1,9 @@
 const CACHE='anden-shell-v96';const ASSETS=['/','/renfe/','/theme.js?v=86','/theme.css?v=86','/style.css?v=96','/routes.mjs?v=84','/incidents.mjs?v=92','/incidents.css?v=92','/device.mjs?v=54','/device.css?v=86','/metro-lines.mjs?v=41','/app.mjs?v=96','/fare-zones.mjs?v=66','/utils.mjs?v=41','/utils.mjs?v=75','/location-utils.mjs?v=41','/board-filters.mjs?v=88','/wide-route.mjs?v=91','/subscriptions.mjs?v=96','/subscription-i18n.mjs?v=96','/install-ios.mjs?v=96','/install-ios.css?v=2','/operator-metro.png','/operator-cercanias.svg','/i18n.mjs?v=41','/zh-i18n.mjs?v=41','/zh-i18n.mjs?v=72','/renfe-i18n.mjs?v=72','/renfe-utils.mjs?v=87','/line-colors.mjs?v=47','/manifest.webmanifest','/icon-train-board.svg','/icon-train-board-192.png','/icon-train-board-512.png','/icon-train-board-maskable.png'];
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting()));});
+self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.filter(path=>!path.includes('/bus/')).map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
- if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/admin')||url.pathname.startsWith('/api/'))return;
+ if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.includes('/bus/')||url.pathname==='/bus'||url.pathname.startsWith('/admin')||url.pathname.startsWith('/api/'))return;
  const shell=url.pathname==='/renfe'||url.pathname.startsWith('/renfe/')?'/renfe/':'/';
  const shellNavigation=request.mode==='navigate'&&['/','/renfe','/renfe/'].includes(url.pathname);
  event.respondWith(fetch(request,{cache:url.pathname.startsWith('/assets/')?'default':'no-cache'}).then(async response=>{

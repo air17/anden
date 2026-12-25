@@ -134,7 +134,7 @@ def render(public):
     for name in sorted(files):
         emit(name)
     worker = output['sw.js'].decode()
-    paths = ['/', '/renfe/'] + [urls[n] for n in sorted(urls) if not n.startswith('admin/')
+    paths = ['/', '/renfe/'] + [urls[n] for n in sorted(urls) if not n.startswith(('admin/','bus/'))
                                and not n.endswith('.html') and n != 'sw.js']
     version = digest(json.dumps([(n,digest(output[n])) for n in sorted(output)]).encode())
     header = "const CACHE='anden-shell-"+version+"';const ASSETS="+json.dumps(paths)+";"

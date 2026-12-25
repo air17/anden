@@ -1,0 +1,58 @@
+import copy
+from datetime import timedelta
+import gzip
+import json
+from pathlib import Path
+import unittest
+from unittest.mock import patch, AsyncMock
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+import bus_service as bus
+
+FIXTURE=json.loads((Path(__file__).parent/'tests/fixtures/bus-operator.json').read_text())
+class BusOperatorTests(unittest.TestCase):
+    def test_recorded_operator_payloads(self):
+        for stop,payload in FIXTURE.items():
+            raw=payload['stopTimes'];now=bus.stamp(raw['actualDate'])
+            got=bus.normalize(payload,stop,now)
+            self.assertEqual(got['stop'],stop);self.assertEqual(len(got['arrivals']),2)
+            self.assertEqual(got['arrivals'][0]['destination'],raw['times']['Time'][0]['destinationStop']['name'])
+            self.assertFalse(got['arrivals'][0]['vehicle'])
+            with self.assertRaises(ValueError):bus.normalize(payload,'6_2522',now)
+            with self.assertRaises(ValueError):bus.normalize(payload,stop,now+timedelta(minutes=3))
+    def test_singleton_empty_and_other_network(self):
+        p=copy.deepcopy(FIXTURE['8_06669']);raw=p['stopTimes'];t=raw['times']['Time'][0]
+        raw['times']['Time']=t;t['codVehicle']='AB';now=bus.stamp(raw['actualDate'])
+        self.assertTrue(bus.normalize(p,'8_06669',now)['arrivals'][0]['vehicle'])
+        t['line']['codMode']='6';self.assertEqual(bus.normalize(p,'8_06669',now)['arrivals'],[])
+        raw['times']={};self.assertEqual(bus.normalize(p,'8_06669',now)['arrivals'],[])
+        raw['times']=None
+        with self.assertRaises(ValueError):bus.normalize(p,'8_06669',now)
+
+class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        app=web.Application();bus.install_buses(app);self.client=TestClient(TestServer(app));await self.client.start_server()
+    async def asyncTearDown(self):await self.client.close()
+    async def test_complete_compressed_snapshot(self):
+        res=await self.client.get('/api/bus/stops');self.assertEqual(res.status,200)
+        data=await res.json();rows=data['stops']
+        self.assertGreater(len(rows),12000);self.assertEqual(len(rows),len({x[0] for x in rows}))
+        self.assertEqual([x[1] for x in rows if x[0]=='6_510'],['78'])
+        self.assertTrue(any(x[0]=='8_06669' and x[1]=='06669' and x[6] for x in rows))
+    async def test_board_identity_cached_and_validated(self):
+        stop='6_78';p=FIXTURE[stop];normalized=bus.normalize(p,stop,bus.stamp(p['stopTimes']['actualDate']))
+        with patch.object(bus,'fetch_board',AsyncMock(return_value=normalized)) as fetch:
+            for _ in range(2):
+                res=await self.client.get('/api/bus/arrivals',params={'stop':stop})
+                self.assertEqual(await res.json(),normalized)
+            self.assertEqual(fetch.await_count,1)
+            for path,status in [('?stop=x',400),('?stop=8_9999999',404),('?stop=6_78&stop=8_06669',400)]:
+                self.assertEqual((await self.client.get('/api/bus/arrivals'+path)).status,status)
+            self.assertEqual(fetch.await_count,1)
+
+    async def test_failure_is_not_scheduled_data(self):
+        with patch.object(bus,'fetch_board',AsyncMock(side_effect=ValueError('bad source'))):
+            res=await self.client.get('/api/bus/arrivals?stop=8_06669')
+            self.assertEqual(res.status,502);self.assertNotIn('arrivals',await res.json())

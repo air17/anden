@@ -44,6 +44,21 @@ headers = {'User-Agent':'ci-smoke', 'X-Anden-Language':'es', 'X-Anden-Language-M
 for route, station in [('/api/stations','410'),('/api/renfe/stations','35702')]:
     with urlopen(Request(base+route, headers=headers), timeout=3) as response:
         assert station in {str(s['id']) for s in json.load(response)['stations']}
+# Bus preview assets and the snapshot must actually be present in the
+# production image (not just in the mounted test checkout).
+import gzip, re
+with urlopen(base+'/bus/', timeout=3) as response:
+    html = response.read().decode()
+    assert 'noindex' in html and 'href="/renfe/"' in html
+    module = re.search(r'src="(/assets/[0-9a-f]{20}/bus/board\.mjs)"', html)
+    assert module, html[:200]
+with urlopen(base+module.group(1), timeout=3) as response:
+    assert response.status == 200 and b'/api/bus/stops' in response.read()
+with urlopen(base+'/api/bus/stops', timeout=3) as response:
+    assert response.headers.get('Content-Encoding') == 'gzip'
+    stops = json.loads(gzip.decompress(response.read()))['stops']
+    assert len(stops) > 12000 and any(r[0] == '6_510' and r[1] == '78' for r in stops)
+    assert any(r[0] == '8_06669' for r in stops)
 with urlopen(base+'/renfe/', timeout=3) as response:
     assert response.headers.get_content_type() == 'text/html'
 PY

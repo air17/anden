@@ -80,3 +80,12 @@ test('A notification cannot open an arbitrary URL or interrupt another active bo
   await app.fire('push',{data});
  assert.deepEqual(app.shown,[]);
 });
+
+test('older host manifest cannot prefetch bus assets on rail install',async()=>{
+ const paths=['/','/renfe/','/assets/abc/bus/vendor/leaflet.js','/assets/def/bus/board.mjs','/bus/bus.css','/assets/abc/app.mjs'];
+ const historical=source.replace(/^const CACHE=.*?;const ASSETS=.*?;/,"const CACHE='fixture';const ASSETS="+JSON.stringify(paths)+";");
+ let install,pending,received;runInNewContext(historical,{self:{addEventListener:(k,fn)=>{if(k==='install')install=fn;},skipWaiting:()=>{}},
+  Request:class{constructor(path){this.path=path;}},caches:{open:async()=>({addAll:async requests=>{received=Array.from(requests,r=>r.path);}})}});
+ install({waitUntil:p=>{pending=p;}});await pending;assert.deepEqual(received,['/','/renfe/','/assets/abc/app.mjs']);
+ assert.equal(worker().request('/bus/'),undefined);assert.equal(worker().request('/assets/abc/bus/board.mjs','cors'),undefined);
+});
