@@ -307,3 +307,29 @@ test('shared preferences, header and bus notification drawer work across all net
  await page.emulateMedia({reducedMotion:'reduce'});
  await expect(page.locator('.topbar')).toHaveCSS('view-transition-name','none');
 });
+
+test('auto preferences display actual values while keeping native Auto selected',async({page})=>{
+ await data(page);await page.emulateMedia({colorScheme:'dark'});
+ await page.addInitScript(()=>Object.defineProperty(navigator,'languages',{value:['ru-RU','en-US']}));
+ const lang=page.locator('#language-select'),theme=page.locator('#theme-select');
+ const langValue=page.locator('#language-select + .effective-select-value'),themeValue=page.locator('#theme-select + .effective-select-value');
+ for(const route of ['/','/renfe/','/bus/']){
+  await page.goto(route);await expect(page.locator('html')).toHaveAttribute('lang','ru');
+  await expect(lang).toHaveValue('auto');await expect(theme).toHaveValue('auto');
+  await expect(langValue).toBeVisible();await expect(langValue).toHaveText('Русский');
+  await expect(themeValue).toBeVisible();await expect(themeValue).toHaveText('Тёмная');
+  await expect(lang.locator('option[value=auto]')).toHaveText(/Авто/i);
+  await expect(theme.locator('option[value=auto]')).toHaveText('Авто');
+  await expect(themeValue).toHaveCSS('pointer-events','none');
+  await lang.selectOption('en');await expect(langValue).toBeHidden();await expect(themeValue).toHaveText('Dark');
+  await theme.selectOption('light');await expect(themeValue).toBeHidden();
+  await lang.selectOption('auto');await expect(langValue).toHaveText('Русский');
+  await theme.selectOption('auto');await expect(themeValue).toHaveText('Тёмная');
+  await page.emulateMedia({colorScheme:'light'});await expect(themeValue).toHaveText('Светлая');
+  await expect(theme).toHaveValue('auto');
+  await page.emulateMedia({colorScheme:'dark'});await expect(themeValue).toHaveText('Тёмная');
+ }
+ await page.goto('/admin/');
+ await expect(themeValue).toHaveText('Тёмная');
+ await theme.selectOption('light');await expect(themeValue).toBeHidden();
+});

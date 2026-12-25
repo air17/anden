@@ -150,3 +150,21 @@ header{flex-wrap:wrap;gap:8px}header nav{gap:16px;flex-wrap:wrap}header nav a{mi
 @media(min-width:761px){#networks>div{display:grid}.columns{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:16px}}
 @media(max-width:760px){body{max-width:540px;width:calc(100% - 28px)}.columns{grid-template-columns:1fr;grid-template-areas:'analysis' 'updates' 'emt'}.admin-jump{grid-template-columns:repeat(2,minmax(0,1fr))}.columns section{padding:16px}.admin-heading{margin:18px 0}.overview-heading small{white-space:nowrap}#networks>div{padding:12px}#networks span{max-width:none}.job button{padding:7px 10px}}
 @media(max-width:360px){header nav{gap:10px;font-size:12px}.job button{font-size:12px}.admin-jump a{font-size:12px}}
+
+/* Each management card can be folded independently. Status remains visible. */
+.admin-card{min-width:0;background:var(--night-surface,#fff);border:1px solid var(--border);border-radius:16px;scroll-margin-top:16px}
+#updates.admin-card{display:block}
+.admin-card>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:60px;padding:14px 18px;cursor:pointer}
+.admin-card>summary::-webkit-details-marker{display:none}
+.admin-card>summary:after{content:'›';font:22px system-ui;color:var(--muted);flex:none}
+.admin-card[open]>summary:after{transform:rotate(90deg)}
+.admin-card-heading{flex:1;min-width:0}
+.admin-card-heading .eyebrow{display:block;margin:0 0 4px;font-size:10px}
+.admin-card-title{display:block;color:var(--ink);font-weight:750;font-size:clamp(16px,2.4vw,21px);line-height:1.2;letter-spacing:-.03em}
+.admin-card-status{max-width:42%;font-size:11px;font-weight:650;line-height:1.3;text-align:right;color:var(--green);overflow-wrap:anywhere}
+.admin-card-status[data-warn=true]{color:var(--night-danger,#a53617)}
+.admin-card-body{border-top:1px solid var(--border);padding:16px 18px 20px}
+.overview-card{margin-bottom:18px}
+.overview-card #networks{margin:0;padding:12px;gap:10px}
+.overview-card .admin-card-title{font-size:17px}
+@media(max-width:760px){.admin-card>summary{padding:14px}.admin-card-body{padding:14px 16px 16px}.admin-card-status{font-size:11px}}

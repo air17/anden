@@ -39,6 +39,14 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  if(process.env.ANDEN_PREVIEW)await page.locator('#monitor').screenshot({path:process.env.ANDEN_PREVIEW});
  await page.locator('#monitor summary').click();
+ for(const id of ['network-overview','analysis','updates','emt']){
+  const card=page.locator('#'+id),summary=card.locator(':scope > summary'),body=card.locator(':scope > .admin-card-body');
+  await expect(card).toHaveAttribute('open','');await expect(body).toBeVisible();
+  await summary.click();await expect(body).toBeHidden();await expect(summary).toBeVisible();
+  await summary.focus();await page.keyboard.press('Enter');await expect(body).toBeVisible();
+ }
+ await page.locator('#emt > summary').click();await expect(page.locator('#emt-form')).toBeHidden();
+ await page.locator('.admin-jump a[href="#emt"]').click();await expect(page.locator('#emt-form')).toBeVisible();
  expect(await page.evaluate(()=>new Promise(resolve=>{const db=indexedDB.open('anden-device');db.onsuccess=()=>{const req=db.result.transaction('keys').objectStore('keys').get('owner');req.onsuccess=()=>resolve(req.result.privateKey.extractable);};}))).toBe(false);
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  await expect(page).toHaveURL(base+'/admin/');
