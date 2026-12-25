@@ -155,6 +155,16 @@ function mount(){
      <small id="receipt" role="status">Ключ хранится только на сервере.</small>
     </form>
    </section>
+   <section id="emt">
+    <div class="eyebrow">Autobuses · EMT Madrid</div><h2>Прогнозы синих автобусов</h2>
+    <p>Пара приложения MobilityLabs (Protected). Не используй пароль от личного аккаунта. Проверка доступа происходит при открытии автобусного табло.</p>
+    <form id="emt-form" autocomplete="off">
+     <label for="emt-client">X-ClientId</label><input id="emt-client" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
+     <label for="emt-pass">passKey</label><input id="emt-pass" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
+     <div class="line"><button class="outline" id="emt-save">Сохранить</button><button type="button" id="emt-delete">Удалить</button></div>
+     <small id="emt-state" role="status"></small>
+    </form>
+   </section>
    <section id="updates">
     <div class="eyebrow">Andén</div><h2>Обновление данных</h2>
     <div id="jobs"></div>
@@ -191,7 +201,14 @@ function mount(){
  $('#tab-diff').onclick=()=>showChanges(latest.ai);
  $('#changes button').onclick=()=>$('#changes').close();
  $('#secret').oninput=controls;
- $('form').onsubmit=event=>{
+ $('#emt-form').onsubmit=e=>{
+  e.preventDefault();if($('#emt-save').disabled)return;
+  const raw=JSON.stringify({clientId:$('#emt-client').value.trim(),passKey:$('#emt-pass').value.trim()});
+  $('#emt-form').reset();request('saveEmt',raw);
+ };
+ $('#emt-client').oninput=$('#emt-pass').oninput=controls;
+ $('#emt-delete').onclick=()=>{if(confirm('Удалить данные приложения EMT?')){$('#emt-form').reset();request('deleteEmt');}};
+ $('#analysis form').onsubmit=event=>{
   event.preventDefault();
   if($('#save').disabled)return;
   const value=$('#secret').value.trim();$('#secret').value='';
@@ -236,6 +253,8 @@ function controls(){
  $('#save').disabled=busy||running||!ai||!$('#secret').value.trim();
  $('#delete').disabled=busy||running;
  $('#secret').disabled=running||!ai;
+ $('#emt-save').disabled=busy||!$('#emt-client').value.trim()||!$('#emt-pass').value.trim();
+ $('#emt-delete').disabled=busy;
  $('#all').disabled=busy||Object.values(jobs).includes('running');
  for(const button of document.querySelectorAll('[data-job]'))button.disabled=busy||jobs[button.dataset.job]==='running';
 }
@@ -364,6 +383,9 @@ function render({networks,jobs,updated,ai,catalogueReport}){
   const state={success:'Готово',running:'Обновляем…',error:'Не удалось обновить'}[jobs[key]];
   status.textContent=[state,clock(updated[key])].filter(Boolean).join(' · ');
  }
+ const emt=latest.emt||{};
+ $('#emt-save').textContent=emt.configured?'Заменить':'Сохранить';$('#emt-delete').hidden=!emt.configured;
+ $('#emt-state').textContent=({missing:'Нет данных приложения',untested:'Сохранено, прогноз пока не проверен',ok:'Прогнозы EMT доступны',auth:'EMT не принял авторизацию',quota:'Достигнут лимит запросов',busy:'Много запросов, повторим позже',storage_error:'Не удалось прочитать данные приложения',unavailable:'EMT временно недоступен'})[emt.state]||'Нет данных';
  $('#configured').textContent=ai?.configured?'Ключ сохранён':'Нет ключа';
  $('#save').textContent=ai?.configured?'Заменить ключ':'Сохранить ключ';
  $('#delete').hidden=!ai?.configured;
@@ -420,7 +442,7 @@ async function request(action,token=''){
 
 addEventListener('pagehide',()=>{
  clearTimeout(timer);
- if($('#secret'))$('#secret').value='';
+ if($('#secret'))$('#secret').value='';$('#emt-form')?.reset();
 });
 addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 if(invitation){

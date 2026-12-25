@@ -9,6 +9,7 @@ import re
 import time
 
 from aiohttp import ClientSession, ClientTimeout, ClientError, web
+from emt_provider import Provider
 
 CATALOGUE = Path(__file__).parent / 'data/bus-catalogue.json.gz'
 UPSTREAM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php'
@@ -55,7 +56,9 @@ def normalize(data, stop, now):
         result.append(dict(line=name,destination=dest,at=eta.isoformat(),
                            vehicle=bool(str(entry.get('codVehicle') or '').strip())))
     result.sort(key=lambda t:datetime.fromisoformat(t['at']))
-    return dict(stop=stop,asOf=updated.isoformat(),arrivals=result[:80])
+    board=dict(stop=stop,asOf=updated.isoformat(),arrivals=result[:80])
+    if stop.startswith('6_'):board['source']='crtm'
+    return board
 
 
 async def fetch_board(session,stop):
@@ -69,7 +72,8 @@ async def fetch_board(session,stop):
     return normalize(json.loads(payload),stop,datetime.now(timezone.utc))
 
 
-def install_buses(app):
+def install_buses(app, emt_settings=None):
+    emt=Provider(emt_settings)
     # No catalogue load, network connection or background timer on rail visits.
     session=None;valid=None;lock=asyncio.Lock();pending={};cache=OrderedDict()
     def valid_codes():
@@ -81,17 +85,24 @@ def install_buses(app):
     async def catalogue(request):
         return web.FileResponse(CATALOGUE,headers={'Content-Type':'application/json','Content-Encoding':'gzip',
                         'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
-    async def update(stop):
+    async def update(key):
+        stop,version=key
         try:
             try:
-                board=await fetch_board(session,stop);status=200;ttl=15
+                board=await emt.board(session,stop) if stop.startswith('6_') else None
+                if board is None:
+                    # Even on EMT timeout leave room for CRTM before the UI deadline.
+                    if stop.startswith('6_') and emt_settings and emt_settings.snapshot()[1]:
+                        async with asyncio.timeout(4.5):board=await fetch_board(session,stop)
+                    else:board=await fetch_board(session,stop)
+                status=200;ttl=15
             except (ClientError,TimeoutError,ValueError,KeyError,TypeError,AttributeError):
                 board={'error':'operator_unavailable'};status=502;ttl=6
-            cache[stop]=(time.monotonic()+ttl,board,status)
-            cache.move_to_end(stop)
+            cache[key]=(time.monotonic()+ttl,board,status)
+            cache.move_to_end(key)
             if len(cache)>512:cache.popitem(last=False)
             return board,status
-        finally:pending.pop(stop,None)
+        finally:pending.pop(key,None)
     async def arrivals(request):
         nonlocal session,valid
         codes=request.query.getall('stop',[])
@@ -101,13 +112,14 @@ def install_buses(app):
             async with lock:
                 if valid is None:valid=await asyncio.to_thread(valid_codes)
         if stop not in valid:return response({'error':'unknown_stop'},404)
-        cached=cache.get(stop)
+        key=(stop,emt_settings.snapshot()[0] if stop.startswith('6_') and emt_settings else 0)
+        cached=cache.get(key)
         if cached and cached[0]>time.monotonic():return response(*cached[1:])
-        if stop not in pending:
+        if key not in pending:
             if len(pending)>=6:return response({'error':'busy'},503)
             if session is None:session=ClientSession(trust_env=True,timeout=ClientTimeout(total=7))
-            pending[stop]=asyncio.create_task(update(stop))
-        return response(*(await asyncio.shield(pending[stop])))
+            pending[key]=asyncio.create_task(update(key))
+        return response(*(await asyncio.shield(pending[key])))
     async def close(_):
         tasks=list(pending.values())
         for task in tasks:task.cancel()

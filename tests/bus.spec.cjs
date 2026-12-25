@@ -14,6 +14,17 @@ async function data(page){
  });
  await page.route('https://tile.openstreetmap.org/**',r=>r.abort());
 }
+test('blue board distinguishes official predictions from unconfirmed CRTM times',async({page})=>{
+ await data(page);let source='emt';const now=new Date().toISOString();
+ await page.route('**/api/bus/arrivals?*',r=>r.fulfill({json:{source,stop:'6_78',asOf:now,arrivals:[{at:new Date(Date.now()+71000).toISOString(),line:'45',destination:'REINA VICTORIA'}]}}));
+ await page.goto('/bus/?stop=6_510');
+ const labels=page.locator('#board-status');await expect(labels).toContainText('EMT estimate');await expect(labels).toContainText('Powered by EMT de Madrid');
+ await expect(page.locator('#arrivals-list')).toContainText('REINA VICTORIA');await expect(labels.getByRole('link')).toHaveCount(0);
+ source='crtm';await page.locator('#bus-refresh').click();
+ await expect(labels).toContainText('CRTM time · unconfirmed');await expect(labels.getByRole('link')).toHaveText('Check EMT · stop 78');
+ await expect(labels.getByRole('link')).toHaveAttribute('href','https://www.emtmadrid.es/EMTBUS/MiBus');
+ await expect(labels).not.toContainText('EMT estimate');
+});
 test('bus is unlisted on both rail shells, bus deep link has return tabs',async({page})=>{
  const requests=[];page.on('request',r=>requests.push(r.url()));
  for(const route of ['/','/renfe/']){await page.goto(route);await expect(page.locator('.network-nav a')).toHaveCount(2);await expect(page.locator('.network-nav a[href="/bus/"]')).toHaveCount(0);}

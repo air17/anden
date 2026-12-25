@@ -50,6 +50,12 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  await stranger.goto(activate);await stranger.getByText('Привязать этот браузер').click();
  await expect(stranger.locator('body')).toContainText('Нет доступа');
  await expect(stranger.locator('#anden-admin')).toHaveCount(0);await stranger.close();
+ await page.locator('#emt-client').fill('demo-client');await page.locator('#emt-pass').fill('test-passkey-emt-1');
+ await page.locator('#emt-save').click();await expect(page.locator('#emt-state')).toContainText('Сохранено');
+ await expect(page.locator('#emt-pass')).toHaveValue('');await page.reload();
+ await expect(page.locator('#emt-state')).toContainText('Сохранено');
+ expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerHTML,location.href]))).not.toContain('test-passkey-emt-1');
+ page.once('dialog',d=>d.accept());await page.locator('#emt-delete').click();await expect(page.locator('#emt-state')).toContainText('Нет данных');
  await analysisFixture(page);
 });
 
@@ -58,7 +64,7 @@ async function analysisFixture(page){
  page.on('request',req=>{
   if(req.url()===base+'/api/admin')actions.push(req.postDataJSON().action);
  });
- const input=page.locator('input[type=password]'),start=page.locator('#analyze');
+ const input=page.locator('#secret'),start=page.locator('#analyze');
  await expect(start).toBeDisabled();
  await input.fill('bad-format');await page.locator('#save').click();
  await expect(page.locator('#state')).toHaveText('Ошибка');
