@@ -113,3 +113,8 @@ Countdowns use absolute departure timestamps. A revised departure time is a pred
 - **Share the app.** The Share button opens the device’s share sheet where supported, otherwise copies the current network’s link. If clipboard access is blocked, it shows a selectable link. Shared links exclude query parameters and local preferences.
 - **Six languages.** Spanish, English, French, Ukrainian, Russian, and Mandarin Chinese (Simplified), with automatic language selection and a persistent manual override.
 - **No account or third-party analytics.** Preferences and snapshots live in your browser. The app does not require user API keys. The hosted instance keeps private, five-minute sliding usage sessions with IP, User-Agent, first/last request times, UI language and selected station; these are not published in the repository.
+
+
+### EMT buses (blue)
+
+Priority for each requested printed EMT stop number: official MobilityLabs EMT (when configured and successful), then the unofficial publicly reachable OKTransit endpoint, then CRTM (unconfirmed). E.g. AV. CÓRDOBA Nº 19 is GIS ID `6_785` but printed EMT stop number **5703**, and OKTransit expects `https://api-u.oktransit.app/v1/stops/madrid/6-5703/arrivals`. Never use the GIS ID for ETA lookups. The OKTransit response must have a fresh currentTime, transport mode 6, matching catalogue line evidence and explicitly real-time predictions. Cancelled, timetable-only and earliest-bound rows are never represented as exact ETAs. Source is labelled OKTransit, not official EMT; public reachability does not imply a documented SLA or licence. Requests are on-demand, coalesced, cached and rate-limited with Retry-After/cooldown; failure falls back to CRTM. Regional green buses remain unchanged.

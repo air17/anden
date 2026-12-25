@@ -165,7 +165,7 @@ function mount(){
    <details id="emt" class="admin-card" open>
     <summary><span class="admin-card-heading"><span class="eyebrow">Autobuses · EMT Madrid</span><span class="admin-card-title">Прогнозы синих автобусов</span></span><span id="emt-summary" class="admin-card-status"></span></summary>
     <div class="admin-card-body">
-    <p>Для прогноза EMT в реальном времени подключи приложение MobilityLabs (Protected).</p><div class="result emt-result" role="status"><small>Состояние подключения</small><strong id="emt-state"></strong></div>
+    <p>Для прогноза EMT в реальном времени подключи приложение MobilityLabs (Protected). До подключения используем прогнозы OKTransit, если они доступны.</p><div class="result emt-result" role="status"><small>Состояние подключения</small><strong id="emt-state"></strong></div>
     <form id="emt-form" autocomplete="off"><h3>Данные приложения</h3><small>Не пароль личного аккаунта. Проверка при открытии автобусного табло.</small>
      <label for="emt-client">X-ClientId</label><input id="emt-client" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
      <label for="emt-pass">passKey</label><input id="emt-pass" type="password" maxlength="256" required autocomplete="off" spellcheck="false">
@@ -389,7 +389,7 @@ function renderBusStatus(bus){
   card.querySelector('strong').textContent=name;
   card.querySelector('span').textContent=Number.isInteger(n.stops)?'Остановок: '+metricNumber(n.stops):'Каталог недоступен';
   const date=n.catalogueDate,cat=date?'Каталог: '+date.slice(6,8)+'.'+date.slice(4,6)+'.'+date.slice(0,4):'';
-  const provider=n.source==='emt'?'EMT':n.source==='crtm'?'CRTM':'';
+  const provider=n.source==='emt'?'EMT':n.source==='ok'?'OKTransit':n.source==='crtm'?'CRTM':'';
   const state={ok:'Ответ получен',error:'Ошибка запроса',old:'Нет свежей проверки',unknown:'Ещё не проверено'}[n.state]||'Нет данных';
   card.querySelector('small').textContent=[state,provider,clock(n.lastCheck),cat].filter(Boolean).join(' · ');
  }
