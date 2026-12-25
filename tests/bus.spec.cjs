@@ -287,7 +287,12 @@ test('shared preferences, header and bus notification drawer work across all net
  await drawer.locator('[data-subscription-focus="network:renfe"]').click();
  await drawer.locator('[data-subscription-focus="add:renfe:C5"]').click();
  await expect(drawer.locator('[data-subscription-focus="line:renfe:C5"]')).toBeChecked();
- await drawer.getByRole('link',{name:'Almendrales'}).click();await expect(page).toHaveURL(/\?station=410/);
+ const stationLink=drawer.getByRole('link',{name:'Almendrales'});
+ await expect(stationLink).toHaveAttribute('href','/?station=410');
+ const navigation=page.waitForRequest(req=>req.isNavigationRequest()&&new URL(req.url()).searchParams.get('station')==='410');
+ await stationLink.click();await navigation;
+ await expect(page.locator('#station-name')).toHaveText('Almendrales');
+ await expect(page).toHaveURL(/\/$/);
  await expect(page.locator('#theme-select')).toHaveValue('dark');
  await expect(page.locator('#language-select')).toHaveValue('en');
  await page.locator('.network-nav a[href="/renfe/"]').click();
