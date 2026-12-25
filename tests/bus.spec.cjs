@@ -73,6 +73,7 @@ test('direct number/name autocomplete works without the map, including ambiguous
 test('map marker opens correct board and shared stop survives reload',async({page})=>{
  await data(page);await page.goto('/bus/?stop=6_510');
  const pin=page.locator('.bus-pin.selected');await expect(pin).toBeVisible();await pin.click();
+ await expect(page.locator('#bus-map')).toBeHidden();await expect(page.locator('#map-toggle')).toHaveAttribute('aria-expanded','false');
  await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');await page.reload();await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
  await page.locator('#directions summary').click();await expect(page.locator('#route-list li').first()).toBeVisible();
 });
@@ -197,7 +198,7 @@ test('smaller bicycles sit under buses, remain reachable in viewport picker; act
  const top=await bike.evaluate(n=>{const r=n.getBoundingClientRect();return !!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.bus-pin');});expect(top).toBe(true);
  await page.locator('#bike-list').click();await page.locator('.bike-choice').filter({hasText:'Metro Almendrales'}).click();
  await expect(page.locator('.bike-sheet')).toContainText('Open');await expect(page.locator('.bike-metric strong')).toHaveText([String(bikeRaw.availability.data.stations[0].num_bikes_available),String(bikeRaw.availability.data.stations[0].num_docks_available)]);
- await expect(page.locator('#stop-kind')).toContainText('5703');expect(calls.status).toBe(1);
+ await expect(page.locator('#stop-kind')).toContainText('5703');await expect(page.locator('#bus-map')).toBeVisible();expect(calls.status).toBe(1);
  await page.locator('.bike-close').click();await page.locator('#bike-list').click();await page.locator('.bike-choice').first().click();expect(calls.status).toBe(1);
  await page.locator('#bike-toggle').click();await expect(bike).toHaveCount(0);await expect(page.locator('#bike-sheet')).toBeHidden();
  await page.reload();await expect(page.locator('#bike-toggle')).toHaveAttribute('aria-pressed','false');expect(calls.stations).toBe(1);
@@ -216,4 +217,40 @@ test('hidden map does not fetch GBFS even when layer normally on; virtual 0 dock
 test('stale GBFS availability does not masquerade as fresh counts',async({page})=>{
  await data(page);await bikeData(page,{stale:true});await page.goto('/bus/');await page.locator('#bike-list').click();await page.locator('.bike-choice').first().click();
  await expect(page.locator('#bike-sheet')).toContainText('Data out of date');await expect(page.locator('.bike-metric strong')).toHaveText(['—','—']);
+});
+
+test('first selector selection preserves state, later selection folds, reopening persists',async({page})=>{
+ await data(page);await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
+ const map=page.locator('#bus-map'),toggle=page.locator('#map-toggle');
+ const pick=async n=>{await page.locator('#bus-selector').click();await page.locator('#bus-search').fill(n);await page.locator('#bus-search').press('Enter');await expect(page.locator('#stop-kind')).toContainText(n);};
+ await expect(map).toBeVisible();await pick('78');await expect(map).toBeVisible();
+ await pick('06669');await expect(map).toBeHidden();await page.reload();await expect(page.locator('#stop-kind')).toContainText('06669');await expect(map).toBeHidden();
+ await toggle.click();await expect(page.locator('.bus-pin.selected')).toHaveAttribute('title',/06669/);
+ await page.reload();await expect(map).toBeVisible();
+ await pick('78');await expect(map).toBeHidden();
+ await pick('06669');await expect(map).toBeHidden();
+});
+test('saved stop without map preference defaults closed; first selector choice with map hidden stays hidden',async({page})=>{
+ await data(page);await page.addInitScript(()=>{if(!sessionStorage.getItem('seeded')){localStorage.setItem('anden-bus-last-stop','6_510');sessionStorage.setItem('seeded','1');}});
+ await page.goto('/bus/');await expect(page.locator('#stop-kind')).toContainText('78');await expect(page.locator('#bus-map')).toBeHidden();
+ await page.evaluate(()=>{localStorage.removeItem('anden-bus-last-stop');localStorage.setItem('anden-bus-map','closed');});
+ await page.goto('/bus/');await expect(page.locator('#stop-kind')).toContainText('5703');await page.locator('#bus-selector').click();
+ await page.locator('#bus-search').fill('06669');await page.locator('#bus-search').press('Enter');await expect(page.locator('#stop-kind')).toContainText('06669');await expect(page.locator('#bus-map')).toBeHidden();
+});
+test('compact icon-only map and refresh controls keep translated accessible names',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=6_510');const map=page.locator('#map-toggle'),refresh=page.locator('#bus-refresh');
+ for(const w of [320,390,1100]){
+  await page.setViewportSize({width:w,height:800});
+  for(const lang of ['en','ru','es','fr','uk','zh']){
+   await page.locator('#language-select').selectOption(lang);
+   for(const button of [map,refresh]){
+    await expect(button).toHaveText('');await expect(button.locator('svg')).toHaveCount(1);const title=await button.getAttribute('title');
+    expect(title.length).toBeGreaterThan(0);await expect(button).toHaveAttribute('aria-label',title);
+    const box=await button.boundingBox();expect(box.width).toBe(34);expect(box.height).toBe(34);
+   }
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  }
+ }
+ await page.locator('#language-select').selectOption('en');await expect(map).toHaveAttribute('aria-label','Hide map');await map.click();await expect(map).toHaveAttribute('aria-label','Show map');
+ await expect(refresh).toHaveAccessibleName('Refresh');const request=page.waitForRequest(r=>r.url().includes('/api/bus/arrivals?'));await refresh.click();await request;
 });
