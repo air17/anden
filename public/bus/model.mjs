@@ -4,7 +4,9 @@ export function parseStops(catalogue){
  return catalogue.stops.filter(r=>Array.isArray(r)&&/^[68]_\d+$/.test(r[0])&&(r[2]===null||typeof r[2]==='string')&&Number.isFinite(r[3])&&Number.isFinite(r[4])&&Array.isArray(r[6])).map(([id,code,name,lat,lon,bearing,routes])=>({id,network:id[0],code,name:name||('№ '+(code||id)),key:fold(name),lat,lon,bearing,routes}));
 }
 export function searchStops(stops,query,max=30){
- const q=fold(query);if(!q)return [];
+ let q=fold(query);if(!q)return [];
+ const net=/^(emt|interurbanos?|interurban|interurbains?|пригородные|приміські|城际公交)(?: |$)/u.exec(q);
+ if(net){stops=stops.filter(s=>s.network===(net[1]==='emt'?'6':'8'));q=q.slice(net[0].length);if(!q)return stops.slice(0,max);}
  const numeric=/^\d+$/.test(q),words=q.split(' ');const matches=[];
  for(const s of stops){
   const rank=numeric?(s.code&&Number(s.code)===Number(q)?0:s.code.startsWith(q)?2:9):s.key===q?0:s.key.startsWith(q)?1:words.every(w=>s.key.includes(w))?2:9;
@@ -31,4 +33,8 @@ export function topDirections(s){
   if(!groups.has(dest))groups.set(dest,new Set());groups.get(dest).add(line);}
  return [...groups].sort((a,b)=>b[1].size-a[1].size||a[0].localeCompare(b[0],'es')).slice(0,3)
   .map(([dest,lines])=>({dest,lines:[...lines].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))}));
+}
+
+export function initialStop(stops,linked,saved){
+ return (linked&&stops.find(s=>s.id===linked))||(saved&&stops.find(s=>s.id===saved))||stops.find(s=>s.id==='6_785'&&s.code==='5703')||stops.find(s=>s.network==='6'&&s.code==='5703')||null;
 }

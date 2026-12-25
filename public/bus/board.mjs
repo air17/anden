@@ -1,5 +1,6 @@
 import {dictionary,languagesAvailable as langs} from './strings.mjs';
-import {parseStops,searchStops,nearby,liveCode,topDirections} from './model.mjs';
+import {parseStops,searchStops,nearby,liveCode,topDirections,initialStop} from './model.mjs';
+import {bikeText} from './bike-copy.mjs';
 import {mapPanel} from './map-ui.mjs';
 const $=id=>document.getElementById(id);
 let pref='auto';try{pref=JSON.parse(localStorage.getItem('anden-language'))||'auto';}catch{}
@@ -7,15 +8,17 @@ if(!langs.includes(pref))pref='auto';
 let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',lastBoard=null,seq=0,controller=null,timer=null,loading=true,loadFailed=false;
 let geoEpoch=0,nearStops=[],sourceDates={};
 function showDates(){const items=Object.entries(sourceDates).filter(([k,v])=>['6','8'].includes(k)&&/^\d{8}$/.test(v));$('source-dates').textContent=items.map(([k,v])=>(k==='6'?'EMT':label.regional)+' · '+v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6)).join(' / ');}
+let bikeData=false;
 const originalURL=new URL(location.href);
-const mapView=mapPanel({stops:()=>stops,select:choose,cluster:items=>{show(items,'cluster');$('bus-search').scrollIntoView({block:'center'});},lang:()=>lang,labels:()=>label});
+const mapView=mapPanel({stops:()=>stops,select:choose,cluster:items=>openPicker(items),bikeCredit:present=>{bikeData=present;$('bike-credit').hidden=!present;syncEMTCredit();},lang:()=>lang,labels:()=>label});
 function applyLang(){
  lang=pref==='auto'?(navigator.languages||[navigator.language]).map(l=>l.split('-')[0]).find(l=>langs.includes(l))||'en':pref;
- label=dictionary(lang);document.documentElement.lang=lang;
+ label=dictionary(lang);document.documentElement.lang=lang;$('selector-label').textContent=bikeText(lang).stopLabel;
+ const geo=$('locate-stop');geo.title=label.near;geo.setAttribute('aria-label',label.near);$('picker-close').setAttribute('aria-label',nearbyLabels[lang][1]);
  document.querySelectorAll('[data-b]').forEach(e=>{e.textContent=label[e.dataset.b];});
  document.title='Andén · '+label.bus;$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
  if(selected){header();if(lastBoard)renderBoard(lastBoard);else $('board-status').textContent=controller?label.incoming:label.unavailable;}
- if(stops.length){if(!$('bus-options').hidden)show(results,searchKind);else clearSearchStatus();}
+ if(stops.length){if($('bus-picker').open)show(results,searchKind);else clearSearchStatus();}
  else $('bus-status').textContent=loadFailed?label.fail:label.loading;
  showDates();if($('near-dialog').open)fillNearby();mapView.language();
 }
@@ -35,9 +38,9 @@ function show(list,reason='query'){
  }
  box.hidden=!list.length;$('bus-search').setAttribute('aria-expanded',String(!!list.length));
  const key=reason==='near'?'nearby':reason==='cluster'?'chooseMatch':'matches';
- $('bus-status').textContent=list.length?label[key]+': '+list.length:label.none;
+ $('picker-count').textContent=list.length?(reason==='initial'?'':label[key]+': '+list.length):label.none;
 }
-function query(){++geoEpoch;$('locate-stop').disabled=!stops.length;const q=$('bus-search').value.trim();if(!q){hide();clearSearchStatus();return;}show(searchStops(stops,q));}
+function query(){++geoEpoch;$('locate-stop').disabled=!stops.length;const q=$('bus-search').value.trim();if(!q){show(initialResults(),'initial');return;}show(searchStops(stops,q));}
 $('bus-search').addEventListener('input',query);
 $('bus-search').addEventListener('focus',()=>{if($('bus-search').value.trim())query();});
 $('bus-search').addEventListener('keydown',e=>{
@@ -50,11 +53,24 @@ $('bus-search').addEventListener('keydown',e=>{
  const options=$('bus-options').children;for(let i=0;i<options.length;i++)options[i].setAttribute('aria-selected',String(i===active));
  $('bus-search').setAttribute('aria-activedescendant',options[active].id);options[active].scrollIntoView({block:'nearest'});
 });
-document.addEventListener('pointerdown',e=>{if(!e.target.closest('.bus-search-card')&&!$('bus-options').hidden){hide();clearSearchStatus();}});
-function header(){const s=selected;$('stop-kind').textContent=kind(s)+(s.code?' · № '+s.code:'');$('stop-name').textContent=s.name;$('bus-refresh').hidden=!liveCode(s);const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
-function choose(s,scroll=true){
+function initialResults(){return [...(selected?[selected]:[]),...stops.filter(s=>s!==selected).slice(0,24)];}
+function openPicker(items=null){
+ if(!stops.length)return;
+ $('bus-search').value='';show(items||initialResults(),items?'cluster':'initial');
+ if(!$('bus-picker').open)$('bus-picker').showModal();
+ $('bus-search').focus();
+}
+$('bus-selector').addEventListener('click',()=>openPicker());
+$('picker-close').addEventListener('click',()=>$('bus-picker').close());
+$('bus-picker').addEventListener('close',()=>{hide();$('bus-search').value='';});
+$('bus-picker').addEventListener('click',e=>{if(e.target!==e.currentTarget)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();});
+function header(){const s=selected;const name=s.id==='6_785'&&s.name==='AV.CORDOBA Nº 19'?'Av. Córdoba, 19':s.name;
+ $('current-name').removeAttribute('data-b');$('current-name').textContent=name;$('current-code').textContent=kind(s)+(s.code?' · № '+s.code:'');$('current-code').dataset.network=s.network;$('bus-selector').title=kind(s)+' · '+s.code+' · '+name;$('stop-kind').textContent=kind(s)+(s.code?' · № '+s.code:'');$('stop-name').textContent=s.name;$('bus-refresh').hidden=!liveCode(s);const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
+function choose(s,scroll=true,explicit=true){
+ if($('bus-picker').open)$('bus-picker').close();
+ if(explicit)try{localStorage.setItem('anden-bus-last-stop',s.id);}catch{}
  ++geoEpoch;$('locate-stop').disabled=false;if($('near-dialog').open)$('near-dialog').close();hide();clearSearchStatus();selected=s;lastBoard=null;$('bus-search').value='';$('directions').open=false;
- const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);header();mapView.pick(s);void refresh();
+ if(explicit){const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);}header();mapView.pick(s);void refresh();
  if(scroll&&matchMedia('(max-width:720px)').matches)$('bus-board').scrollIntoView({block:'start',behavior:'instant'});
 }
 const sourceLabels={
@@ -68,7 +84,7 @@ const sourceLabels={
 const horizonLabels={es:'Sin hora exacta: fuera del horizonte de previsión.',en:'Outside the forecast window; no exact ETA.',ru:'Вне горизонта прогноза EMT; точного времени пока нет.',uk:'Поза межами прогнозу EMT; точного часу ще немає.',fr:'Hors de la fenêtre de prévision, sans horaire précis.',zh:'超出预测时段，暂无具体到站时间。'};
 const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hourCycle:'h23'}).format(new Date(iso));
 function syncEMTCredit(){
- $('emt-credit').hidden=!(selected?.network==='6'&&lastBoard?.source==='emt');
+ $('emt-credit').hidden=!(bikeData||(selected?.network==='6'&&lastBoard?.source==='emt'));
 }
 function renderBoard(board){
  syncEMTCredit();
@@ -133,7 +149,8 @@ async function load(){
  loading=true;loadFailed=false;$('retry-stops').hidden=true;$('locate-stop').disabled=true;$('bus-status').textContent=label.loading;
  try{const res=await fetch('/api/bus/stops');if(!res.ok)throw Error('catalogue');const catalogue=await res.json();stops=parseStops(catalogue);sourceDates=catalogue.sources||{};showDates();if(!stops.length)throw Error('empty');
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else clearSearchStatus();
- const deep=stops.find(s=>s.id===originalURL.searchParams.get('stop'));if(deep)choose(deep,false);
+ $('bus-selector').disabled=false;let saved='';try{saved=localStorage.getItem('anden-bus-last-stop')||'';}catch{}
+ const first=initialStop(stops,originalURL.searchParams.get('stop'),saved);if(first)choose(first,false,false);
  // Start map last; map assets/tiles can fail without blocking typed lookup.
  void mapView.ready();
  }catch{loadFailed=true;$('bus-status').textContent=label.fail;$('retry-stops').hidden=false;}finally{loading=false;}

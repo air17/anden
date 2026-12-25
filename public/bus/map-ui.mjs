@@ -8,7 +8,7 @@ const strings={
  uk:['Показати карту','Сховати карту','Зупинка','Де я','До вибраної зупинки','До мого розташування','Визначаємо розташування…','Карту відцентровано за твоїм розташуванням.'],
  zh:['显示地图','收起地图','所选站点','我的位置','定位到所选站点','定位到我的位置','正在获取位置…','地图已定位到您的位置。']
 };
-export function mapPanel({stops,select,cluster,lang,labels}){
+export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
  const el=id=>document.getElementById(id),toggle=el('map-toggle'),content=el('map-content'),stop=el('map-to-stop'),me=el('map-to-me');
  let open=true,api=null,creating=false,selection=null,pendingStop=null,failed=false,badTiles=false,epoch=0,geo='';
  try{open=localStorage.getItem('anden-bus-map')!=='closed';}catch{}
@@ -27,7 +27,7 @@ export function mapPanel({stops,select,cluster,lang,labels}){
   if(!open||!stops().length||creating||api)return;
   creating=true;failed=false;paint();
   try{
-   api=await makeMap(el('bus-map'),stops(),{select,choose:cluster,visible:()=>open,stopsText:()=>labels().map,
+   api=await makeMap(el('bus-map'),stops(),{select,choose:cluster,lang,bikeCredit,visible:()=>open,stopsText:()=>labels().map,
     tileError:bad=>{badTiles=bad;paint();}});
    if(api&&selection&&open){api.focus(selection);pendingStop=null;}
   }catch{failed=true;}finally{creating=false;paint();}
