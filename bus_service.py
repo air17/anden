@@ -73,6 +73,8 @@ async def fetch_board(session,stop):
 
 
 def install_buses(app, emt_settings=None):
+    from bicimad import install_bikes
+    install_bikes(app)
     emt=Provider(emt_settings)
     # No catalogue load, network connection or background timer on rail visits.
     session=None;valid=None;lock=asyncio.Lock();pending={};cache=OrderedDict()

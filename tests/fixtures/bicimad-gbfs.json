@@ -1,0 +1,50 @@
+{
+  "stations": {
+    "last_updated": 1798202878,
+    "data": {
+      "stations": [
+        {
+          "station_id": "2008",
+          "name": "392 - Metro Almendrales",
+          "short_name": "392",
+          "lat": 40.38268,
+          "lon": -3.697856,
+          "is_virtual_station": false
+        },
+        {
+          "station_id": "2477",
+          "name": "Parking Recoletos - Estación Virtual",
+          "short_name": "8012",
+          "lat": 40.42047,
+          "lon": -3.692336,
+          "is_virtual_station": true
+        }
+      ]
+    }
+  },
+  "availability": {
+    "last_updated": 1798202880,
+    "data": {
+      "stations": [
+        {
+          "station_id": "2008",
+          "num_bikes_available": 10,
+          "num_docks_available": 11,
+          "is_installed": true,
+          "is_renting": true,
+          "is_returning": true,
+          "last_reported": 1798202876
+        },
+        {
+          "station_id": "2477",
+          "num_bikes_available": 0,
+          "num_docks_available": 0,
+          "is_installed": true,
+          "is_renting": true,
+          "is_returning": true,
+          "last_reported": 0
+        }
+      ]
+    }
+  }
+}
