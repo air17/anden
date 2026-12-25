@@ -35,3 +35,17 @@ class Maintenance(unittest.TestCase):
                 m.tick('gtfs',now)
                 m.tick('gtfs',now)
                 self.assertEqual(execute.call_count,2)
+
+    def test_bus_schedule_and_separate_manual_marker(self):
+        self.assertEqual(m.slot('bus_catalogues',datetime.fromisoformat('2026-12-28T03:44:00+00:00')).isoformat()[:16],'2026-12-21T04:45')
+        self.assertEqual(m.slot('bus_catalogues',datetime.fromisoformat('2026-12-28T03:45:00+00:00')).isoformat()[:16],'2026-12-28T04:45')
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);target=root/'bus-catalogue-status.json';target.touch();rail=root/'.last-attempt';rail.write_text('rail')
+            now=datetime.now(m.MADRID)
+            with patch.object(m,'REQUESTS',root),patch.dict(m.OUTPUT,bus_catalogues=target),patch.object(m,'execute',return_value=False) as execute:
+                m.tick('bus_catalogues',now);execute.assert_not_called()
+                (root/'refresh-bus_catalogues').write_text('refresh')
+                m.tick('bus_catalogues',now);m.tick('bus_catalogues',now)
+                execute.assert_called_once_with('bus_catalogues')
+                self.assertEqual(rail.read_text(),'rail')
+                self.assertTrue((root/'.last-bus-attempt').exists())

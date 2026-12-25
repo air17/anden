@@ -3,7 +3,8 @@ import {connectDevice,takeInvitation} from '/device.mjs?v=54';
 const $=selector=>document.querySelector(selector);
 const notice=$('#notice');
 const labels={
- catalogues:['Каталоги','Станции, пересадки и цвета · раз в неделю'],
+ catalogues:['Каталоги метро и Cercanías','Станции, пересадки и цвета · раз в неделю'],
+ bus_catalogues:['Каталог автобусов','EMT и Interurbanos · раз в неделю, только при изменениях'],
  gtfs:['Расписание Cercanías','Рейсы и остановки · дважды в день'],
  board:['Табло','Сбросить кэш прогнозов обеих сетей']
 };
@@ -214,7 +215,7 @@ function mount(){
   row.querySelector('small').textContent=hint;
   const button=row.querySelector('button');button.dataset.job=key;
   button.setAttribute('aria-label','Обновить: '+title);
-  button.onclick=()=>request(key);$('#jobs').append(row);
+  button.onclick=()=>request(key);if(key==='bus_catalogues'){const detail=document.createElement('small');detail.id='bus-catalogue-detail';row.firstElementChild.append(detail);}$('#jobs').append(row);
  }
  $('#catalogue-changes button').onclick=()=>$('#catalogue-changes').close();
  $('#view-catalogue').onclick=()=>showCatalogue(latest.catalogueReport);
@@ -398,7 +399,16 @@ function renderBusStatus(bus){
  badge.textContent=railWarning?'Есть сбои или устаревшие данные':unchecked?'Не все источники проверены':'Актуально';
  badge.dataset.warn=String(railWarning);
 }
-function render({networks,jobs,updated,ai,catalogueReport,bus,mapVersion}){
+function renderBusCatalogue(info){
+ const detail=$('#bus-catalogue-detail');if(!info){detail.textContent='Нет данных о проверках';return;}
+ const state={unknown:'Ещё не проверяли',updated:'Каталог обновлён',unchanged:'Без изменений',error:'Ошибка: сохранён предыдущий каталог'}[info.state]||'Нет данных';
+ detail.dataset.state=info.state==='error'?'error':'';
+ const counts=info.counts||{},changes=info.changes||{},date=info.observedSources||info.sources||{};
+ const sourceDate=s=>/^\d{8}$/.test(s||'')?`${s.slice(6,8)}.${s.slice(4,6)}.${s.slice(0,4)}`:'';
+ const when=[state,info.checkedAt?'Проверка: '+clock(info.checkedAt):'',info.changedAt?'Изменён: '+clock(info.changedAt):'Из релиза'].filter(Boolean).join(' · ');
+ detail.textContent=[when,...[['6','EMT'],['8','Interurbanos']].map(([key,title])=>{const c=changes[key];return `${title}: ${Number.isInteger(counts[key])?metricNumber(counts[key]):'—'}${sourceDate(date[key])?' · '+sourceDate(date[key]):''}${c&&info.state==='updated'?` · +${c.added} / −${c.removed} / ~${c.modified}`:''}`;})].join('\n');
+}
+function render({networks,jobs,updated,ai,catalogueReport,bus,busCatalogue,mapVersion}){
  if(!$('#anden-admin')){shownMapVersion=undefined;mount();}
  if(mapVersion&&shownMapVersion!==mapVersion){$('#map-version').value=mapVersion;shownMapVersion=mapVersion;}
  $('#map-summary').textContent=mapVersion||'Нет данных';
@@ -431,15 +441,15 @@ function render({networks,jobs,updated,ai,catalogueReport,bus,mapVersion}){
   card.querySelector('small').textContent=[n.stale?'Данные устарели':'',clock(n.updated)].filter(Boolean).join(' · ')||'Нет данных';
   $('#networks').append(card);
  }
- renderBusStatus(bus);
+ renderBusStatus(bus);renderBusCatalogue(busCatalogue);
  for(const key of Object.keys(labels)){
   const status=$(`[data-job="${key}"]`).parentElement.querySelector('span');
   status.dataset.state=jobs[key]||'';
   const state={success:'Готово',running:'Обновляем…',error:'Не удалось обновить'}[jobs[key]];
   status.textContent=[state,clock(updated[key])].filter(Boolean).join(' · ');
  }
- const jobStates=Object.values(jobs),jobRunning=jobStates.includes('running'),jobError=jobStates.includes('error');
- $('#updates-summary').textContent=jobRunning?'Обновляем…':jobError?'Есть ошибки':jobStates.includes('success')?'Готово':'Нет обновлений';
+ const jobStates=Object.values(jobs),jobRunning=jobStates.includes('running'),jobError=jobStates.includes('error')||busCatalogue?.state==='error';
+ $('#updates-summary').textContent=jobRunning?'Обновляем…':jobError?'Есть ошибки':(jobStates.includes('success')||busCatalogue?.checkedAt)?'Готово':'Нет обновлений';
  $('#updates-summary').dataset.warn=String(jobError);
  const emt=latest.emt||{};
  $('#emt-save').textContent=emt.configured?'Заменить':'Сохранить';$('#emt-delete').hidden=!emt.configured;

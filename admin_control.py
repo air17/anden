@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
-ACTIONS = ('enroll','status','monitor','catalogues','gtfs','board','all','saveKey','deleteKey','saveEmt','deleteEmt','setMapVersion','analyze')
+ACTIONS = ('enroll','status','monitor','catalogues','bus_catalogues','gtfs','board','all','saveKey','deleteKey','saveEmt','deleteEmt','setMapVersion','analyze')
 
 
 def issue(directory):

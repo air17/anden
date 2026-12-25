@@ -12,6 +12,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 import bus_service as bus
+from bus_catalogue import CatalogueStore, atomic_write
 
 FIXTURE=json.loads((Path(__file__).parent/'tests/fixtures/bus-operator.json').read_text())
 class BusOperatorTests(unittest.TestCase):
@@ -35,7 +36,7 @@ class BusOperatorTests(unittest.TestCase):
 
 class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.status=bus.BusStatus();d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.map_settings=MapSettings(d.name);self.ok=Mock(board=AsyncMock(return_value=None));app=web.Application();bus.install_buses(app,bus_status=self.status,map_settings=self.map_settings,ok_provider=self.ok);self.client=TestClient(TestServer(app));await self.client.start_server()
+        d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.store=CatalogueStore(d.name);self.status=bus.BusStatus(self.store);self.map_settings=MapSettings(d.name);self.ok=Mock(board=AsyncMock(return_value=None));app=web.Application();bus.install_buses(app,bus_status=self.status,map_settings=self.map_settings,ok_provider=self.ok);self.client=TestClient(TestServer(app));await self.client.start_server()
     async def asyncTearDown(self):await self.client.close()
     async def test_complete_compressed_snapshot(self):
         res=await self.client.get('/api/bus/stops');self.assertEqual(res.status,200)
@@ -129,3 +130,23 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
             r=await self.client.get('/api/bus/arrivals?stop=6_78')
             self.assertEqual((await r.json())['source'],'crtm')
             fetch.assert_awaited_once()
+
+    async def test_catalogue_etag_hot_reload_and_codes(self):
+        res=await self.client.get('/api/bus/stops');tag=res.headers['ETag']
+        old=await res.json();self.assertEqual(res.headers['Cache-Control'],'public, no-cache')
+        self.assertEqual((await self.client.get('/api/bus/stops',headers={'If-None-Match':tag})).status,304)
+        self.assertEqual((await self.client.get('/api/bus/arrivals?stop=6_9999998')).status,404)
+        changed=copy.deepcopy(old)
+        row=next(x for x in changed['stops'] if x[0]=='6_510')
+        row[1]='9999998'
+        self.assertFalse(any(x[0].startswith('6_') and x[1]=='78' for x in changed['stops']))
+        atomic_write(self.store.path,gzip.compress(json.dumps(changed).encode(),mtime=0))
+        res=await self.client.get('/api/bus/stops',headers={'If-None-Match':tag})
+        self.assertEqual(res.status,200);self.assertNotEqual(res.headers['ETag'],tag)
+        self.assertEqual((await res.json())['stops'],changed['stops'])
+        board={'stop':'6_9999998','asOf':'2026-12-25T10:00:00Z','arrivals':[],'source':'crtm'}
+        with patch.object(bus,'fetch_board',AsyncMock(return_value=board)) as fetch:
+            self.assertEqual((await self.client.get('/api/bus/arrivals?stop=6_78')).status,404)
+            self.assertEqual((await self.client.get('/api/bus/arrivals?stop=6_9999998')).status,200)
+            fetch.assert_awaited_once()
+        self.assertTrue(self.store.status()['cached'])

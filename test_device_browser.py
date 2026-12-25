@@ -44,9 +44,13 @@ if __name__=='__main__':
         http.control.analysis.saved=dict(rows=[old,removed],updatedAt=earlier)
         from catalogue_update import bundled, catalogue_report, publish, DEFAULTS
         from copy import deepcopy
+        from bus_catalogue_update import write_report
+        write_report(http.control.bus_status.catalogues,dict(state='unchanged',checkedAt=earlier,changes={'6':{'added':0,'removed':0,'modified':0},'8':{'added':0,'removed':0,'modified':0}}))
         original=http.control.request
         def refresh(name):
             original(name)
+            if name=='bus_catalogues':
+                write_report(http.control.bus_status.catalogues,dict(state='unchanged',checkedAt=timestamp(time.time()).isoformat()))
             if name=='catalogues':
                 old=bundled()
                 new=deepcopy(old)
@@ -66,5 +70,5 @@ if __name__=='__main__':
                            env={**os.environ,'APP_URL':origin,'ANDEN_TEST_TOKEN':issue(state)})
             assert analyze.call_count==2
         assert not http.control.analysis.status()['configured']
-        assert all((state/('refresh-'+k)).exists() for k in ('catalogues','gtfs'))
+        assert all((state/('refresh-'+k)).exists() for k in ('catalogues','bus_catalogues','gtfs'))
         http.shutdown()

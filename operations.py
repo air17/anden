@@ -85,7 +85,7 @@ class Control:
                     service.cache.clear()
             self.loaded = now
             job['state']='success'
-        elif name in ('catalogues','gtfs'):
+        elif name in ('catalogues','bus_catalogues','gtfs'):
             try:
                 folder = Path(os.environ.get('ANDEN_REQUESTS', self.directory))
                 tmp = folder/('.refresh-'+name)
@@ -107,14 +107,15 @@ class Control:
                 self.map_settings.configure(value)
             elif action=='analyze':
                 self.analysis.start(self.http.incidents)
-            times={'catalogues':self.version,'gtfs':mtime(self.gtfs),'board':self.loaded}
+            bus_catalogue=self.bus_status.catalogues.status()
+            times={'catalogues':self.version,'bus_catalogues':mtime(self.bus_status.catalogues.report),'gtfs':mtime(self.gtfs),'board':self.loaded}
             for name,job in self.jobs.items():
                 if job['state']=='running':
                     if times.get(name,0)>job['started']:
-                        job['state']='success'
+                        job['state']='error' if name=='bus_catalogues' and bus_catalogue['state']=='error' else 'success'
                     elif time.time()-job['started']>330:
                         job['state']='error'
-            for name in ('catalogues','gtfs','board'):
+            for name in ('catalogues','bus_catalogues','gtfs','board'):
                 if action in ('all',name):
                     self.request(name)
             times['board'] = self.loaded
@@ -124,6 +125,6 @@ class Control:
                 ai=self.analysis.status()
                 ai['current']=[dict(view(dict(network=n,alert=a)),stale=feed['stale'])
                                for n,feed in alerts.items() for a in feed['alerts']]
-            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'mapVersion':self.map_settings.current(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
+            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'busCatalogue':bus_catalogue,'mapVersion':self.map_settings.current(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

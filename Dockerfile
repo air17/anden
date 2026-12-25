@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY *.py ./
 COPY data/ data/
 COPY --from=assets /out/ public/
-COPY scripts/state_archive.py scripts/
+COPY scripts/state_archive.py scripts/build_bus_catalogue.py scripts/
 RUN mkdir -p /requests /var/cache/anden-catalogues /var/cache/anden-gtfs \
     && mkdir -p /run/anden-proxy \
     && chown anden:anden /run/anden-proxy /requests /var/cache/anden-catalogues /var/cache/anden-gtfs

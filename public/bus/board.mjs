@@ -243,7 +243,7 @@ $('locate-stop').addEventListener('click',()=>{if(!navigator.geolocation){$('bus
  },()=>{if(epoch===geoEpoch){$('locate-stop').disabled=false;$('bus-status').textContent=label.noGeo;}},{enableHighAccuracy:true,timeout:10000,maximumAge:30000});});
 async function load(){
  loading=true;loadFailed=false;$('retry-stops').hidden=true;$('locate-stop').disabled=true;$('bus-status').textContent=label.loading;
- try{const res=await fetch('/api/bus/stops');if(!res.ok)throw Error('catalogue');const catalogue=await res.json();physical=parseStops(catalogue);const hubs=buildHubs(physical,fold);hubOwners=hubs.owners;mapStops=hubs.display;stops=[...hubs.groups,...physical];sourceDates=catalogue.sources||{};showDates();if(!stops.length)throw Error('empty');
+ try{const res=await fetch('/api/bus/stops',{cache:'no-cache'});if(!res.ok)throw Error('catalogue');const catalogue=await res.json();physical=parseStops(catalogue);const hubs=buildHubs(physical,fold);hubOwners=hubs.owners;mapStops=hubs.display;stops=[...hubs.groups,...physical];sourceDates=catalogue.sources||{};showDates();if(!stops.length)throw Error('empty');
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else clearSearchStatus();
  $('bus-selector').disabled=false;let saved='';try{saved=localStorage.getItem('anden-bus-last-stop')||'';}catch{}
  const linked=originalURL.searchParams.get('stop');

@@ -2,9 +2,7 @@
 import asyncio
 from collections import OrderedDict
 from datetime import datetime, timezone
-import gzip
 import json
-from pathlib import Path
 import re
 import time
 from threading import Lock
@@ -14,7 +12,7 @@ from emt_provider import Provider
 from oktransit_bus import Provider as OkProvider
 from map_settings import MODERN
 
-CATALOGUE = Path(__file__).parent / 'data/bus-catalogue.json.gz'
+from bus_catalogue import CatalogueStore
 UPSTREAM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php'
 LIMIT = 384 * 1024
 CODE = re.compile(r'[68]_[0-9]{1,7}\Z')
@@ -77,9 +75,9 @@ async def fetch_board(session,stop):
 
 class BusStatus:
     """Anonymous, in-memory status of real on-demand board checks; no polling."""
-    def __init__(self):
+    def __init__(self,catalogues=None):
         self.lock=Lock()
-        self.catalogue=None
+        self.catalogues=catalogues or CatalogueStore()
         self.last={}
 
     def record(self, network, board, status, now=None):
@@ -90,17 +88,11 @@ class BusStatus:
     def snapshot(self, now=None):
         now=time.time() if now is None else now
         with self.lock:
-            if self.catalogue is None:
-                counts={'6':None,'8':None};dates={}
-                try:
-                    with gzip.open(CATALOGUE,'rt',encoding='utf-8') as file:
-                        data=json.load(file)
-                    counts={k:sum(row[0].startswith(k+'_') for row in data['stops']) for k in ('6','8')}
-                    dates=data.get('sources',{})
-                except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):
-                    pass
-                self.catalogue=counts,dates
-            counts,dates=self.catalogue
+            try:
+                current=self.catalogues.current()
+                counts,dates=current.counts,current.data['sources']
+            except ValueError:
+                counts,dates={'6':None,'8':None},{}
             result={}
             for key,network in (('6','bus_emt'),('8','bus_regional')):
                 last=self.last.get(network)
@@ -120,24 +112,21 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
     emt=Provider(emt_settings)
     ok=ok_provider if ok_provider is not None else OkProvider()
     # No catalogue load, network connection or background timer on rail visits.
-    session=None;valid=None;lock=asyncio.Lock();pending={};cache=OrderedDict()
-    def valid_codes():
-        with gzip.open(CATALOGUE,'rt',encoding='utf-8') as file:
-            stops=json.load(file)['stops']
-        result={}
-        for r in stops:
-            if r[1]:
-                result.setdefault(f'{r[0][0]}_{r[1]}',set()).update(x[0] for x in r[6] if x)
-        return result
+    catalogues=bus_status.catalogues if bus_status else CatalogueStore()
+    session=None;pending={};cache=OrderedDict()
     def response(data,status=200):
         return web.json_response(data,status=status,headers={'Cache-Control':'no-store'})
     async def map_config(request):
         return response({'version':map_settings.current() if map_settings else MODERN})
     async def catalogue(request):
-        return web.FileResponse(CATALOGUE,headers={'Content-Type':'application/json','Content-Encoding':'gzip',
-                        'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
-    async def update(key):
-        stop,version=key
+        try:current=await asyncio.to_thread(catalogues.current)
+        except ValueError:return response({'error':'catalogue_unavailable'},503)
+        headers={'ETag':'"'+current.version+'"','Cache-Control':'public, no-cache','X-Content-Type-Options':'nosniff'}
+        if any(tag.value in ('*',current.version) for tag in request.if_none_match or []):
+            return web.Response(status=304,headers=headers)
+        return web.Response(body=current.blob,headers={**headers,'Content-Type':'application/json','Content-Encoding':'gzip'})
+    async def update(key,lines):
+        stop,_,_=key
         network='bus_emt' if stop.startswith('6_') else 'bus_regional'
         if monitor:monitor.count(network,'calls')
         try:
@@ -150,7 +139,7 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
                     # CRTM data, but reserve time for the proven fallback.
                     try:
                         async with asyncio.timeout(max(.1,min(3.5,deadline-time.monotonic()-2.5))):
-                            board=await ok.board(session,stop,valid[stop])
+                            board=await ok.board(session,stop,lines)
                     except TimeoutError:
                         board=None
                 if board is None:
@@ -168,17 +157,16 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
             return board,status
         finally:pending.pop(key,None)
     async def arrivals(request):
-        nonlocal session,valid
+        nonlocal session
         codes=request.query.getall('stop',[])
         if len(codes)!=1 or not CODE.fullmatch(codes[0]):return response({'error':'invalid_stop'},400)
         stop=codes[0]
-        if valid is None:
-            async with lock:
-                if valid is None:valid=await asyncio.to_thread(valid_codes)
-        if stop not in valid:return response({'error':'unknown_stop'},404)
+        try:current=await asyncio.to_thread(catalogues.current)
+        except ValueError:return response({'error':'catalogue_unavailable'},503)
+        if stop not in current.codes:return response({'error':'unknown_stop'},404)
         network='bus_emt' if stop.startswith('6_') else 'bus_regional'
         if board_key is not None:request[board_key]=network
-        key=(stop,emt_settings.snapshot()[0] if stop.startswith('6_') and emt_settings else 0)
+        key=(stop,emt_settings.snapshot()[0] if stop.startswith('6_') and emt_settings else 0,current.version)
         cached=cache.get(key)
         if cached and cached[0]>time.monotonic():
             if monitor:monitor.count(network,'hits')
@@ -188,7 +176,7 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         else:
             if len(pending)>=6:return response({'error':'busy'},503)
             if session is None:session=ClientSession(trust_env=True,timeout=ClientTimeout(total=7))
-            pending[key]=asyncio.create_task(update(key))
+            pending[key]=asyncio.create_task(update(key,current.codes[stop]))
         return response(*(await asyncio.shield(pending[key])))
     async def close(_):
         tasks=list(pending.values())
