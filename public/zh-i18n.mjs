@@ -1,7 +1,7 @@
 // Mandarin Chinese, Simplified script. Keep official station names unchanged.
 export const zhMessages={
  share:'分享',installApp:'安装 Andén',shareLink:'链接',shareCopied:'链接已复制。',shareManual:'复制此链接即可分享。',
- heroFirst:'下一班',heroLast:'地铁',subtitle:'马德里地铁列车到站时间。',
+ heroFirst:'下一班',heroLast:'列车',subtitle:'马德里地铁列车到站时间。',
  stationTitle:'地铁站',filterLine:'{line} 号线',noSelectedLines:'请至少选择一条线路。',
  resetLineFilters:'重置：显示所有线路',noFilteredArrivals:'当前筛选条件下没有可显示的列车。',
  departures:'下一班列车',notLive:'未更新',live:'实时',loading:'正在查询到站时间…',
@@ -31,7 +31,7 @@ export const zhMessages={
 };
 
 export const zhRenfeMessages={
-  heroFirst:'下一班',heroLast:'近郊列车',departures:'即将发车的列车',firstTrain:'下一班列车',loading:'正在查询发车时间…',sourceLikelyClosed:'当前可能不是近郊铁路的运营时段。',
+  departures:'即将发车的列车',firstTrain:'下一班列车',loading:'正在查询发车时间…',sourceLikelyClosed:'当前可能不是近郊铁路的运营时段。',
   renfeEstimated:'预计发车时间',
   backupTimetable:'仅显示时刻表，暂无实时预测。',
   backupSource:'备用数据源',
