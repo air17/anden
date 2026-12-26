@@ -8,6 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
+from metro_platform import line6_platform, clean_line6_destination
 
 STOPS = json.loads((Path(__file__).parent / 'data/crtm-stops.json').read_text())
 CRTM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php?codStop={}&type=1&orderBy=2&stopTimesByIti=3'
@@ -81,18 +82,23 @@ def parse_board(provider, payload, station, stop, url, now):
         seconds = (eta-stamp).total_seconds()
         if 0 <= seconds <= 6*3600 and (now-eta).total_seconds() < 60:
             name = NAMES.get(name_key(dest), dest.strip())
-            groups.setdefault((line, name), []).append(eta)
+            platform = None
+            if line == "6":
+                platform = line6_platform(name, crtm_direction=trip.get("direction") if provider == "crtm" else None)
+                if platform:
+                    name = NAMES.get(name_key(clean_line6_destination(name)), clean_line6_destination(name))
+            groups.setdefault((line, name, platform), []).append(eta)
     if not groups:
         raise ValueError('No backup forecasts')
     rows = []
-    for (line, dest), times in groups.items():
+    for (line, dest, platform), times in groups.items():
         times.sort()
         rows.append(dict(line=line, destination=dest,
                          arrivalAt=times[0].isoformat(),
                          nextArrivalAt=times[1].isoformat() if len(times)>1 else None,
                          minutes=int((times[0]-stamp).total_seconds() // 60),
                          nextMinutes=int((times[1]-stamp).total_seconds() // 60) if len(times)>1 else None,
-                         label='', platform=None, generatedAt=None, registeredAt=stamp.isoformat()))
+                         label='', platform=platform, generatedAt=None, registeredAt=stamp.isoformat()))
     return dict(station=dict(id=str(station['id']), name=station['name']), arrivals=rows,
                 updatedAt=stamp.astimezone(ZoneInfo('Europe/Madrid')).strftime('%H:%M:%S'),
                 fetchedAt=now.isoformat(timespec='seconds').replace('+00:00','Z'), source=url)

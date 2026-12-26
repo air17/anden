@@ -21,3 +21,9 @@ test('L6/L12 show an oriented loop from the selected stop',()=>{
   assert.deepEqual([...a.stops].reverse(),b.stops);
  }
 });
+
+test('L6 does not guess the direction from a terminus shared by both tracks',()=>{
+ for(const destination of ['Laguna','Lucero'])assert.equal(metroRoute({line:'6',destination},'539').staticOnly,true);
+ assert.equal(metroRoute({line:'6',destination:'Laguna',platform:'1'},'539').stops[1],'Arganzuela-Planetario');
+ assert.equal(metroRoute({line:'6',destination:'Laguna',platform:'2'},'539').stops[1],'Usera');
+});

@@ -128,3 +128,28 @@ for(const path of ['/metro/','/renfe/'])test(path+' refresh rotates during pendi
   }finally{release();await page.unroute(pattern,route);}
  }
 });
+
+test('L6 displays separately identified tracks even when both trains have the same terminus',async({page})=>{
+ const station={id:'539',name:'Legazpi',lines:['3','6']};
+ const now=new Date('2026-12-03T11:00:00Z').toISOString();
+ await page.clock.setFixedTime(new Date(now));
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());if(u.origin!=='http://127.0.0.1:8787')return r.abort();
+  if(u.pathname==='/api/stations')return r.fulfill({json:{stations:[station]}});
+  if(u.pathname==='/api/arrivals')return r.fulfill({json:{station,fetchedAt:now,arrivals:[
+   {line:'6',destination:'Laguna',platform:'1',minutes:3,nextMinutes:9},
+   {line:'6',destination:'Laguna',platform:'2',minutes:5,nextMinutes:12},
+   {line:'3',destination:'Moncloa',platform:'1',minutes:7},
+   {line:'6',destination:'Lucero',minutes:8}
+  ]}});
+  return r.continue();
+ });
+ await page.goto('/es/metro/?station=539');
+ const cards=page.locator('.arrival').filter({hasText:'Laguna'});
+ await expect(cards).toHaveCount(2);
+ await expect(cards.locator('.track-label')).toHaveText(['Vía 1','Vía 2']);
+ await expect(page.locator('.arrival').filter({hasText:'Moncloa'}).locator('.track-label')).toHaveText('Andén 1');
+ await expect(page.locator('.arrival').filter({hasText:'Lucero'}).locator('.track-label')).toHaveText('Vía sin confirmar');
+ await page.locator('#language-select').selectOption('ru');
+ await expect(cards.locator('.track-label')).toHaveText(['Путь 1','Путь 2']);
+});
