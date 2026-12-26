@@ -69,6 +69,30 @@ for locale in ('es', 'en', 'fr', 'ru', 'uk', 'zh'):
         with urlopen(base+path, timeout=3) as response:
             assert response.headers.get_content_type()=='text/html'
             assert f'rel="canonical" href="https://anden.air17.eu.org{path}"'.encode() in response.read()
+# Scheduled guides work offline; an absent/expired schedule must be truthful.
+from urllib.error import HTTPError
+import xml.etree.ElementTree as ET
+for locale in ('es','en','fr','ru','uk','zh'):
+    for path in (f'/{locale}/metro/intervals/',f'/api/guide/{locale}/renfe/timetable/',f'/api/guide/{locale}/bus/intervals/'):
+        try:
+            with urlopen(base+path, timeout=3) as reply:
+                assert reply.headers.get_content_type()=='text/html'
+                assert f'rel="canonical" href="https://anden.air17.eu.org{path}"'.encode() in reply.read()
+        except HTTPError as exc:
+            assert '/bus/intervals/' in path and exc.code==503 and b'noindex' in exc.read()
+try:
+    with urlopen(base+'/api/guide/bus-intervals-sitemap.xml',timeout=3) as reply:
+        assert reply.headers.get_content_type()=='application/xml'
+        assert len(ET.fromstring(reply.read()))>1000
+except HTTPError as exc:
+    assert exc.code==503
+# No GTFS is mounted in this isolated container. A station timetable must
+# report temporary absence and link to Andén, not invent train times.
+try:
+    urlopen(base+'/api/guide/es/renfe/timetable/station/18000/',timeout=3)
+    raise AssertionError('Expected absence of GTFS')
+except HTTPError as exc:
+    assert exc.code==503 and b'noindex' in exc.read()
 PY
 # Stop via PID 1 so the application flushes its asynchronous usage writer.
 docker stop --time 15 "$name" >/dev/null

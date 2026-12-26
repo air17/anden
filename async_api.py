@@ -144,17 +144,36 @@ def create_app(http):
     active = 0
     from guide_pages import GuideStore, ALL_PATHS, PREFIX
     from incident_guides import IncidentGuides, PATHS as INCIDENT_PATHS
+    from renfe_timetable import ScheduledBoards, ALL_PATHS as TIMETABLE_PATHS
+    from bus_interval_pages import IntervalStore, is_interval_path
     guides=GuideStore()
     incident_guides=IncidentGuides(http)
-    public_guides=ALL_PATHS | INCIDENT_PATHS.keys()
+    timetables=ScheduledBoards()
+    intervals=IntervalStore()
+    public_guides=ALL_PATHS | INCIDENT_PATHS.keys() | TIMETABLE_PATHS
+    def is_public_guide(path):return path in public_guides or is_interval_path(path)
     guide_limit=Limiter(60,4)
     guide_slots=asyncio.Semaphore(4)
 
     async def guide(request):
-        if request.path not in public_guides:raise web.HTTPNotFound()
+        if not is_public_guide(request.path):raise web.HTTPNotFound()
         if not guide_limit.allow(client_ip(request),time.monotonic()) or guide_slots.locked():
             return response(429,{'error':'Too many guide requests'},**{'Retry-After':'2'})
         async with guide_slots:
+            if is_interval_path(request.path):
+                status,content_type,data=await asyncio.to_thread(intervals.response,request.path)
+                headers={'Cache-Control':'public, max-age=300' if status==200 else 'no-store',
+                         'X-Content-Type-Options':'nosniff'}
+                if status==503:headers['Retry-After']='60'
+                return web.Response(status=status,body=data,content_type=content_type,charset='utf-8',headers=headers)
+            if request.path in TIMETABLE_PATHS:
+                dates=request.query.getall('date',[])
+                if len(dates)>1:raise web.HTTPBadRequest()
+                status,data=await asyncio.to_thread(timetables.get,request.path,dates[0] if dates else None)
+                headers={'Cache-Control':'public, max-age=60' if status==200 else 'no-store',
+                         'X-Content-Type-Options':'nosniff'}
+                if status==503:headers['Retry-After']='60'
+                return web.Response(status=status,body=data,content_type='text/html',charset='utf-8',headers=headers)
             dynamic=request.path in INCIDENT_PATHS
             data=await asyncio.to_thread((incident_guides if dynamic else guides).get,request.path)
         if data is None:raise web.HTTPGone()
@@ -162,7 +181,7 @@ def create_app(http):
 
     @web.middleware
     async def measure(request, handler):
-        if not request.path.startswith('/api/') or request.path=='/api/admin' or request.path in public_guides:
+        if not request.path.startswith('/api/') or request.path=='/api/admin' or is_public_guide(request.path):
             return await handler(request)
         start = time.monotonic()
         monitor.begin()
@@ -180,7 +199,7 @@ def create_app(http):
     @web.middleware
     async def protect(request, handler):
         nonlocal active
-        if (request.path.startswith('/api/') or request.path=='/api') and request.path not in public_guides:
+        if (request.path.startswith('/api/') or request.path=='/api') and not is_public_guide(request.path):
             admin = request.path=='/api/admin'
             if not (admin_limit if admin else public_limit).allow(client_ip(request),time.monotonic()):
                 return response(429,{'error':'Too many requests'},**{'Retry-After':'2'})

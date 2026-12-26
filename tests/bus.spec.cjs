@@ -682,6 +682,9 @@ test('all six languages keep the public board title, heading and controls in the
   await expect(page.locator('#site-about-link')).toHaveAttribute('href','/'+l+'/about/');
   await expect(page.locator('#site-hours-link')).toHaveAttribute('href','/'+l+'/'+net+'/hours/');
   await expect(page.locator('#site-incidents-link')).toHaveAttribute('href','/api/guide/'+l+'/'+net+'/incidents/');
+  const scheduleHref=net==='metro'?'/'+l+'/metro/intervals/':net==='renfe'?'/api/guide/'+l+'/renfe/timetable/':'/api/guide/'+l+'/bus/intervals/';
+  await expect(page.locator('#site-timetable-link')).toHaveAttribute('href',scheduleHref);
+
 
 
   const h=net==='bus'?busIntro[l][1]:t('heroLast');await expect(page.getByRole('heading',{level:1})).toContainText(h);

@@ -28,7 +28,7 @@ test('public information links are crawlable in every locale and adaptive board'
   assert.ok(html.includes(`id="site-incidents-link" href="/api/guide/es/${network}/incidents/"`));
  }
  const locs=[...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]);
- assert.equal(locs.length,171);assert.equal(new Set(locs).size,locs.length);
+ assert.equal(locs.length,921);assert.equal(new Set(locs).size,locs.length);
 });
 
 test('locale-adaptive footer updates label and link, and does not require the elements',()=>{

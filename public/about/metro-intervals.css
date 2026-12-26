@@ -1,0 +1,10 @@
+.interval-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:16px 0 2px}
+.interval-links a,.interval-list a{display:inline-flex;align-items:center;min-height:44px;color:var(--night-blue,#235b74);text-underline-offset:.18em}
+.interval-links .interval-cta{padding:8px 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;text-decoration:none}
+.interval-list{padding:0;list-style:none}
+.interval-list li+li,.interval-page details+details{border-top:1px solid var(--border)}
+.interval-page summary{cursor:pointer;min-height:44px;padding:.7rem 0;font-weight:650}
+.interval-page table{border-collapse:collapse;width:100%;margin:0 0 12px}
+.interval-page th,.interval-page td{text-align:left;padding:.35rem .5rem;line-height:1.45}
+.interval-page tbody tr:nth-child(odd){background:var(--bg)}
+.interval-page .source-note p+p{margin-top:.65rem}

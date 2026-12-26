@@ -40,6 +40,8 @@ def tag(lang):
 
 def page(lang, net):
     cta, incidents, sources, language, related = COPY[lang]["interface"]
+    travel={'es':('Horarios','Frecuencias'),'en':('Timetables','Frequencies'),'fr':('Horaires','Fréquences'),'ru':('Расписание','Интервалы'),'uk':('Розклад','Інтервали'),'zh':('时刻表','发车间隔')}
+    link=f'<a href="/api/guide/{lang}/renfe/timetable/">{travel[lang][0]}</a>' if net=='renfe' else f'<a href="/api/guide/{lang}/bus/intervals/">{travel[lang][1]}</a>' if net=='bus' else f'<a href="/{lang}/metro/intervals/">{travel[lang][1]}</a>'
     title, summary, title1, text1, title2, text2 = COPY[lang][net]
     board = f"/{lang}/{net}/"
     canonical = ORIGIN + path(lang, net)
@@ -63,7 +65,7 @@ def page(lang, net):
 <body><main class="shell about-page hours-page">
 <header class="topbar"><a class="brand" href="{board}"><img class="brand-mark" src="/icon-train-board.svg" width="36" height="36" alt="">andén</a><span class="city">MADRID</span></header>
 <section class="about-intro"><h1>{escape(title)}</h1><p>{escape(summary)}</p>
-<div class="hours-actions"><a class="hours-open" href="{board}">{escape(cta)} · {NETWORKS[net]} <span aria-hidden="true">→</span></a><a href="/api/guide/{lang}/{net}/incidents/">{escape(incidents)}</a></div></section>
+<div class="hours-actions"><a class="hours-open" href="{board}">{escape(cta)} · {NETWORKS[net]} <span aria-hidden="true">→</span></a><a href="/api/guide/{lang}/{net}/incidents/">{escape(incidents)}</a>{link}</div></section>
 <div class="source-list">{cards}</div>
 <section class="source-note"><h2>{escape(sources)}</h2><div class="source-links">{refs}</div></section>
 <section class="source-note"><h2>{escape(related)}</h2><div class="source-links">{other}</div></section>

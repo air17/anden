@@ -1,7 +1,7 @@
 // Generate real, crawlable language URLs from the same three application shells.
 // The production publisher copies static files without executing repository code.
 // Run `node scripts/build_seo_pages.mjs` after editing a board HTML template.
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {boardMetadata} from '../public/search-copy.mjs';
@@ -40,6 +40,7 @@ for(const route of routes){
   page=localizeShell(page,lang,route);
   for(const [i,id] of siteInfoIds.entries()){
    const info=siteInfoLinks(lang,route);
+   if(!info[i])continue;
    const re=new RegExp('(id="'+id+'" href=")[^"]*">[^<]*</a>');
    if(!re.test(page))throw Error('Missing public discovery link '+id+' in '+route);
    page=page.replace(re,(_,open)=>open+esc(info[i].href)+'">'+esc(info[i].label)+'</a>');
@@ -66,6 +67,16 @@ for(const l of languages){
   sitemap.push(`  <url><loc>${host}/${l}/${r}/hours/</loc></url>`);
   sitemap.push(`  <url><loc>${host}/api/guide/${l}/${r}/incidents/</loc></url>`);
  }
+}
+const rail=JSON.parse(readFileSync(resolve(root,'../data/renfe-stations.json'),'utf8')).stations;
+const railLines=[...new Set(rail.flatMap(s=>s.lines))].sort();
+const metroLines=readdirSync(resolve(root,'es/metro/intervals'),{withFileTypes:true}).filter(x=>x.isDirectory()).map(x=>x.name).sort();
+for(const l of languages){
+ sitemap.push(`  <url><loc>${host}/api/guide/${l}/bus/intervals/</loc></url>`);
+ for(const slug of ['',...metroLines.map(v=>v+'/')])sitemap.push(`  <url><loc>${host}/${l}/metro/intervals/${slug}</loc></url>`);
+ const base=host+'/api/guide/'+l+'/renfe/timetable/';
+ for(const path of ['',...rail.map(s=>'station/'+s.id+'/'),...railLines.map(n=>'line/'+n.toLowerCase()+'/')])
+  sitemap.push(`  <url><loc>${base+path}</loc></url>`);
 }
 sitemap.push('</urlset>','');emit('sitemap.xml',sitemap.join('\n'));
 if(mismatches.length){console.error('Run node scripts/build_seo_pages.mjs; outdated: '+mismatches.join(', '));process.exitCode=1;}

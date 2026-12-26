@@ -132,6 +132,18 @@ jobs:
                   echo "Verified public route $path"
                 done
               done
+              # Scheduled directory pages can remain truthful during a source outage.
+              for path in /es/metro/intervals/ /api/guide/es/renfe/timetable/ /api/guide/es/bus/intervals/; do
+                status=$(curl -sS --max-time 10 -H 'Cache-Control: no-cache' -o "${RUNNER_TEMP}/anden-route" -w '%{http_code}' "$base$path")
+                if [[ "$status" == 200 ]]; then
+                  grep -Fq "rel=\"canonical\" href=\"$base$path\"" "${RUNNER_TEMP}/anden-route"
+                elif [[ "$status" == 503 && "$path" == */bus/intervals/ ]]; then
+                  grep -Fq 'noindex' "${RUNNER_TEMP}/anden-route"
+                else
+                  echo "::error::Scheduled route $path returned $status"; exit 1
+                fi
+                echo "Verified scheduled directory $path"
+              done
               exit 0
             fi
             sleep 12
