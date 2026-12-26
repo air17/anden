@@ -16,7 +16,7 @@ export const busIntro={
  ru:['Твой следующий','автобус','Время прибытия автобусов в Мадриде.','Автоматически'],
  fr:['Votre prochain','bus','Heures d’arrivée des bus de Madrid.','Automatique'],
  uk:['Твій наступний','автобус','Час прибуття автобусів у Мадриді.','Автоматично'],
- zh:['你的下一班','公交车','马德里公交车到站时间。','自动']
+ zh:['下一班','公交车','马德里公交车到站时间。','自动']
 };
 export const zoomText={
  es:['Acercar','Alejar'],en:['Zoom in','Zoom out'],fr:['Zoom avant','Zoom arrière'],

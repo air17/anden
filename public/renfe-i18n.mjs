@@ -5,7 +5,7 @@ import {zhRenfeMessages} from './zh-i18n.mjs?v=72';
 export const renfeMessages={
  zh:zhRenfeMessages,
  es:{
-  heroFirst:"Tu próximo tren",heroLast:"de Cercanías",departures:"Próximos trenes",firstTrain:"Próximo tren",loading:"Consultando las próximas salidas…",sourceLikelyClosed:"Puede que no haya servicio de Cercanías a esta hora.",
+  departures:"Próximos trenes",firstTrain:"Próximo tren",loading:"Consultando las próximas salidas…",sourceLikelyClosed:"Puede que no haya servicio de Cercanías a esta hora.",
   renfeEstimated:'Hora estimada',
   backupTimetable:'Solo se muestra el horario. No hay previsiones en tiempo real.',
   backupSource:'Fuente alternativa',
@@ -30,7 +30,7 @@ export const renfeMessages={
   renfeStale:'Renfe no ha actualizado el tablón recientemente. Las horas pueden haber cambiado.',
  },
  en:{
-  heroFirst:"Your next",heroLast:"Cercanías train",departures:"Next trains",firstTrain:"Next train",loading:"Getting departure times…",sourceLikelyClosed:"Cercanías may not be running at this time.",
+  departures:"Next trains",firstTrain:"Next train",loading:"Getting departure times…",sourceLikelyClosed:"Cercanías may not be running at this time.",
   renfeEstimated:'Estimated',
   backupTimetable:'Timetable only. Live predictions are unavailable.',
   backupSource:'Backup source',
@@ -55,7 +55,7 @@ export const renfeMessages={
   renfeStale:'Renfe hasn’t updated this board recently. Departure times may have changed.',
  },
  fr:{
-  heroFirst:"Votre prochain",heroLast:"train de Cercanías",departures:"Prochains trains",firstTrain:"Prochain train",loading:"Recherche des prochains départs…",sourceLikelyClosed:"Il est possible que les trains de Cercanías ne circulent pas à cette heure.",
+  departures:"Prochains trains",firstTrain:"Prochain train",loading:"Recherche des prochains départs…",sourceLikelyClosed:"Il est possible que les trains de Cercanías ne circulent pas à cette heure.",
   renfeEstimated:'Heure estimée',
   backupTimetable:'Horaires théoriques uniquement. Aucune prévision en temps réel.',
   backupSource:'Source de secours',
@@ -80,7 +80,7 @@ export const renfeMessages={
   renfeStale:'Renfe n’a pas actualisé ce tableau récemment. Les heures de départ peuvent avoir changé.',
  },
  uk:{
-  heroFirst:"Твоя наступна",heroLast:"електричка",departures:"Найближчі поїзди",firstTrain:"Найближчий поїзд",loading:"Завантажуємо відправлення електричок…",sourceLikelyClosed:"Можливо, у цей час електрички не курсують.",
+  departures:"Найближчі поїзди",firstTrain:"Найближчий поїзд",loading:"Завантажуємо відправлення електричок…",sourceLikelyClosed:"Можливо, у цей час електрички не курсують.",
   renfeEstimated:'Розрахунковий час',
   backupTimetable:'Лише розклад. Прогнозів у реальному часі немає.',
   backupSource:'Резервне джерело',
@@ -105,7 +105,7 @@ export const renfeMessages={
   renfeStale:'Renfe давно не оновлювала це табло. Час відправлення міг змінитися.',
  },
  ru:{
-  heroFirst:"Твоя следующая",heroLast:"электричка",departures:"Ближайшие поезда",firstTrain:"Ближайший поезд",loading:"Загружаем отправления электричек…",sourceLikelyClosed:"Возможно, в это время электрички не ходят.",
+  departures:"Ближайшие поезда",firstTrain:"Ближайший поезд",loading:"Загружаем отправления электричек…",sourceLikelyClosed:"Возможно, в это время электрички не ходят.",
   renfeEstimated:'Расчётное время',
   backupTimetable:'Только расписание. Онлайн-прогнозов нет.',
   backupSource:'Резервный источник',

@@ -10,7 +10,7 @@ export const messages = {
     "shareManual": "Copia este enlace para compartirlo.",
 
     "heroFirst": "Tu próximo",
-    "heroLast": "metro",
+    "heroLast": "tren",
     "subtitle": "Horarios y próximas llegadas del Metro de Madrid.",
     "stationTitle": "ESTACIÓN DE METRO",
     "filterLine": "Línea {line}",
@@ -84,7 +84,7 @@ export const messages = {
     "shareManual": "Copy this link to share it.",
 
     "heroFirst": "Your next",
-    "heroLast": "Metro train",
+    "heroLast": "train",
     "subtitle": "Arrival times for the Madrid Metro.",
     "stationTitle": "METRO STATION",
     "filterLine": "Line {line}",
@@ -158,7 +158,7 @@ export const messages = {
     "shareManual": "Copiez ce lien pour le partager.",
 
     "heroFirst": "Votre prochain",
-    "heroLast": "métro",
+    "heroLast": "train",
     "subtitle": "Heures d'arrivée des trains du métro de Madrid.",
     "stationTitle": "STATION DE MÉTRO",
     "filterLine": "Ligne {line}",
@@ -232,7 +232,7 @@ export const messages = {
     "shareManual": "Скопіюй це посилання, щоб поділитися.",
 
     "heroFirst": "Твій наступний",
-    "heroLast": "поїзд метро",
+    "heroLast": "поїзд",
     "subtitle": "Час прибуття поїздів у мадридському метро.",
     "stationTitle": "СТАНЦІЯ МЕТРО",
     "filterLine": "Лінія {line}",
@@ -306,7 +306,7 @@ export const messages = {
     "shareManual": "Скопируй эту ссылку, чтобы поделиться.",
 
     "heroFirst": "Твой следующий",
-    "heroLast": "поезд метро",
+    "heroLast": "поезд",
     "subtitle": "Время прибытия поездов в мадридском метро.",
     "stationTitle": "СТАНЦИЯ МЕТРО",
     "filterLine": "Линия {line}",

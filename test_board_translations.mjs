@@ -18,10 +18,19 @@ test('every passenger locale ships the same keys and interpolation placeholders'
  }
  for(const l of langs){assert.equal(busIntro[l].length,4);assert.equal(zoomText[l].length,2);assert.equal(mapControlText[l].length,7);}
 });
-test('Cercanías differs from Metro, including departure, loading and French/Chinese railway terms',()=>{
+test('Metro and Cercanías retain the same simple train heading in every language',()=>{
+ const expected={es:['Tu próximo','tren','autobús'],en:['Your next','train','bus'],fr:['Votre prochain','train','bus'],ru:['Твой следующий','поезд','автобус'],uk:['Твій наступний','поїзд','автобус'],zh:['下一班','列车','公交车']};
  for(const l of langs){
-  const metro=translateNetwork(l,'heroLast',{},'metro'),renfe=translateNetwork(l,'heroLast',{},'renfe');
-  assert.notEqual(metro,renfe,l);
+  const [first,train,bus]=expected[l];
+  for(const net of ['metro','renfe']){
+   assert.equal(translateNetwork(l,'heroFirst',{},net),first,l+'/'+net);
+   assert.equal(translateNetwork(l,'heroLast',{},net),train,l+'/'+net);
+  }
+  assert.deepEqual(busIntro[l].slice(0,2),[first,bus],l+'/bus');
+ }
+});
+test('Cercanías retains its distinct departure, loading and French/Chinese railway terms',()=>{
+ for(const l of langs){
   for(const k of ['heroLast','departures','firstTrain','loading','sourceFailed','sourceLikelyClosed'])
    assert.doesNotMatch(translateNetwork(l,k,{},'renfe'),/metro|métro|метро|地铁/iu,l+'.'+k);
  }
@@ -43,6 +52,8 @@ test('all 18 raw HTML shells supply localized labels and explanations before JS'
   assert.ok(h.includes('aria-label="'+escape(t('githubLabel'))+'"'));
   if(route==='bus'){att('near-close','aria-label',t('close'));att('bus-search','placeholder',bus.placeholder);att('bus-refresh','title',bus.refresh);
    att('map-toggle','aria-label',mapControlText[lang][1]);assert.ok(h.includes('>'+escape(busIntro[lang][2])+'</p>'));
-  }else{att('search','placeholder',t('searchPlaceholder'));att('locate','title',t('locate'));assert.ok(h.includes('>'+escape(t('heroLast'))+'</span>'));}
+   assert.ok(h.includes('id="bus-hero-first">'+escape(busIntro[lang][0])+'</span>'));
+   assert.ok(h.includes('id="bus-hero-last">'+escape(busIntro[lang][1])+'</span>'));
+  }else{att('search','placeholder',t('searchPlaceholder'));att('locate','title',t('locate'));assert.ok(h.includes('data-i18n="heroFirst">'+escape(t('heroFirst'))+'</span>'));assert.ok(h.includes('data-i18n="heroLast">'+escape(t('heroLast'))+'</span>'));}
  }
 });
