@@ -27,9 +27,9 @@ MAX_REQUEST = 16384
 # Longer than the overnight gap between scheduled analyses (16:30 -> 05:00).
 MISSING_EVENT_GRACE = 24 * 60 * 60
 TITLE = {
-    'es': 'Anden · Aviso de servicio', 'en': 'Anden · Service alert',
-    'fr': 'Anden · Alerte trafic', 'uk': 'Anden · Зміни руху',
-    'ru': 'Anden · Изменения движения', 'zh': 'Anden · 运营通知',
+    'es': 'Andén · Aviso de servicio', 'en': 'Andén · Service alert',
+    'fr': 'Andén · Alerte trafic', 'uk': 'Andén · Зміни руху',
+    'ru': 'Andén · Изменения в движении', 'zh': 'Andén · 运营通知',
 }
 
 

@@ -1,8 +1,9 @@
-import {boardPath,seoLocale} from '../seo-locale.mjs';
+import {localizeMetadata} from '../search-copy.mjs';
+import {boardPath,seoLocale,localizeSiteInfo} from '../seo-locale.mjs';
 import {initSubscriptions} from '../subscriptions.mjs?v=99';
 import {chooseLanguage,translate} from '../i18n.mjs?v=41';
 import {iosPlatform,iosInstallGuide} from '../install-ios.mjs?v=96';
-import {dictionary,languagesAvailable as langs} from './strings.mjs';
+import {busIntro,dictionary,languagesAvailable as langs} from './strings.mjs';
 import {parseStops,searchStops,nearby,liveCode,topDirections,initialStop,stopById,fold} from './model.mjs';
 import {bikeText} from './bike-copy.mjs';
 import {mapPanel} from './map-ui.mjs';
@@ -20,23 +21,16 @@ function showDates(){const items=Object.entries(sourceDates).filter(([k,v])=>['6
 let bikeData=false;
 const originalURL=new URL(location.href);
 const mapView=mapPanel({stops:()=>mapStops,select:s=>choose(s,true,true,'map'),cluster:items=>openPicker(items),bikeCredit:present=>{bikeData=present;$('bike-credit').hidden=!present;syncEMTCredit();},lang:()=>lang,labels:()=>label});
-const introCopy={
- es:['Tu próximo','autobús','Horarios y próximas llegadas de autobuses EMT e interurbanos de Madrid.','Automático'],
- en:['Your next','bus','Arrival times for Madrid buses.','Automatic'],
- ru:['Твой следующий','автобус','Время прибытия автобусов в Мадриде.','Автоматически'],
- fr:['Votre prochain','bus','Heures d’arrivée des bus de Madrid.','Automatique'],
- uk:['Твій наступний','автобус','Час прибуття автобусів у Мадриді.','Автоматично'],
- zh:['你的下一班','公交车','马德里公交车到站时间。','自动']
-};
 function applyLang(){
  lang=pref==='auto'?chooseLanguage(navigator.languages?.length?navigator.languages:[navigator.language]):pref;
- label=dictionary(lang);
- const [first,last,subtitle,auto]=introCopy[lang];
+ label=dictionary(lang);localizeMetadata(document,'bus',lang);localizeSiteInfo(lang);
+ const [first,last,subtitle,auto]=busIntro[lang];
  $('bus-hero-first').textContent=first;$('bus-hero-last').textContent=last;$('bus-subtitle').textContent=subtitle;
  $('language-select').options[0].textContent=auto;document.documentElement.lang=lang;$('selector-label').textContent=bikeText(lang).stopLabel;
  const geo=$('locate-stop');geo.title=label.near;geo.setAttribute('aria-label',label.near);$('picker-close').setAttribute('aria-label',nearbyLabels[lang][1]);
  document.querySelectorAll('[data-b]').forEach(e=>{e.textContent=label[e.dataset.b];});
  const reload=$('bus-refresh');reload.title=label.refresh;reload.setAttribute('aria-label',label.refresh);
+ for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',translate(lang,node.dataset.i18nLabel));
  $('share').querySelector('span').textContent=translate(lang,'share');$('share-link').setAttribute('aria-label',translate(lang,'shareLink'));if(shareMessage)$('share-status').textContent=translate(lang,shareMessage);$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
  if(selected){header();if(lastBoard)renderBoard(lastBoard);else $('board-status').textContent=controller?label.incoming:label.unavailable;}
  if(stops.length){if($('bus-picker').open)show(results,searchKind);else clearSearchStatus();}
@@ -46,14 +40,14 @@ function applyLang(){
 $('language-select').addEventListener('change',e=>{pref=e.target.value;try{localStorage.setItem('anden-language',JSON.stringify(pref));}catch{}if(searchLocale){const target=new URL(boardPath('bus',pref),location.origin);const stop=selected?.id??originalURL.searchParams.get('stop');if(stop)target.searchParams.set('stop',stop);location.assign(target);return;}applyLang();subscriptions?.sync();});
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
 const hubCopy={
- es:['Intercambiador','paradas','Parada','Algunas paradas sin datos'],
- en:['Transport hub','stops','Stop','Some stops unavailable'],
- ru:['Пересадочный узел','остановок','Остановка','Нет данных по части остановок'],
- fr:['Pôle d’échanges','arrêts','Arrêt','Certains arrêts indisponibles'],
- uk:['Пересадковий вузол','зупинок','Зупинка','Немає даних для частини зупинок'],
- zh:['交通枢纽','个站点','站点','部分站点不可用']
+ es:['Intercambiador','paradas','Parada','Algunas paradas sin datos','Grupo de paradas'],
+ en:['Transport hub','stops','Stop','Some stops unavailable','Stop group'],
+ ru:['Пересадочный узел','остановок','Остановка','Нет данных по части остановок','Группа остановок'],
+ fr:['Pôle d’échanges','arrêts','Arrêt','Certains arrêts indisponibles','Groupe d’arrêts'],
+ uk:['Пересадковий вузол','зупинок','Зупинка','Немає даних для частини зупинок','Група зупинок'],
+ zh:['交通枢纽','个站点','站点','部分站点不可用','站点组']
 };
-const kind=s=>s.members?hubCopy[lang][0]:s.network==='6'?'EMT':label.regional;
+const kind=s=>s.members?hubCopy[lang][s.directional?4:0]:s.network==='6'?'EMT':label.regional;
 function countPosts(n){
  const plural=new Intl.PluralRules(lang).select(n);
  const word=lang==='ru'?({one:'остановка',few:'остановки',many:'остановок'}[plural]||'остановки'):lang==='uk'?({one:'зупинка',few:'зупинки',many:'зупинок'}[plural]||'зупинки'):hubCopy[lang][1];
@@ -105,7 +99,7 @@ $('bus-picker').addEventListener('close',()=>{hide();$('bus-search').value='';})
 $('bus-picker').addEventListener('click',e=>{if(e.target!==e.currentTarget)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();});
 function header(){const s=selected;const name=s.id==='6_785'&&s.name==='AV.CORDOBA Nº 19'?'Av. Córdoba, 19':s.name;
  $('current-name').removeAttribute('data-b');$('current-name').textContent=name;$('current-code').textContent=stopMeta(s);$('current-code').dataset.network=s.network;$('bus-selector').title=stopMeta(s)+' · '+name;$('stop-kind').textContent=stopMeta(s);$('stop-name').textContent=s.name;$('bus-refresh').hidden=!s.members&&!liveCode(s);const parent=hubOwners.get(s.id),back=$('parent-hub');back.hidden=!parent;
- if(parent){back.href=boardPath('bus',searchLocale)+'?stop='+encodeURIComponent(parent.id);back.textContent='← '+parent.name;back.setAttribute('aria-label',hubCopy[lang][0]+' · '+parent.name);}else{back.removeAttribute('href');back.textContent='';}const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
+ if(parent){back.href=boardPath('bus',searchLocale)+'?stop='+encodeURIComponent(parent.id);back.textContent='← '+parent.name;back.setAttribute('aria-label',kind(parent)+' · '+parent.name);}else{back.removeAttribute('href');back.textContent='';}const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
 $('parent-hub').addEventListener('click',event=>{
  if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
  const parent=selected&&hubOwners.get(selected.id);if(!parent)return;
@@ -210,7 +204,7 @@ const nearbyLabels={
  es:['Paradas a menos de 200 m de la más cercana · Distancia desde tu ubicación','Cerrar','Sin destinos publicados'],
  en:['Stops within 200 m of the nearest stop · Distance from you','Close','No destinations published'],
  ru:['В радиусе 200 м от ближайшей остановки · Расстояние указано от тебя','Закрыть','Нет опубликованных направлений'],
- fr:['Arrêts à 200 m du plus proche · Distance depuis votre position','Fermer','Aucune destination publiée'],
+ fr:['Arrêts dans un rayon de 200 m autour de l’arrêt le plus proche · Distance depuis votre position','Fermer','Aucune destination publiée'],
  uk:['У радіусі 200 м від найближчої зупинки · Відстань від тебе','Закрити','Немає опублікованих напрямків'],
  zh:['最近站点周围 200 米内的站点 · 显示距您的距离','关闭','暂无终点信息']
 };

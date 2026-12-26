@@ -402,6 +402,19 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if parsed.path.startswith('/api/guide/'):
+            from guide_pages import GuideStore, ALL_PATHS
+            if parsed.path not in ALL_PATHS:return self.send_error(404)
+            if not hasattr(self.server,'guides'):self.server.guides=GuideStore()
+            data=self.server.guides.get(parsed.path)
+            if data is None:return self.send_error(410)
+            self.send_response(200)
+            self.send_header('Content-Type','text/html; charset=utf-8')
+            self.send_header('Content-Length',str(len(data)))
+            self.send_header('Cache-Control','public, max-age=300')
+            self.end_headers()
+            if self.command!='HEAD':self.wfile.write(data)
+            return
         control = getattr(self.server,'control',None)
         if parsed.path=='/api/bus/map-config':
             from map_settings import MODERN

@@ -10,7 +10,7 @@ export const messages = {
     "shareManual": "Copia este enlace para compartirlo.",
 
     "heroFirst": "Tu próximo",
-    "heroLast": "tren",
+    "heroLast": "metro",
     "subtitle": "Horarios y próximas llegadas del Metro de Madrid.",
     "stationTitle": "ESTACIÓN DE METRO",
     "filterLine": "Línea {line}",
@@ -84,7 +84,7 @@ export const messages = {
     "shareManual": "Copy this link to share it.",
 
     "heroFirst": "Your next",
-    "heroLast": "train",
+    "heroLast": "Metro train",
     "subtitle": "Arrival times for the Madrid Metro.",
     "stationTitle": "METRO STATION",
     "filterLine": "Line {line}",
@@ -232,7 +232,7 @@ export const messages = {
     "shareManual": "Скопіюй це посилання, щоб поділитися.",
 
     "heroFirst": "Твій наступний",
-    "heroLast": "поїзд",
+    "heroLast": "поїзд метро",
     "subtitle": "Час прибуття поїздів у мадридському метро.",
     "stationTitle": "СТАНЦІЯ МЕТРО",
     "filterLine": "Лінія {line}",
@@ -306,7 +306,7 @@ export const messages = {
     "shareManual": "Скопируй эту ссылку, чтобы поделиться.",
 
     "heroFirst": "Твой следующий",
-    "heroLast": "поезд",
+    "heroLast": "поезд метро",
     "subtitle": "Время прибытия поездов в мадридском метро.",
     "stationTitle": "СТАНЦИЯ МЕТРО",
     "filterLine": "Линия {line}",
@@ -315,7 +315,7 @@ export const messages = {
     "noFilteredArrivals": "Нет поездов для отображения с выбранными фильтрами.",
     "departures": "Ближайшие поезда",
     "notLive": "НЕ ОБНОВЛЕНО",
-    "live": "LIVE",
+    "live": "ОНЛАЙН",
     "loading": "Получаем прогноз метро…",
     "updated": "ОБНОВЛЕНО",
     "refresh": "Обновить",

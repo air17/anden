@@ -80,7 +80,7 @@ test('direct number/name autocomplete works without the map, including ambiguous
  await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
  await expect(page.locator('#locate-stop')).toBeEnabled();await expect(page.locator('#bus-status')).toBeEmpty();await page.locator('#bus-selector').click();const q=page.getByRole('combobox',{name:'FIND A STOP'});
  await q.fill('2044');const choices=page.getByRole('option');await expect(choices.filter({hasText:'EMT'}).first()).toBeVisible();await expect(choices.filter({hasText:'Interurban'}).first()).toBeVisible();
- await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 2 stops');await expect(page).toHaveURL(/stop=hub-near-6_1040/);
+ await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('Stop group · 2 stops');await expect(page).toHaveURL(/stop=hub-near-6_1040/);
  await page.locator('#bus-selector').click();await q.fill('Interurban 2044');await choices.filter({hasText:'№ 2044'}).first().click();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
  await page.locator('#bus-selector').click();await q.fill('canovas del castillo');await expect(page.getByRole('option').filter({hasText:'№ 78'}).first()).toBeVisible();
  await q.fill('78');await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
@@ -102,7 +102,7 @@ test('mobile location groups equal-number co-located networks, no auto-selection
  const choices=modal.locator('.near-stop');expect(await choices.count()).toBeGreaterThan(2);
  await expect(choices.first()).toHaveAttribute('data-stop','hub-near-6_1040');await expect(choices.filter({hasText:'№ 2044'})).toHaveCount(0);
  await expect(choices.first().locator('.route-hint').first()).toContainText('→');expect(await choices.first().locator('.route-hint').count()).toBeLessThanOrEqual(3);
- await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.first().click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 2 stops');
+ await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.first().click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Stop group · 2 stops');
 });
 
 test('a lone stop opens directly after explicit geolocation',async({page,context})=>{
@@ -630,7 +630,7 @@ test('equal stop number 5380 opens a common board with both operators and preser
 
 test('Legazpi 3644 and both 3201 posts share one three-stop board',async({page})=>{
  await data(page);await page.goto('/bus/?stop=hub-near-6_3138');
- await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 3 stops');
+ await expect(page.locator('#stop-kind')).toHaveText('Stop group · 3 stops');
  await expect(page.locator('.hub-pin.selected svg')).toBeVisible();
  expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('rotate(110deg)');
  await page.locator('#bus-selector').click();await page.locator('#bus-search').fill('3201');
@@ -660,9 +660,43 @@ test('localized SEO landing URLs keep language, metadata, network and shared sto
  await expect(page).toHaveTitle('Bus de Madrid : horaires et prochains passages | Andén');
  await page.locator('#language-select').selectOption('auto');
  await expect(page).toHaveURL(/\/bus\/\?stop=6_510/);await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(page.locator('meta[name=description]')).toHaveAttribute('content',/Cuánto falta para el autobús/);
+ await expect(page.locator('meta[name=description]')).toHaveAttribute('content',/Check EMT and interurban bus arrival times/);
  for(const route of ['/es/metro/','/en/renfe/','/zh/bus/']){
   const res=await request.get(route);expect(res.ok()).toBe(true);expect(await res.text()).toContain(`rel="canonical" href="https://anden.air17.eu.org${route}"`);
  }
  const icon=await request.get('/icon-train-board-192.png');expect(icon.ok()).toBe(true);expect(icon.headers()['content-type']).toContain('image/png');
+});
+
+test('all six languages keep the public board title, heading and controls in the same language',async({page},info)=>{
+ test.skip(info.project.name==='legacy-map','Board copy is independent of the Leaflet engine.');
+ test.setTimeout(75_000);
+ await data(page);await page.route('https://fonts.**/*',r=>r.abort());await page.addInitScript(()=>localStorage.setItem('anden-bus-map','closed'));
+ const {boardMetadata}=await import('../public/search-copy.mjs'),{translateNetwork}=await import('../public/renfe-i18n.mjs'),{busIntro,dictionary}=await import('../public/bus/strings.mjs');
+ for(const l of ['es','en','fr','ru','uk','zh'])for(const net of ['metro','renfe','bus']){
+  const t=k=>translateNetwork(l,k,{},net),[title,desc]=boardMetadata(net,l);
+  await page.goto('/'+l+'/'+net+'/',{waitUntil:'domcontentloaded'});
+  await expect(page.locator('html')).toHaveAttribute('lang',l);await expect(page).toHaveTitle(title);
+  await expect(page.locator('meta[name=description]')).toHaveAttribute('content',desc);
+  await expect(page.locator('.brand')).toHaveAttribute('aria-label',t('home'));await expect(page.locator('.github-link')).toHaveAttribute('aria-label',t('githubLabel'));
+  await expect(page.locator('#site-guide-link')).toHaveAttribute('href','/api/guide/'+l+'/');
+  await expect(page.locator('#site-about-link')).toHaveAttribute('href','/'+l+'/about/');
+
+  const h=net==='bus'?busIntro[l][1]:t('heroLast');await expect(page.getByRole('heading',{level:1})).toContainText(h);
+  if(net==='bus'){await expect(page.locator('#near-close')).toHaveAttribute('aria-label',t('close'));await expect(page.locator('#bus-search')).toHaveAttribute('placeholder',dictionary(l).placeholder);}
+  else await expect(page.locator('#search')).toHaveAttribute('placeholder',t('searchPlaceholder'));
+ }
+});
+
+test('information links follow the adaptive language and open a usable source guide',async({page},info)=>{
+ test.skip(info.project.name==='legacy-map','Footer is independent of map engine.');
+ await data(page);await page.setViewportSize({width:320,height:780});await page.goto('/metro/');
+ await expect(page.locator('#site-about-link')).toHaveAttribute('href','/en/about/');
+ await page.locator('#language-select').selectOption('ru');
+ await expect(page.locator('#site-guide-link')).toHaveAttribute('href','/api/guide/ru/');
+ await expect(page.locator('#site-about-link')).toHaveAttribute('href','/ru/about/');
+ await page.locator('#site-about-link').click();
+ await expect(page).toHaveURL(/\/ru\/about\/$/);await expect(page.locator('html')).toHaveAttribute('lang','ru');
+ await expect(page.locator('.source-card')).toHaveCount(4);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await expect(page.locator('a[href="/api/guide/ru/"]')).toBeVisible();
 });

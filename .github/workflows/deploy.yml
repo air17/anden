@@ -124,6 +124,14 @@ jobs:
                 esac
                 echo "Verified public route $path"
               done
+              # Public discovery pages must also work through the reference proxy.
+              for locale in es en fr ru uk zh; do
+                for path in "/$locale/about/" "/api/guide/$locale/"; do
+                  curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$base$path?release=$GITHUB_SHA" > "${RUNNER_TEMP}/anden-route"
+                  grep -Fq "rel=\"canonical\" href=\"$base$path\"" "${RUNNER_TEMP}/anden-route"
+                  echo "Verified public route $path"
+                done
+              done
               exit 0
             fi
             sleep 12

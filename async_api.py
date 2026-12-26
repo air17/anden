@@ -142,10 +142,23 @@ def create_app(http):
     public_limit, admin_limit = Limiter(30,2), Limiter(24,2)
     admin_slots = asyncio.Semaphore(2)
     active = 0
+    from guide_pages import GuideStore, ALL_PATHS, PREFIX
+    guides=GuideStore()
+    guide_limit=Limiter(60,4)
+    guide_slots=asyncio.Semaphore(4)
+
+    async def guide(request):
+        if request.path not in ALL_PATHS:raise web.HTTPNotFound()
+        if not guide_limit.allow(client_ip(request),time.monotonic()) or guide_slots.locked():
+            return response(429,{'error':'Too many guide requests'},**{'Retry-After':'2'})
+        async with guide_slots:
+            data=await asyncio.to_thread(guides.get,request.path)
+        if data is None:raise web.HTTPGone()
+        return web.Response(body=data,content_type='text/html',charset='utf-8',headers={'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'})
 
     @web.middleware
     async def measure(request, handler):
-        if not request.path.startswith('/api/') or request.path=='/api/admin':
+        if not request.path.startswith('/api/') or request.path=='/api/admin' or request.path in ALL_PATHS:
             return await handler(request)
         start = time.monotonic()
         monitor.begin()
@@ -163,7 +176,7 @@ def create_app(http):
     @web.middleware
     async def protect(request, handler):
         nonlocal active
-        if request.path.startswith('/api/') or request.path=='/api':
+        if (request.path.startswith('/api/') or request.path=='/api') and request.path not in ALL_PATHS:
             admin = request.path=='/api/admin'
             if not (admin_limit if admin else public_limit).allow(client_ip(request),time.monotonic()):
                 return response(429,{'error':'Too many requests'},**{'Retry-After':'2'})
@@ -293,6 +306,7 @@ def create_app(http):
 
     app = web.Application(middlewares=[measure,protect],client_max_size=2048)
     app.cleanup_ctx.append(lifecycle)
+    app.router.add_get(PREFIX+'{tail:.*}',guide)
     for path in ('/api/incidents','/api/stations','/api/renfe/stations','/api/arrivals','/api/renfe/arrivals'):
         app.router.add_get(path,api)
     app.router.add_post('/api/admin',admin)

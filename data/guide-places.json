@@ -1,0 +1,5 @@
+{
+  "metro": {"sol":"627","legazpi":"539","hospital-12-de-octubre":"512","atocha":"432","chamartin":"461","nuevos-ministerios":"562","aeropuerto-t4":"406","linea-3":"L3","linea-6":"L6"},
+  "renfe": {"atocha":"18000","chamartin":"17000","sol":"18101","nuevos-ministerios":"18002","aeropuerto-t4":"98305"},
+  "bus": {"emt-5703":"6_785","emt-78":"6_510","interurbano-06669":"8_06669"}
+}
