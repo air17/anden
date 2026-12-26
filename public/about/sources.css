@@ -1,0 +1,17 @@
+/* A reading page within the same shell and palette as the three boards. */
+.about-page{max-width:820px}
+.about-page .about-intro{padding:32px 0 20px}
+.about-page h1{margin:0 0 10px;font:800 clamp(30px,6vw,43px)/1.12 Manrope,system-ui,sans-serif;letter-spacing:-.04em}
+.about-page h2{margin:0 0 7px;font:750 20px/1.24 Manrope,system-ui,sans-serif;letter-spacing:-.025em}
+.about-page p{margin:0;font-size:15px;line-height:1.58}
+.about-page .source-list{display:grid;gap:12px}
+.about-page .source-card{padding:19px 21px;border-radius:17px;border:1px solid var(--border);background:var(--night-surface,#fff);overflow-wrap:anywhere;min-width:0}
+.about-page .source-links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:7px}
+.about-page :is(.source-links,.source-note) a{color:var(--night-blue,#235b74);text-decoration:underline;text-underline-offset:.18em}
+.about-page .source-links a,.about-page .about-langs a{display:inline-flex;align-items:center;min-height:44px}
+.about-page .source-note{margin:24px 0 12px}
+.about-page .about-langs{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:0 12px}
+.about-page .about-langs a{color:var(--ink);font-size:13px}
+.about-page .about-langs a[aria-current=page]{font-weight:750;text-decoration:none}
+.about-page :focus-visible{outline:2px solid var(--night-blue,#235b74);outline-offset:2px}
+@media(max-width:380px){.about-page .source-card{padding:16px}}

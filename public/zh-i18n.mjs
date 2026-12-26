@@ -1,7 +1,7 @@
 // Mandarin Chinese, Simplified script. Keep official station names unchanged.
 export const zhMessages={
  share:'分享',installApp:'安装 Andén',shareLink:'链接',shareCopied:'链接已复制。',shareManual:'复制此链接即可分享。',
- heroFirst:'下一班',heroLast:'列车',subtitle:'马德里地铁列车到站时间。',
+ heroFirst:'下一班',heroLast:'地铁',subtitle:'马德里地铁列车到站时间。',
  stationTitle:'地铁站',filterLine:'{line} 号线',noSelectedLines:'请至少选择一条线路。',
  resetLineFilters:'重置：显示所有线路',noFilteredArrivals:'当前筛选条件下没有可显示的列车。',
  departures:'下一班列车',notLive:'未更新',live:'实时',loading:'正在查询到站时间…',
@@ -31,6 +31,7 @@ export const zhMessages={
 };
 
 export const zhRenfeMessages={
+  heroFirst:'下一班',heroLast:'近郊列车',departures:'即将发车的列车',firstTrain:'下一班列车',loading:'正在查询发车时间…',sourceLikelyClosed:'当前可能不是近郊铁路的运营时段。',
   renfeEstimated:'预计发车时间',
   backupTimetable:'仅显示时刻表，暂无实时预测。',
   backupSource:'备用数据源',
@@ -41,11 +42,11 @@ export const zhRenfeMessages={
   backupDirectInfo:'如果 Renfe 提供本站的发车预测，我们会直接显示该时间，不另加标记。',
   backupEstimatedInfo:'根据同一列车在其他车站的晚点情况或到达本站时的延误调整发车时间。',
   backupScheduledInfo:'发车时间尚未得到实时数据确认。',
-  backupLimits:'GPS 只能确认列车正在运营，不用于预测到站时间。我们只显示已确认的站台。',
- moreDirections:'再显示 {count} 个方向',fewerDirections:'收起更多方向',hiddenNearest:'隐藏方向中最近的列车将在 {minutes} 分钟后发车',unknownPlatform:'站台尚未公布',
- subtitle:'马德里 Cercanías 近郊列车的发车时间。',stationTitle:'Cercanías 车站',dialogTitle:'Cercanías 车站',
+  backupLimits:'GPS 只能确认列车正在运营，不用于预测到站时间。我们只显示已确认的发车股道。',
+ moreDirections:'再显示 {count} 个方向',fewerDirections:'收起更多方向',hiddenNearest:'隐藏方向中最近的列车将在 {minutes} 分钟后发车',unknownPlatform:'发车股道尚未公布',
+ subtitle:'马德里 Cercanías 近郊列车时刻表与发车时间。',stationTitle:'Cercanías 车站',dialogTitle:'Cercanías 车站',
  credit:'数据来源：Renfe',disclaimer:'发车时间可能变更。没有实时预测的列车会标注“按时刻表”。',
- searchPlaceholder:'例如 Atocha 或 Doce de Octubre',platform:'{platform} 站台',
+ searchPlaceholder:'例如 Atocha 或 Doce de Octubre',platform:'{platform} 号股道',
  noArrivals:'目前没有此站即将发车的列车信息。',noFilteredArrivals:'当前筛选条件下没有可显示的列车。',
  noSelectedLines:'请至少选择一条线路。',sourceFailed:'Cercanías 发车信息暂时不可用。',
  sourceFailedSaved:'Cercanías 发车信息暂时不可用。当前显示已保存的发车信息，可能已过期。',

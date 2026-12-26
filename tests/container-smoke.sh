@@ -64,6 +64,11 @@ with urlopen(base+'/api/bus/stops', timeout=3) as response:
     assert any(r[0] == '8_06669' for r in stops)
 with urlopen(base+'/renfe/', timeout=3) as response:
     assert response.headers.get_content_type() == 'text/html'
+for locale in ('es', 'en', 'fr', 'ru', 'uk', 'zh'):
+    for path in (f'/{locale}/about/',f'/api/guide/{locale}/'):
+        with urlopen(base+path, timeout=3) as response:
+            assert response.headers.get_content_type()=='text/html'
+            assert f'rel="canonical" href="https://anden.air17.eu.org{path}"'.encode() in response.read()
 PY
 # Stop via PID 1 so the application flushes its asynchronous usage writer.
 docker stop --time 15 "$name" >/dev/null

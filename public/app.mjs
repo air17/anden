@@ -1,4 +1,5 @@
-import {boardPath,seoLocale} from './seo-locale.mjs';
+import {localizeMetadata} from './search-copy.mjs';
+import {boardPath,seoLocale,localizeSiteInfo} from './seo-locale.mjs';
 import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=96';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
@@ -116,6 +117,7 @@ const timeLabel=minutes=>baseTimeLabel(minutes,lang);
 const $=id=>document.getElementById(id);
 function localizeStatic(){
 document.documentElement.lang=lang;
+localizeMetadata(document,network,lang);localizeSiteInfo(lang);
 installGuide?.localize(lang);
 for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
 for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));

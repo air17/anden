@@ -251,3 +251,8 @@
 #refresh[aria-busy=true] #refresh-icon,#bus-refresh[aria-busy=true]>svg{animation:spin .85s linear infinite}
 #refresh[aria-busy=true],#bus-refresh[aria-busy=true]{cursor:progress}
 @media(prefers-reduced-motion:reduce){#refresh[aria-busy=true] #refresh-icon,#bus-refresh[aria-busy=true]>svg{animation:none;opacity:.65}}
+
+/* Quiet, crawlable information links that wrap at phone widths. */
+.site-info-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 16px;margin:12px auto 0}
+.site-info-links a{display:inline-flex;align-items:center;min-height:32px;padding:4px 2px;color:var(--muted);font:500 12px/1.35 'DM Sans',system-ui,sans-serif;text-underline-offset:3px}
+.site-info-links a:hover,.site-info-links a:focus-visible{color:var(--ink)}

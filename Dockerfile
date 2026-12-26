@@ -15,6 +15,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY *.py ./
 COPY data/ data/
 COPY --from=assets /out/ public/
+# Offline fallback used before the first Madrid 09:00 catalogue refresh.
+RUN python guide_pages.py --seed
 COPY scripts/state_archive.py scripts/build_bus_catalogue.py scripts/
 RUN mkdir -p /requests /var/cache/anden-catalogues /var/cache/anden-gtfs \
     && mkdir -p /run/anden-proxy \

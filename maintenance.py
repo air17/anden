@@ -10,13 +10,17 @@ MADRID = ZoneInfo('Europe/Madrid')
 REQUESTS = Path('/requests')
 OUTPUT = {'gtfs': Path('/var/cache/anden-gtfs/legs.db'),
           'catalogues': Path('/var/cache/anden-catalogues/catalogues.json'),
+          'guides': Path('/var/cache/anden-catalogues/guide-pages.json'),
           'bus_catalogues': Path('/var/cache/anden-catalogues/bus-catalogue-status.json')}
-COMMAND = {'gtfs': ['renfe_directions.py'], 'catalogues': ['catalogue_update.py', '--publish'],
+COMMAND = {'guides': ['guide_pages.py'], 'gtfs': ['renfe_directions.py'], 'catalogues': ['catalogue_update.py', '--publish'],
            'bus_catalogues': ['bus_catalogue_update.py', '--publish']}
 
 
 def slot(job, now):
     day = now.astimezone(MADRID).replace(minute=15, second=0, microsecond=0)
+    if job=='guides':
+        nine=day.replace(hour=9,minute=0)
+        return nine if nine<=now else nine-timedelta(days=1)
     if job in ('catalogues','bus_catalogues'):
         monday = day.replace(hour=4,minute=45 if job=='bus_catalogues' else 15) - timedelta(days=day.weekday())
         return monday if monday <= now else monday - timedelta(days=7)
@@ -45,7 +49,7 @@ def execute(job):
 
 def tick(job, now):
     target = OUTPUT[job]
-    marker = target.parent / ('.last-bus-attempt' if job=='bus_catalogues' else '.last-attempt')
+    marker = target.parent / {'guides':'.last-guide-attempt','bus_catalogues':'.last-bus-attempt'}.get(job,'.last-attempt')
     request = REQUESTS / ('refresh-' + job)
     manual = str(request.lstat().st_mtime_ns) if request.is_file() and not request.is_symlink() else ''
     due = slot(job, now).timestamp()

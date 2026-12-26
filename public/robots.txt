@@ -1,3 +1,4 @@
 User-agent: *
 Disallow: /api/
+Allow: /api/guide/
 Sitemap: https://anden.air17.eu.org/sitemap.xml

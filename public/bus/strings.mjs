@@ -10,3 +10,23 @@ zh:['公交','马德里 · 公交','下一班公交车','搜索站点或在地�
 };
 export const languagesAvailable=Object.keys(languages);
 export function dictionary(lang){return {...Object.fromEntries(keys.map((k,i)=>[k,(languages[lang]||languages.en)[i]])),...(networkCopy[lang]||networkCopy.en)};}
+export const busIntro={
+ es:['Tu próximo','autobús','Horarios y próximas llegadas de autobuses EMT e interurbanos de Madrid.','Automático'],
+ en:['Your next','bus','Arrival times for Madrid buses.','Automatic'],
+ ru:['Твой следующий','автобус','Время прибытия автобусов в Мадриде.','Автоматически'],
+ fr:['Votre prochain','bus','Heures d’arrivée des bus de Madrid.','Automatique'],
+ uk:['Твій наступний','автобус','Час прибуття автобусів у Мадриді.','Автоматично'],
+ zh:['你的下一班','公交车','马德里公交车到站时间。','自动']
+};
+export const zoomText={
+ es:['Acercar','Alejar'],en:['Zoom in','Zoom out'],fr:['Zoom avant','Zoom arrière'],
+ ru:['Приблизить','Отдалить'],uk:['Наблизити','Віддалити'],zh:['放大','缩小']
+};
+export const mapControlText={
+ es:['Mostrar mapa','Ocultar mapa','Parada','Mi ubicación','Centrar en la parada seleccionada','Centrar en mi ubicación','Buscando tu ubicación…'],
+ en:['Show map','Hide map','Stop','My location','Center on selected stop','Center on my location','Finding your location…'],
+ ru:['Показать карту','Скрыть карту','Остановка','Где я','К выбранной остановке','К моему местоположению','Определяем местоположение…'],
+ fr:['Afficher la carte','Masquer la carte','Arrêt','Ma position','Centrer sur l’arrêt sélectionné','Centrer sur ma position','Recherche de votre position…'],
+ uk:['Показати карту','Сховати карту','Зупинка','Де я','До вибраної зупинки','До мого розташування','Визначаємо розташування…'],
+ zh:['显示地图','收起地图','所选站点','我的位置','定位到所选站点','定位到我的位置','正在获取位置…']
+};
