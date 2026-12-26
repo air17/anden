@@ -6,7 +6,10 @@ import {railMapCopy} from './copy.mjs';
 
 const upper=s=>String(s).toUpperCase();
 const lineOrder=(a,b)=>(a==='R'&&b.startsWith('ML')?-1:b==='R'&&a.startsWith('ML')?1:a.localeCompare(b,'en',{numeric:true}));
-const shown=id=>id.replace(/^(\d+)$/,'L$1').replace(/^C(\d+)([AB])$/,(_,n,a)=>'C'+n+a.toLowerCase());
+const shown=id=>id.replace(/^C(\d+)([AB])$/,(_,n,a)=>'C'+n+a.toLowerCase());
+// High-contrast map-only treatment of the gray official route colors.
+const outlined=id=>id==='6'||/^C8[AB]?$/.test(id);
+const mapColor=id=>outlined(id)?'#000000':lineColor(id);
 const valid=s=>s&&Number.isFinite(s.lat)&&Number.isFinite(s.lon);
 const positionKey=s=>valid(s)?[s.id,s.lat,s.lon].join(':'):null;
 const node=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
@@ -68,8 +71,11 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
   for(const id of ids){
    const active=!focusLine||id===focusLine;
    const opts={interactive:false,weight:active?4:2.5,opacity:active?.94:.22,smoothFactor:.5};
-   if(active)new (L().Polyline)(geom.lines[id],{...opts,color:'#ffffff',weight:6,opacity:.78}).addTo(paths);
-   const p=new (L().Polyline)(geom.lines[id],{...opts,color:lineColor(id)}).addTo(paths);
+   if(active){
+    const border=new (L().Polyline)(geom.lines[id],{...opts,color:'#ffffff',weight:outlined(id)?7:6,opacity:outlined(id)?1:.78}).addTo(paths);
+    if(outlined(id)&&border.getElement())border.getElement().dataset.railOutline=id;
+   }
+   const p=new (L().Polyline)(geom.lines[id],{...opts,color:mapColor(id),opacity:active&&outlined(id)?1:opts.opacity}).addTo(paths);
    const element=p.getElement();if(element)element.dataset.railLine=id;
   }
  }
@@ -89,7 +95,7 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
    const current=String(s.id)===sel;
    if(focusLine&&!codes.includes(focusLine)&&!current)continue;
    const size=current?19:zoom>=14?14:zoom>=11?10:7,hit=zoom>=12?Math.max(size,24):size;
-   const colors=codes.map(lineColor),key=String(s.id),signature=[current,size,...colors,s.lat,s.lon,s.name].join('|');
+   const colors=codes.map(mapColor),key=String(s.id),signature=[current,size,...colors,s.lat,s.lon,s.name].join('|');
    visible.add(key);
    const existing=drawn.get(key);
    if(existing?.signature===signature)continue;
@@ -128,7 +134,7 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
   legend.replaceChildren();
   for(const id of [null,...Object.keys(geom.lines).sort(lineOrder)]){
    const b=node('button',id?'line-badge':'rail-all');b.type='button';
-   if(id){b.dataset.line=id;applyLineColor(b,id);b.textContent=shown(id);}else b.textContent=text().all;
+   if(id){b.dataset.line=id;applyLineColor(b,id);if(outlined(id)){b.style.setProperty('--line','#000000');b.style.setProperty('--line-ink','#FFFFFF');}b.textContent=shown(id);}else b.textContent=text().all;
    b.setAttribute('aria-pressed',String(id===focusLine));b.addEventListener('click',()=>filter(id));legend.append(b);
   }
  }

@@ -27,6 +27,18 @@ for(const net of ['metro','renfe']){
    await expect(map).toHaveAttribute('data-leaflet-version',expected);
    await expect(map.locator('[data-rail-line]')).toHaveCount(net==='metro'?16:13);
    expect(requested.filter(p=>p.endsWith('-geometry.mjs')).length).toBe(1);
+   const darkRoutes=net==='metro'?['6']:['C8','C8A','C8B'];
+   for(const id of darkRoutes){
+    await expect(map.locator('[data-rail-line="'+id+'"]')).toHaveAttribute('stroke','#000000');
+    await expect(map.locator('[data-rail-outline="'+id+'"]')).toHaveAttribute('stroke','#ffffff');
+    await expect(map.locator('[data-rail-outline="'+id+'"]')).toHaveAttribute('stroke-width','7');
+    await expect(card.locator('button[data-line="'+id+'"]')).toHaveCSS('background-color','rgb(0, 0, 0)');
+   }
+   if(net==='metro'){
+    for(let n=1;n<=12;n++)await expect(card.locator('button[data-line="'+n+'"]')).toHaveText(String(n));
+    await expect(card.locator('button[data-line="ML1"]')).toHaveText('ML1');
+    await expect(card.locator('button[data-line="R"]')).toHaveText('R');
+   }
    const tiles=map.locator('.leaflet-tile-pane');
    const filters={light:'grayscale(1) brightness(1.04) contrast(0.84)',dark:'grayscale(1) contrast(0.84) brightness(0.7)'};
    await expect(tiles).toHaveCSS('filter',filters[scheme]);
