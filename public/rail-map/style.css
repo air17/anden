@@ -12,7 +12,8 @@
 .rail-map-position{background:#287bde;box-shadow:0 0 0 4px #397be52e}
 .rail-map-credit,.rail-map-message{margin:0;padding:7px 14px;font-size:11px;line-height:1.4;color:var(--night-secondary,#52636f)}
 .rail-map-credit a{color:inherit}.rail-map-message:empty{display:none}.rail-map-retry{margin:0 14px 8px}
-[data-theme=dark] .rail-map-canvas .leaflet-tile-pane{filter:brightness(.7) saturate(.72)}
+.rail-map-canvas .leaflet-tile-pane{filter:grayscale(1) brightness(1.04) contrast(.84)}
+[data-theme=dark] .rail-map-canvas .leaflet-tile-pane{filter:grayscale(1) contrast(.84) brightness(.70)}
 @media(prefers-reduced-motion:reduce){.rail-map-card>summary svg{transition:none}}
 
 .rail-map-pin{display:grid;place-items:center}

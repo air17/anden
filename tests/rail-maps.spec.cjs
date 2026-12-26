@@ -27,6 +27,15 @@ for(const net of ['metro','renfe']){
    await expect(map).toHaveAttribute('data-leaflet-version',expected);
    await expect(map.locator('[data-rail-line]')).toHaveCount(net==='metro'?16:13);
    expect(requested.filter(p=>p.endsWith('-geometry.mjs')).length).toBe(1);
+   const tiles=map.locator('.leaflet-tile-pane');
+   const filters={light:'grayscale(1) brightness(1.04) contrast(0.84)',dark:'grayscale(1) contrast(0.84) brightness(0.7)'};
+   await expect(tiles).toHaveCSS('filter',filters[scheme]);
+   await page.locator('#theme-select').selectOption(scheme==='dark'?'light':'dark');
+   await expect(tiles).toHaveCSS('filter',filters[scheme==='dark'?'light':'dark']);
+   await page.locator('#theme-select').selectOption(scheme);
+   await expect(tiles).toHaveCSS('filter',filters[scheme]);
+   for(const selector of ['.leaflet-map-pane','.leaflet-overlay-pane','.leaflet-marker-pane','.leaflet-control-container'])
+    await expect(map.locator(selector)).toHaveCSS('filter','none');
    const id=net==='metro'?'3':'C5';
    const line=card.locator('button[data-line="'+id+'"]');
    await line.click();await expect(line).toHaveAttribute('aria-pressed','true');

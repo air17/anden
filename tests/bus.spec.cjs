@@ -87,6 +87,18 @@ test('direct number/name autocomplete works without the map, including ambiguous
  await page.locator('#bus-selector').click();await q.fill('06669');await q.press('Enter');await expect(page.locator('#stop-name')).toHaveText('CTRA.M607-CIUDAD ESCOLAR');await expect(page.locator('#arrivals-list')).toContainText('INTERCAMBIADOR DE PLAZA CASTILLA');await expect(page.locator('#bus-map')).toHaveCount(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+test('bus basemap is muted without desaturating stop markers or controls',async({page},info)=>{
+ await data(page);await page.goto('/bus/?stop=6_510');
+ const map=page.locator('#bus-map');
+ const expected=info.project.name==='legacy-map'?'1.9.4':'2.0.0-beta.6';
+ await expect(map).toHaveAttribute('data-leaflet-version',expected);
+ for(const [scheme,filter] of [['light','saturate(0.25) brightness(1.05) contrast(0.9)'],['dark','saturate(0.25) brightness(0.7)']]){
+  await page.locator('#theme-select').selectOption(scheme);
+  await expect(map.locator('.leaflet-tile-pane')).toHaveCSS('filter',filter);
+  for(const selector of ['.leaflet-map-pane','.leaflet-overlay-pane','.leaflet-marker-pane','.leaflet-control-container','.bus-pin.selected'])
+   await expect(map.locator(selector)).toHaveCSS('filter','none');
+ }
+});
 test('map marker opens correct board and shared stop survives reload',async({page})=>{
  await data(page);await page.goto('/bus/?stop=6_510');
  const pin=page.locator('.bus-pin.selected');await expect(pin).toBeVisible();await pin.click();

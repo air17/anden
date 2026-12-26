@@ -53,3 +53,6 @@
 
 /* Per-arrival confirmation in combined boards and direct return to the hub. */
 .hub-row time>.schedule-icon{display:inline-block;width:14px;height:14px;color:var(--night-amber,#875b23);vertical-align:-2px;margin-right:5px}.parent-hub{display:inline-block;font-size:12px;font-weight:600;line-height:1.4;margin-top:3px;max-width:100%;overflow-wrap:anywhere}
+/* Keep markers and controls in their original colors. */
+#bus-map .leaflet-tile-pane{filter:saturate(.25) brightness(1.05) contrast(.9)}
+[data-theme=dark] #bus-map .leaflet-tile-pane{filter:saturate(.25) brightness(.70)}
