@@ -80,7 +80,8 @@ test('direct number/name autocomplete works without the map, including ambiguous
  await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
  await expect(page.locator('#locate-stop')).toBeEnabled();await expect(page.locator('#bus-status')).toBeEmpty();await page.locator('#bus-selector').click();const q=page.getByRole('combobox',{name:'FIND A STOP'});
  await q.fill('2044');const choices=page.getByRole('option');await expect(choices.filter({hasText:'EMT'}).first()).toBeVisible();await expect(choices.filter({hasText:'Interurban'}).first()).toBeVisible();
- await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.filter({hasText:'Interurban'}).first().click();await expect(page.locator('#stop-kind')).toContainText('2044');
+ await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 2 stops');await expect(page).toHaveURL(/stop=hub-near-6_1040/);
+ await page.locator('#bus-selector').click();await q.fill('Interurban 2044');await choices.filter({hasText:'№ 2044'}).first().click();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
  await page.locator('#bus-selector').click();await q.fill('canovas del castillo');await expect(page.getByRole('option').filter({hasText:'№ 78'}).first()).toBeVisible();
  await q.fill('78');await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
  await page.locator('#bus-selector').click();await q.fill('06669');await q.press('Enter');await expect(page.locator('#stop-name')).toHaveText('CTRA.M607-CIUDAD ESCOLAR');await expect(page.locator('#arrivals-list')).toContainText('INTERCAMBIADOR DE PLAZA CASTILLA');await expect(page.locator('#bus-map')).toHaveCount(1);
@@ -94,14 +95,14 @@ test('map marker opens correct board and shared stop survives reload',async({pag
  await page.locator('#directions summary').click();await expect(page.locator('#route-list li').first()).toBeVisible();
 });
 
-test('mobile location offers both co-located networks, no auto-selection until tapped',async({page,context})=>{
+test('mobile location groups equal-number co-located networks, no auto-selection until tapped',async({page,context})=>{
  await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:40.408341,longitude:-3.690488});
  await page.setViewportSize({width:390,height:780});await data(page);await page.goto('/bus/');
  await page.getByRole('button',{name:'Near me'}).click();const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
  const choices=modal.locator('.near-stop');expect(await choices.count()).toBeGreaterThan(2);
- await expect(choices.first()).toHaveAttribute('data-stop','6_1040');await expect(choices.nth(1)).toHaveAttribute('data-stop','8_2044');
+ await expect(choices.first()).toHaveAttribute('data-stop','hub-near-6_1040');await expect(choices.filter({hasText:'№ 2044'})).toHaveCount(0);
  await expect(choices.first().locator('.route-hint').first()).toContainText('→');expect(await choices.first().locator('.route-hint').count()).toBeLessThanOrEqual(3);
- await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.nth(1).click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
+ await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.first().click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 2 stops');
 });
 
 test('a lone stop opens directly after explicit geolocation',async({page,context})=>{
@@ -624,4 +625,18 @@ test('equal stop number 5380 opens a common board with both operators and preser
  await expect(page.locator('.hub-row .line.blue')).toBeVisible();await expect(page.locator('.hub-row .line.green')).toBeVisible();
  await expect(page.locator('.hub-row .schedule-icon')).toHaveCount(1);await expect(page.locator('#arrivals-list')).not.toContainText('CRTM time · unconfirmed');
  await page.goto('/bus/?stop=8_5380');await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 5380');await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop=hub-near-6_783');
+});
+
+
+test('Legazpi 3644 and both 3201 posts share one three-stop board',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=hub-near-6_3138');
+ await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 3 stops');
+ await expect(page.locator('.hub-pin.selected svg')).toBeVisible();
+ expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('rotate(110deg)');
+ await page.locator('#bus-selector').click();await page.locator('#bus-search').fill('3201');
+ await expect(page.locator('#bus-options').getByRole('option').first()).toContainText('3 stops');
+ await page.locator('#bus-search').press('Enter');await expect(page).toHaveURL(/stop=hub-near-6_3138/);
+ await page.goto('/bus/?stop=6_3138');await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop=hub-near-6_3138');
+ await page.goto('/bus/?stop=hub-near-6_1040');await expect(page.locator('#stop-kind')).toContainText('2 stops');
+ await expect(page.locator('.hub-pin.selected svg')).toBeVisible();expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('');
 });

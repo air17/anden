@@ -14,7 +14,11 @@ test('curated hubs all match real catalogue, unique codes and distinct physical 
  for(const g of groups){
   assert.ok(g.points.length<=10&&g.members.length<=10);
   assert.ok(g.points.every(s=>s.routes.length&&s.code&&owners.get(s.id)===g));
-  if(g.directional)assert.ok(g.points.every(a=>g.points.every(b=>a===b||distance(a.lat,a.lon,b.lat,b.lon)<=(areas.get(a.id)?.some(area=>areas.get(b.id)?.includes(area))?15:10)&&compatibleHeading(a,b,true))));
+  if(g.directional){
+   assert.ok(g.points.every(a=>g.points.every(b=>distance(a.lat,a.lon,b.lat,b.lon)<=(areas.get(a.id)?.some(area=>areas.get(b.id)?.includes(area))?25:20))));
+   if(g.bearing!==null)assert.ok(g.points.every(a=>!Number.isFinite(a.bearing)||g.points.every(b=>!Number.isFinite(b.bearing)||bearingDifference(a.bearing,b.bearing)<=60)));
+   assert.ok(g.points.every(a=>Number.isFinite(a.bearing)||g.points.some(b=>a.network!==b.network&&Number(a.code)===Number(b.code))));
+  }
   assert.equal(new Set(g.members.map(liveCode)).size,g.members.length);
   assert.ok(g.members.every(a=>g.members.every(b=>distance(a.lat,a.lon,b.lat,b.lon)<350)));
   assert.equal(display.filter(s=>s.id===g.id).length,1);
@@ -28,6 +32,9 @@ test('curated hubs all match real catalogue, unique codes and distinct physical 
  const north=owners.get('6_783');assert.equal(north,owners.get('8_5380'));assert.equal(north.bearing,346);
  assert.deepEqual(north.members.map(s=>liveCode(s)),['6_5380','8_5380']);
  assert.ok(retiredHubs.get('hub-hospital-12-octubre').includes(north));
+ const legazpi=owners.get('6_3138');assert.equal(legazpi,owners.get('6_5599'));assert.equal(legazpi,owners.get('8_3201'));
+ assert.deepEqual(legazpi.members.map(liveCode),['6_3644','6_3201','8_3201']);assert.equal(legazpi.bearing,110);
+ const oppositePair=owners.get('6_1040');assert.equal(oppositePair,owners.get('8_2044'));assert.equal(oppositePair.bearing,null);
 });
 test('Atocha, exact boarding posts, former hub search and links, geolocation',()=>{
  const stops=[...groups,...physical];
@@ -39,6 +46,7 @@ test('Atocha, exact boarding posts, former hub search and links, geolocation',()
  assert.ok(searchStops(stops,'Hospital 12 de Octubre').includes(hospital));
  assert.ok(searchStops(stops,'Hospital 12 de Octubre').includes(owners.get('6_783')));
  assert.equal(searchStops(stops,'5380')[0],owners.get('6_783'));
+ assert.equal(searchStops(stops,'3201')[0],owners.get('6_3138'));
  assert.ok(searchStops(stops,'5380').some(s=>s.id==='6_783'));
  assert.ok(searchStops(stops,'5380').some(s=>s.id==='8_5380'));
  assert.equal(searchStops(stops,'EMT 5380')[0].id,'6_783');
@@ -87,44 +95,46 @@ test('cancellation stops new post requests and progress',async()=>{
 test('same-heading microgroups respect exact distance, angle, unknown bearings and do not chain',()=>{
  const y=40.4,m=x=>y+x/6371000*180/Math.PI;
  const fixture=(id,meters,bearing)=>({id,network:id[0],code:id.slice(2),name:'Fixture',key:'fixture',lat:m(meters),lon:-3.7,bearing,routes:[['1','D']]});
- const a=fixture('6_1',0,359),b=fixture('8_2',9.5,1),c=fixture('6_3',19.4,1);
+ const a=fixture('6_1',0,359),b=fixture('8_2',19.5,1),c=fixture('6_3',39.4,1);
  const unknown=fixture('6_4',0,null),opposite=fixture('6_5',1,180),wide=fixture('8_6',1,40);
  const units=directionalUnits([c,unknown,opposite,b,a,wide]);
  const u=units.find(g=>g.includes(a));
  assert.deepEqual(u.map(x=>x.id),['6_1','8_2']);
  assert.ok(!u.includes(c)&&!u.includes(unknown)&&!u.includes(opposite)&&!u.includes(wide));
  assert.equal(bearingDifference(359,1),2);
- assert.equal(directionalUnits([a,fixture('8_9',10.01,0)]).length,2);
- assert.equal(directionalUnits([a,fixture('8_9',9.99,29)]).length,1);
- assert.equal(directionalUnits([a,fixture('8_9',9.99,30)]).length,2);
+ assert.equal(directionalUnits([a,fixture('8_9',20.01,0)]).length,2);
+ assert.equal(directionalUnits([a,fixture('8_9',19.99,29)]).length,1);
+ assert.equal(directionalUnits([a,fixture('8_9',19.99,30)]).length,2);
  const {groups:small}=buildHubs([a,b,c,unknown,opposite,wide],fold,[]);
  assert.equal(small.length,1);assert.equal(small[0].directional,true);assert.ok(bearingDifference(small[0].bearing,0)<=1);
 });
 
-test('former hub radius allows 15m only within the same footprint and does not chain',()=>{
+test('former hub radius allows 25m only within the same footprint and does not chain',()=>{
  const y=40.4,m=x=>y+x/6371000*180/Math.PI;
  const p=(id,meters,bearing=5)=>({id,network:id[0],code:id.slice(2),name:'Fixture',key:'fixture',lat:m(meters),lon:-3.7,bearing,routes:[['1','D']]});
- const a=p('6_1',0),b=p('8_2',14.99),c=p('8_3',29.5),opp=p('6_4',5,180);
+ const a=p('6_1',0),b=p('8_2',24.99),c=p('8_3',49.5),opp=p('6_4',5,180);
  const areas=new Map([[a.id,['old']],[b.id,['old']],[c.id,['old']],[opp.id,['old']]]);
  assert.equal(directionalUnits([a,b],areas).length,1);
- assert.equal(directionalUnits([a,p(b.id,15.01)],areas).length,2);
+ assert.equal(directionalUnits([a,p(b.id,25.01)],areas).length,2);
  assert.equal(directionalUnits([a,b],new Map([[a.id,['old']],[b.id,['other']]])).length,2);
  assert.equal(directionalUnits([a,b],new Map([[a.id,['old']]])).length,2);
  assert.deepEqual(directionalUnits([a,b,c,opp],areas).find(u=>u.includes(a)),[a,b]);
 });
 
-test('nearby equal printed numbers allow unknown headings but never known conflicts',()=>{
+test('nearby equal printed numbers ignore headings; unrelated groups need directional agreement',()=>{
  const y=40.4,m=x=>y+x/6371000*180/Math.PI;
  const p=(id,meters,bearing,code='5380')=>({id,network:id[0],code,name:'Fixture',key:'fixture',lat:m(meters),lon:-3.7,bearing,routes:[['1','D']]});
  const a=p('6_9',0,346),b=p('8_12',3.4,null),other=p('6_1',1,346,'22');
  const group=buildHubs([a,b,other],fold,[]).groups[0];
- assert.deepEqual(group.members.map(s=>s.id),['6_9','8_12']);assert.equal(group.bearing,346);
- assert.equal(directionalUnits([a,p(b.id,10.01,null)],new Map(),true).length,2);
+ assert.deepEqual(group.members.map(s=>s.id),['6_1','6_9','8_12']);assert.equal(group.bearing,346);
+ assert.equal(directionalUnits([a,p(b.id,20.01,null)],new Map(),true).length,2);
  const former=new Map([[a.id,['old']],[b.id,['old']]]);
- assert.equal(directionalUnits([a,p(b.id,14.99,null)],former,true).length,1);
- assert.equal(directionalUnits([a,p(b.id,15.01,null)],former,true).length,2);
- assert.equal(directionalUnits([a,p(b.id,3.4,166)],former,true).length,2);
- assert.equal(directionalUnits([a,p(b.id,3.4,17)],former,true).length,2);
+ assert.equal(directionalUnits([a,p(b.id,24.99,null)],former,true).length,1);
+ assert.equal(directionalUnits([a,p(b.id,25.01,null)],former,true).length,2);
+ assert.equal(directionalUnits([a,p(b.id,3.4,166)],former,true).length,1);
+ const conflicting=buildHubs([a,p(b.id,3.4,166),other],fold,[]).groups[0];
+ assert.equal(conflicting.members.length,2);assert.equal(conflicting.bearing,null);
+ assert.equal(directionalUnits([a,p(b.id,3.4,17)],former,true).length,1);
  assert.equal(directionalUnits([a,p(b.id,3.4,null,'999')],former,true).length,2);
  assert.equal(directionalUnits([a,p('6_12',3.4,null)],former,true).length,2);
  const unknown=buildHubs([p(a.id,0,null,'05380'),b],fold,[]).groups[0];
