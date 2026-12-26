@@ -29,6 +29,7 @@ COPY = {
 }
 NATIVE = {'es':'Español','en':'English','fr':'Français','ru':'Русский','uk':'Українська','zh':'简体中文'}
 PREFIX='/api/guide/'
+INFO_LINKS={'es':('Horario de servicio','Incidencias'),'en':('Operating hours','Service alerts'),'fr':('Horaires de service','Perturbations'),'ru':('Часы работы','Изменения движения'),'uk':('Години роботи','Зміни руху'),'zh':('运营时间','运营变更')}
 ABOUT = dict(es='Acerca de Andén y sus datos',en='About Andén and its data',fr='À propos d’Andén et de ses données',ru='Об Andén и источниках данных',uk='Про Andén та джерела даних',zh='关于 Andén 及其数据来源')
 # Same canvas, ink, surface and orange accent as the live boards. No framework, map or analytics.
 DARK='--canvas:#101b25;--surface:#1a2a37;--ink:#edf4f8;--edge:#354959;--accent:#ff906c;--button:#ff906c;--on:#101b25;color-scheme:dark'
@@ -65,6 +66,9 @@ def render(rail,orders,bus):
     slugs={n:{v:k for k,v in m.items()} for n,m in GUIDES.items()}
     for lang in LANGS:
         home,lines,stations,dests,go,intent,stop,transfer,adjacent,note,line,intro,regional=COPY[lang]
+        def extra(net):
+            labels=INFO_LINKS[lang]
+            return '<p>'+a(f'/{lang}/{net}/hours/',labels[0])+' · '+a(path(lang,net,'incidents'),labels[1])+'</p>'
         def frame(net,slug,title,desc,body):
             here=path(lang,net,slug)
             alternatives=''.join(f'<link rel="alternate" hreflang="{TAG.get(l,l)}" href="{ORIGIN}{path(l,net,slug)}">' for l in LANGS)
@@ -73,6 +77,7 @@ def render(rail,orders,bus):
             bread=a(board(lang,net or 'metro'),'Andén Madrid')+(' / '+a(path(lang),home) if net else '')
             brand=escape(title+(' · '+intent if net else '')+' | Andén Madrid')
             about=a(f'/{lang}/about/',ABOUT[lang])
+            if net:body+=extra(net)
             pages[here]=f'<!doctype html><html lang="{TAG.get(lang,lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{brand}</title><meta name="description" content="{escape(desc)}"><link rel="canonical" href="{ORIGIN}{here}">{alternatives}<link rel="icon" href="{ORIGIN}/icon-train-board-192.png"><script>{THEME_SCRIPT}</script><style>{STYLE}</style></head><body><main><header>{bread}</header><article>{body}</article><footer><p>{about}</p><nav>{nav}</nav></footer></main></body></html>'
         indices=[]
         for net,mapping in GUIDES.items():
@@ -97,7 +102,7 @@ def render(rail,orders,bus):
                     title=f'{name} · {NETWORK[net]}'
                     desc=f'{title}: '+', '.join(names[:3])+f'… {names[-1]}. {intent}.'
                     sections=section(stations,listing([rail_link(net,i) for i in ids],ordered=True))
-                    action=''
+                    action=a(board(lang,net),go,'jump')
                 elif net=='bus':
                     row=bus[sid]
                     operator='EMT' if sid.startswith('6_') else regional
@@ -134,7 +139,7 @@ def render(rail,orders,bus):
                 body=f'<p>{escape(NETWORK[net])}</p><h1>{escape(name)}</h1>'
                 if action:body+=action+f'<p><small>{escape(note)}</small></p>'
                 frame(net,slug,title,desc,body+sections)
-            indices.append(section(NETWORK[net],listing(items)))
+            indices.append(section(NETWORK[net],a(board(lang,net),go,'jump')+extra(net)+listing(items)))
         frame(None,None,home+' · Madrid',intro,'<h1>'+escape(home)+'</h1><p>'+escape(intro)+'</p>'+''.join(indices))
     return pages
 

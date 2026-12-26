@@ -126,7 +126,7 @@ jobs:
               done
               # Public discovery pages must also work through the reference proxy.
               for locale in es en fr ru uk zh; do
-                for path in "/$locale/about/" "/api/guide/$locale/"; do
+                for path in "/$locale/about/" "/api/guide/$locale/" "/$locale/metro/hours/" "/$locale/renfe/hours/" "/$locale/bus/hours/" "/api/guide/$locale/metro/incidents/" "/api/guide/$locale/renfe/incidents/" "/api/guide/$locale/bus/incidents/"; do
                   curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$base$path?release=$GITHUB_SHA" > "${RUNNER_TEMP}/anden-route"
                   grep -Fq "rel=\"canonical\" href=\"$base$path\"" "${RUNNER_TEMP}/anden-route"
                   echo "Verified public route $path"

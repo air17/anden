@@ -65,7 +65,7 @@ with urlopen(base+'/api/bus/stops', timeout=3) as response:
 with urlopen(base+'/renfe/', timeout=3) as response:
     assert response.headers.get_content_type() == 'text/html'
 for locale in ('es', 'en', 'fr', 'ru', 'uk', 'zh'):
-    for path in (f'/{locale}/about/',f'/api/guide/{locale}/'):
+    for path in (f'/{locale}/about/',f'/api/guide/{locale}/',*(f'/{locale}/{n}/hours/' for n in ('metro','renfe','bus')),*(f'/api/guide/{locale}/{n}/incidents/' for n in ('metro','renfe','bus'))):
         with urlopen(base+path, timeout=3) as response:
             assert response.headers.get_content_type()=='text/html'
             assert f'rel="canonical" href="https://anden.air17.eu.org{path}"'.encode() in response.read()

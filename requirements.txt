@@ -5,3 +5,6 @@ aiohttp>=3.13.4,<4
 pywebpush==2.5.0
 py-vapid==1.9.6
 http-ece==1.2.3
+
+# Official protobuf bindings for the licensed EMT service-alert feed.
+gtfs-realtime-bindings==3.0.0

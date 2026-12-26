@@ -1,0 +1,200 @@
+{
+  "es": {
+    "interface": [
+      "Abrir Andén",
+      "Incidencias actuales",
+      "Fuentes oficiales",
+      "Idioma",
+      "Otros horarios"
+    ],
+    "metro": [
+      "¿A qué hora abre y cierra el Metro de Madrid?",
+      "El horario habitual del Metro de Madrid es de 06:00 a 01:30 del día siguiente. Algunas estaciones tienen un horario más corto.",
+      "El último tren en tu estación",
+      "La hora de cierre de la red no es la hora de paso del último tren por tu andén. Antes de salir, comprueba la línea, el sentido y, si vas a hacer transbordo, el último enlace.",
+      "Cuando cambia el horario",
+      "En festivos especiales o por obras pueden cambiar la apertura de una estación o el horario de una línea. Consulta las incidencias del día antes de contar con el horario habitual."
+    ],
+    "renfe": [
+      "¿A qué hora empiezan y terminan los trenes de Cercanías Madrid?",
+      "El CRTM sitúa el horario general de Cercanías Madrid entre las 05:30 y las 23:30. El primer y el último tren dependen de la estación, el sentido y el día.",
+      "El primer o último tren de tu trayecto",
+      "Para viajar temprano o volver tarde, busca en Renfe el origen, el destino y la fecha. Una salida en el sentido contrario o un tren que termina antes de tu destino no te sirve.",
+      "Estación abierta no significa que haya tren",
+      "Por ejemplo, Renfe publica un horario de apertura de 06:00 a 01:30 para la estación de Sol. Eso no significa que salga un tren hacia tu destino a la 01:30."
+    ],
+    "bus": [
+      "¿A qué hora empiezan y terminan los autobuses de Madrid?",
+      "El CRTM da como referencia diurna las 06:00–23:30 tanto para los autobuses urbanos de EMT como para los interurbanos. Consulta la línea: no todas empiezan o terminan a la vez.",
+      "Autobuses azules de EMT",
+      "De noche circulan los búhos, identificados con la letra N. Para ir a Barajas, el Exprés Aeropuerto funciona las 24 horas; de noche su cabecera en el centro es Cibeles, no Atocha.",
+      "Autobuses verdes interurbanos",
+      "También hay líneas nocturnas interurbanas, pero no todos los trayectos tienen servicio de madrugada. Busca tu línea en el CRTM y comprueba el sentido y el tipo de día: laborable, sábado o festivo."
+    ]
+  },
+  "en": {
+    "interface": [
+      "Open Andén",
+      "Current service disruptions",
+      "Official sources",
+      "Language",
+      "Other service hours"
+    ],
+    "metro": [
+      "What time does the Madrid Metro open and close?",
+      "Madrid Metro usually runs from 06:00 to 01:30 the following morning. Some stations have shorter opening hours.",
+      "Catching the last train",
+      "The network’s closing time is not the time the last train reaches your platform. Check your line and direction, and allow time for the last connection if you need to change trains.",
+      "Exceptions to normal hours",
+      "Special holidays or engineering work may change a station’s opening time or a line’s hours. Check current disruptions before relying on the normal timetable."
+    ],
+    "renfe": [
+      "What time do Madrid Cercanías trains start and finish?",
+      "CRTM gives 05:30–23:30 as the general service window for Madrid Cercanías. Your first and last train depend on the station, direction and date.",
+      "Find your first or last train",
+      "Look up your origin, destination and travel date in Renfe’s timetable. Check that the train goes in the right direction and does not terminate before your stop.",
+      "An open station is not a departure",
+      "For example, Renfe lists Sol station as open from 06:00 to 01:30. That does not mean a train to your destination leaves at 01:30."
+    ],
+    "bus": [
+      "What time do buses in Madrid start and finish?",
+      "CRTM gives 06:00–23:30 as a general daytime guide for both EMT city buses and interurban buses. Individual routes start and finish at different times.",
+      "Blue EMT city buses",
+      "Overnight, look for the N routes, known as búhos. The Airport Express to Barajas runs 24 hours a day; its city-centre terminus at night is Cibeles, not Atocha.",
+      "Green interurban buses",
+      "Some interurban routes also run overnight, but not every destination has a night service. Check the route, direction and timetable for your day of travel: weekday, Saturday or holiday."
+    ]
+  },
+  "fr": {
+    "interface": [
+      "Ouvrir Andén",
+      "Perturbations en cours",
+      "Sources officielles",
+      "Langue",
+      "Autres horaires"
+    ],
+    "metro": [
+      "À quelle heure ouvre et ferme le métro de Madrid ?",
+      "Le métro de Madrid fonctionne habituellement de 06:00 à 01:30 le lendemain. Certaines stations ont des horaires plus restreints.",
+      "Prendre le dernier métro",
+      "L’heure de fermeture du réseau n’est pas l’heure de passage du dernier métro à votre station. Vérifiez la ligne, le sens et l’heure de votre dernière correspondance.",
+      "Horaires exceptionnels",
+      "Lors de certaines fêtes ou en cas de travaux, une station peut ouvrir plus tard ou une ligne fermer plus tôt. Consultez les perturbations du jour avant de partir."
+    ],
+    "renfe": [
+      "À quelle heure circulent les premiers et derniers trains de Cercanías Madrid ?",
+      "Le CRTM indique une plage générale de 05:30 à 23:30 pour les Cercanías de Madrid. Le premier et le dernier train varient selon la gare, le sens et la date.",
+      "Trouver son premier ou dernier train",
+      "Dans les horaires de Renfe, choisissez la gare de départ, la destination et la date. Vérifiez le sens du train et son terminus : il doit aller au moins jusqu’à votre arrêt.",
+      "Gare ouverte ne veut pas dire train en circulation",
+      "À titre d’exemple, Renfe indique que la gare de Sol ouvre de 06:00 à 01:30. Cela ne garantit pas un départ pour votre destination à 01:30."
+    ],
+    "bus": [
+      "À quelle heure circulent les bus de Madrid ?",
+      "Le CRTM donne 06:00–23:30 comme plage indicative de jour pour les bus urbains EMT et les bus interurbains. Les premiers et derniers départs varient selon la ligne.",
+      "Bus urbains bleus EMT",
+      "La nuit, cherchez les lignes N, appelées búhos. L’Exprés Aeropuerto circule 24 h sur 24 vers Barajas ; la nuit, son terminus en centre-ville est Cibeles, et non Atocha.",
+      "Bus interurbains verts",
+      "Certaines lignes interurbaines circulent aussi la nuit, mais pas vers toutes les destinations. Vérifiez la ligne, le sens et les horaires du jour concerné : jour ouvrable, samedi ou jour férié."
+    ]
+  },
+  "ru": {
+    "interface": [
+      "Открыть Andén",
+      "Изменения движения сейчас",
+      "Официальные источники",
+      "Язык",
+      "Часы работы другого транспорта"
+    ],
+    "metro": [
+      "Во сколько открывается и закрывается метро Мадрида?",
+      "Обычно метро Мадрида работает с 06:00 до 01:30 следующего дня. У некоторых станций часы работы короче.",
+      "Как не пропустить последний поезд",
+      "Время закрытия метро не совпадает со временем последнего поезда на каждой платформе. Проверь свою линию и направление, а если едешь с пересадкой, то и последний поезд на второй линии.",
+      "Когда часы работы меняются",
+      "В отдельные праздники или из-за работ станция может открыться позже, а линия закрыться раньше. Перед поездкой проверь актуальные изменения движения."
+    ],
+    "renfe": [
+      "Во сколько отправляются первые и последние электрички Cercanías в Мадриде?",
+      "CRTM указывает общий ориентир для Cercanías Madrid: с 05:30 до 23:30. Время первого и последнего поезда зависит от станции, направления и даты.",
+      "Как найти свой первый или последний поезд",
+      "В расписании Renfe укажи станцию отправления, назначения и дату. Проверь направление и конечную: не каждый поезд твоей линии доезжает до нужной станции.",
+      "Часы работы станции — не расписание поездов",
+      "Например, по данным Renfe станция Sol открыта с 06:00 до 01:30. Это не значит, что в 01:30 ещё будет электричка в нужном тебе направлении."
+    ],
+    "bus": [
+      "Во сколько начинают и заканчивают ходить автобусы Мадрида?",
+      "Для синих городских автобусов EMT и зелёных пригородных CRTM указывает общий дневной интервал 06:00–23:30. У каждого маршрута своё время первого и последнего рейса.",
+      "Синие городские автобусы EMT",
+      "Ночью ходят маршруты с буквой N, их называют búhos. Экспресс в аэропорт Барахас работает круглосуточно; ночью его конечная в центре — Cibeles, а не Atocha.",
+      "Зелёные пригородные автобусы",
+      "У пригородной сети тоже есть ночные маршруты, но не во все города. Проверь в CRTM номер линии, направление и расписание на нужный день: будний, субботу или праздничный."
+    ]
+  },
+  "uk": {
+    "interface": [
+      "Відкрити Andén",
+      "Поточні зміни руху",
+      "Офіційні джерела",
+      "Мова",
+      "Години роботи іншого транспорту"
+    ],
+    "metro": [
+      "О котрій годині відкривається та зачиняється метро Мадрида?",
+      "Зазвичай метро Мадрида працює з 06:00 до 01:30 наступного дня. Деякі станції мають коротші години роботи.",
+      "Як встигнути на останній поїзд",
+      "Час закриття метро не означає, що останній поїзд прибуде саме тоді на твою платформу. Перевір лінію, напрямок і час останньої пересадки.",
+      "Коли графік змінюється",
+      "У деякі свята або через ремонт станція може відкритися пізніше, а лінія завершити роботу раніше. Перед поїздкою перевір поточні зміни руху."
+    ],
+    "renfe": [
+      "О котрій відходять перші й останні поїзди Cercanías у Мадриді?",
+      "CRTM наводить загальні години роботи Cercanías Madrid: з 05:30 до 23:30. Час першого й останнього поїзда залежить від станції, напрямку та дати.",
+      "Як знайти свій перший або останній поїзд",
+      "У розкладі Renfe вибери станції відправлення та призначення і дату. Перевір напрямок і кінцеву станцію: не кожен поїзд цієї лінії доїжджає до твоєї зупинки.",
+      "Відчинена станція ще не означає, що є поїзд",
+      "Наприклад, за даними Renfe, станція Sol відчинена з 06:00 до 01:30. Це не гарантує, що о 01:30 ще буде поїзд у потрібному напрямку."
+    ],
+    "bus": [
+      "О котрій починають і закінчують курсувати автобуси Мадрида?",
+      "Для синіх міських автобусів EMT і зелених приміських CRTM наводить загальний денний інтервал 06:00–23:30. Кожен маршрут має власний розклад.",
+      "Сині міські автобуси EMT",
+      "Уночі шукай маршрути з літерою N, їх називають búhos. Експрес до аеропорту Барахас курсує цілодобово; вночі його кінцева в центрі — Cibeles, а не Atocha.",
+      "Зелені приміські автобуси",
+      "У приміській мережі теж є нічні маршрути, але не до всіх міст. Звір у CRTM номер маршруту, напрямок і розклад на потрібний день: будній, суботу або свято."
+    ]
+  },
+  "zh": {
+    "interface": [
+      "打开 Andén",
+      "当前运营变更",
+      "官方信息来源",
+      "语言",
+      "其他交通运营时间"
+    ],
+    "metro": [
+      "马德里地铁几点开始运营，几点收班？",
+      "马德里地铁通常从 06:00 运营至次日 01:30。部分车站的开放时间较短。",
+      "如何赶上末班车",
+      "全网收班时间不是末班车经过每个站台的时间。请确认线路和行车方向；如需换乘，还要查看下一条线路的末班车。",
+      "特殊运营时间",
+      "部分节假日或施工期间，车站可能推迟开放，线路也可能提前收班。出发前请查看当天的运营变更。"
+    ],
+    "renfe": [
+      "马德里 Cercanías 近郊列车的首末班车是几点？",
+      "CRTM 公布的马德里 Cercanías 一般运营时段为 05:30 至 23:30。具体首末班车取决于车站、行车方向和日期。",
+      "查询自己行程的首末班车",
+      "在 Renfe 时刻表中选好出发站、目的地和日期。确认列车方向及终点站，避免选到在目的地之前就终到的车次。",
+      "车站开放不代表一定有车",
+      "例如，Renfe 公布的 Sol 站开放时间为 06:00 至 01:30。这并不意味着 01:30 仍有列车前往你的目的地。"
+    ],
+    "bus": [
+      "马德里公交车几点发车、几点收班？",
+      "CRTM 公布的 EMT 市区公交和城际公交日间运营时段一般为 06:00 至 23:30。各条线路的首末班时间并不相同。",
+      "蓝色 EMT 市区公交",
+      "夜间可乘坐以 N 开头的线路，当地称为 búhos。前往巴拉哈斯机场的机场快线全天 24 小时运营；夜间市中心的终点站是 Cibeles，而不是 Atocha。",
+      "绿色城际公交",
+      "部分城际线路也有夜班车，但并非每个目的地都有夜间服务。请按线路、方向和出行日期查看工作日、周六或节假日的时刻表。"
+    ]
+  }
+}

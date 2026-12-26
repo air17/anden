@@ -23,7 +23,7 @@ const originalURL=new URL(location.href);
 const mapView=mapPanel({stops:()=>mapStops,select:s=>choose(s,true,true,'map'),cluster:items=>openPicker(items),bikeCredit:present=>{bikeData=present;$('bike-credit').hidden=!present;syncEMTCredit();},lang:()=>lang,labels:()=>label});
 function applyLang(){
  lang=pref==='auto'?chooseLanguage(navigator.languages?.length?navigator.languages:[navigator.language]):pref;
- label=dictionary(lang);localizeMetadata(document,'bus',lang);localizeSiteInfo(lang);
+ label=dictionary(lang);localizeMetadata(document,'bus',lang);localizeSiteInfo(lang,'bus');
  const [first,last,subtitle,auto]=busIntro[lang];
  $('bus-hero-first').textContent=first;$('bus-hero-last').textContent=last;$('bus-subtitle').textContent=subtitle;
  $('language-select').options[0].textContent=auto;document.documentElement.lang=lang;$('selector-label').textContent=bikeText(lang).stopLabel;

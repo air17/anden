@@ -7,23 +7,26 @@ export const boardPath=(network,lang)=>`/${seoLocale(lang)?lang+'/':''}${network
 // These are ordinary crawlable links in the initial document. On adaptive
 // board URLs, switch the destinations and labels to the language actually in use.
 const infoLabels={
- es:['Estaciones y paradas','Sobre Andén'],
- en:['Stations and stops','About Andén'],
- fr:['Stations et arrêts','À propos d’Andén'],
- ru:['Станции и остановки','Об Andén'],
- uk:['Станції та зупинки','Про Andén'],
- zh:['车站与公交站点','关于 Andén']
+ es:['Estaciones y paradas','Sobre Andén','Horario de servicio','Incidencias'],
+ en:['Stations and stops','About Andén','Operating hours','Service alerts'],
+ fr:['Stations et arrêts','À propos d’Andén','Horaires de service','Perturbations'],
+ ru:['Станции и остановки','Об Andén','Часы работы','Изменения движения'],
+ uk:['Станції та зупинки','Про Andén','Години роботи','Зміни руху'],
+ zh:['车站与公交站点','关于 Andén','运营时间','运营变更']
 };
-export function siteInfoLinks(lang){
+export const siteInfoIds=['site-guide-link','site-about-link','site-hours-link','site-incidents-link'];
+export function siteInfoLinks(lang,network='metro'){
  const l=seoLocale(lang)||'es';
  return [
   {href:'/api/guide/'+l+'/',label:infoLabels[l][0]},
-  {href:'/'+l+'/about/',label:infoLabels[l][1]}
+  {href:'/'+l+'/about/',label:infoLabels[l][1]},
+  {href:'/'+l+'/'+network+'/hours/',label:infoLabels[l][2]},
+  {href:'/api/guide/'+l+'/'+network+'/incidents/',label:infoLabels[l][3]}
  ];
 }
-export function localizeSiteInfo(lang,root=document){
- const links=siteInfoLinks(lang);
- for(const [i,id] of ['site-guide-link','site-about-link'].entries()){
+export function localizeSiteInfo(lang,network,root=document){
+ const links=siteInfoLinks(lang,network);
+ for(const [i,id] of siteInfoIds.entries()){
   const a=root.getElementById(id);if(!a)continue;
   a.href=links[i].href;a.textContent=links[i].label;
  }

@@ -680,6 +680,9 @@ test('all six languages keep the public board title, heading and controls in the
   await expect(page.locator('.brand')).toHaveAttribute('aria-label',t('home'));await expect(page.locator('.github-link')).toHaveAttribute('aria-label',t('githubLabel'));
   await expect(page.locator('#site-guide-link')).toHaveAttribute('href','/api/guide/'+l+'/');
   await expect(page.locator('#site-about-link')).toHaveAttribute('href','/'+l+'/about/');
+  await expect(page.locator('#site-hours-link')).toHaveAttribute('href','/'+l+'/'+net+'/hours/');
+  await expect(page.locator('#site-incidents-link')).toHaveAttribute('href','/api/guide/'+l+'/'+net+'/incidents/');
+
 
   const h=net==='bus'?busIntro[l][1]:t('heroLast');await expect(page.getByRole('heading',{level:1})).toContainText(h);
   if(net==='bus'){await expect(page.locator('#near-close')).toHaveAttribute('aria-label',t('close'));await expect(page.locator('#bus-search')).toHaveAttribute('placeholder',dictionary(l).placeholder);}
