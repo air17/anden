@@ -2,3 +2,4 @@ User-agent: *
 Disallow: /api/
 Allow: /api/guide/
 Sitemap: https://anden.air17.eu.org/sitemap.xml
+Sitemap: https://anden.air17.eu.org/api/guide/bus-intervals-sitemap.xml

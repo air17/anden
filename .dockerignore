@@ -9,6 +9,7 @@ compare_rail.py
 data/*
 !data/*.json
 !data/bus-catalogue.json.gz
+!data/bus-intervals.json.gz
 !public/
 !public/**
 **/.env*

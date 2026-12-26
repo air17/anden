@@ -405,6 +405,32 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path.startswith('/api/guide/'):
             from guide_pages import GuideStore, ALL_PATHS
             from incident_guides import IncidentGuides, PATHS as INCIDENT_PATHS
+            from renfe_timetable import ScheduledBoards, ALL_PATHS as TIMETABLE_PATHS
+            from bus_interval_pages import IntervalStore, is_interval_path
+            if is_interval_path(parsed.path):
+                if not hasattr(self.server,'intervals'):self.server.intervals=IntervalStore()
+                status,content_type,data=self.server.intervals.response(parsed.path)
+                self.send_response(status)
+                self.send_header('Content-Type',content_type+'; charset=utf-8')
+                self.send_header('Content-Length',str(len(data)))
+                self.send_header('Cache-Control','public, max-age=300' if status==200 else 'no-store')
+                if status==503:self.send_header('Retry-After','60')
+                self.end_headers()
+                if self.command!='HEAD':self.wfile.write(data)
+                return
+            if parsed.path in TIMETABLE_PATHS:
+                dates=parse_qs(parsed.query,keep_blank_values=True).get('date',[])
+                if len(dates)>1:return self.send_error(400)
+                if not hasattr(self.server,'timetables'):self.server.timetables=ScheduledBoards()
+                status,data=self.server.timetables.get(parsed.path,dates[0] if dates else None)
+                self.send_response(status)
+                self.send_header('Content-Type','text/html; charset=utf-8')
+                self.send_header('Content-Length',str(len(data)))
+                self.send_header('Cache-Control','public, max-age=60' if status==200 else 'no-store')
+                if status==503:self.send_header('Retry-After','60')
+                self.end_headers()
+                if self.command!='HEAD':self.wfile.write(data)
+                return
             dynamic=parsed.path in INCIDENT_PATHS
             if dynamic:
                 if not hasattr(self.server,'incident_guides'):self.server.incident_guides=IncidentGuides(self.server)
