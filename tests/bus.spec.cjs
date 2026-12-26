@@ -640,3 +640,29 @@ test('Legazpi 3644 and both 3201 posts share one three-stop board',async({page})
  await page.goto('/bus/?stop=hub-near-6_1040');await expect(page.locator('#stop-kind')).toContainText('2 stops');
  await expect(page.locator('.hub-pin.selected svg')).toBeVisible();expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('');
 });
+
+test('localized SEO landing URLs keep language, metadata, network and shared stop',async({page,request})=>{
+ await data(page);
+ // The browser prefers English, but a specific search result must open in its own language.
+ await page.goto('/ru/metro/?station=410');
+ await expect(page.locator('html')).toHaveAttribute('lang','ru');
+ await expect(page).toHaveTitle('Метро Мадрида: расписание и ближайшие поезда | Andén');
+ await expect(page.locator('#station-name')).toHaveText('Almendrales');
+ await page.locator('.network-nav a[href="/ru/renfe/"]').click();
+ await expect(page).toHaveURL(/\/ru\/renfe\/$/);await expect(page.locator('html')).toHaveAttribute('lang','ru');
+ await expect(page).toHaveTitle('Cercanías Мадрид: расписание электричек | Andén');
+ await page.goto('/ru/bus/?stop=6_510');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
+ await expect(page.locator('html')).toHaveAttribute('lang','ru');
+ await expect(page).toHaveTitle('Автобусы Мадрида: расписание и время прибытия | Andén');
+ await page.locator('#language-select').selectOption('fr');
+ await expect(page).toHaveURL(/\/fr\/bus\/\?stop=6_510/);await expect(page.locator('html')).toHaveAttribute('lang','fr');
+ await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
+ await expect(page).toHaveTitle('Bus de Madrid : horaires et prochains passages | Andén');
+ await page.locator('#language-select').selectOption('auto');
+ await expect(page).toHaveURL(/\/bus\/\?stop=6_510/);await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await expect(page.locator('meta[name=description]')).toHaveAttribute('content',/Cuánto falta para el autobús/);
+ for(const route of ['/es/metro/','/en/renfe/','/zh/bus/']){
+  const res=await request.get(route);expect(res.ok()).toBe(true);expect(await res.text()).toContain(`rel="canonical" href="https://anden.air17.eu.org${route}"`);
+ }
+ const icon=await request.get('/icon-train-board-192.png');expect(icon.ok()).toBe(true);expect(icon.headers()['content-type']).toContain('image/png');
+});

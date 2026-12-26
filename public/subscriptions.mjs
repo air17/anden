@@ -1,3 +1,4 @@
+import {boardPath} from './seo-locale.mjs';
 import {subscriptionWords} from './subscription-i18n.mjs?v=96';
 import {iosPushExplanation} from './install-ios.mjs?v=96';
 import {applyLineColor} from './line-colors.mjs?v=47';
@@ -263,7 +264,7 @@ export function initSubscriptions({network,selected,language,select,ios=null,isH
    const row=element('div','subscriptions-row'+(id===key?' is-current':''));let name;
    if(watch.network===network)name=rowButton('',()=>closeDrawer(()=>select(watch)),'subscriptions-station');
    else {
-    name=element('a','subscriptions-station');name.href=(watch.network==='renfe'?'/renfe/':'/metro/')+'?station='+encodeURIComponent(watch.id);
+    name=element('a','subscriptions-station');name.href=boardPath(watch.network,document.documentElement.dataset.seoLanguage)+'?station='+encodeURIComponent(watch.id);
     name.addEventListener('click',event=>{
      if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
      event.preventDefault();const href=name.href;closeDrawer(()=>location.assign(href));

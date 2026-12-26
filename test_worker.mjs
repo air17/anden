@@ -97,3 +97,9 @@ test('legacy host cache can open the Metro alias from its cached root',async()=>
  let response;handle({request:{url:'https://anden.test/metro/',method:'GET',mode:'navigate'},respondWith:p=>{response=p;}});
  assert.equal(await (await response).text(),'metro shell');assert.ok(matched.includes('/'));
 });
+
+test('localized rail navigation falls back to the correct localized shell',async()=>{
+ const app=worker();assert.equal(await (await app.request('/fr/renfe/?station=35702')).text(),'cached shell');
+ assert.deepEqual(app.matched,['/fr/renfe/']);
+ assert.equal(app.request('/fr/bus/'),undefined);
+});
