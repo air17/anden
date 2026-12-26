@@ -117,8 +117,10 @@ def _name(sid):
 class ScheduledBoards:
     """Atomic index fingerprint and Madrid date key. Bounded language-neutral
     day snapshots, small HTML LRU and a negative cache for unavailable indexes."""
-    def __init__(self,index=INDEX,clock=None):
-        self.index=Path(index);self.clock=clock or (lambda:datetime.now(MADRID))
+    def __init__(self,index=None,clock=None):
+        self.index=Path(INDEX if index is None else index);self.clock=clock or (lambda:datetime.now(MADRID))
+        from renfe_planned_cache import PlannedCache
+        self.fallback=PlannedCache() if index is None else None
         self.lock=RLock();self.version=None;self.days=OrderedDict();self.html=OrderedDict();self.nbytes=0
 
     def get(self,url,date=None):
@@ -135,7 +137,7 @@ class ScheduledBoards:
             try:
                 st=self.index.stat();sig=st.st_dev,st.st_ino,st.st_mtime_ns,st.st_size
             except OSError:sig=None
-            revision=(sig,today)
+            revision=(sig,today,self.fallback.signature() if self.fallback is not None else None)
             if revision!=self.version:
                 self.version=revision;self.days.clear();self.html.clear();self.nbytes=0
             key=(url,day,date is not None)
@@ -148,6 +150,7 @@ class ScheduledBoards:
             if day not in self.days or self.days[day][0]<=now:
                 try:facts=_read(self.index,day) if sig else None
                 except (sqlite3.Error,OSError,ValueError,TypeError,OverflowError):facts=None
+                if facts is None and self.fallback is not None:facts=self.fallback.facts(day)
                 self.days[day]=(float('inf') if facts else now+45,facts)
                 self.days.move_to_end(day)
                 if len(self.days)>4:self.days.popitem(last=False)

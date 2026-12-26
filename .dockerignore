@@ -10,6 +10,7 @@ data/*
 !data/*.json
 !data/bus-catalogue.json.gz
 !data/bus-intervals.json.gz
+!data/renfe-planned.json.gz
 !public/
 !public/**
 **/.env*

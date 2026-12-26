@@ -86,13 +86,16 @@ try:
         assert len(ET.fromstring(reply.read()))>1000
 except HTTPError as exc:
     assert exc.code==503
-# No GTFS is mounted in this isolated container. A station timetable must
-# report temporary absence and link to Andén, not invent train times.
+# No live GTFS is mounted. A current, packaged official plan must still work;
+# after its exact date range expires, do not manufacture a schedule.
+from renfe_planned_cache import PlannedCache,today
+valid=PlannedCache().facts(today()) is not None
 try:
-    urlopen(base+'/api/guide/es/renfe/timetable/station/18000/',timeout=3)
-    raise AssertionError('Expected absence of GTFS')
+    with urlopen(base+'/api/guide/es/renfe/timetable/station/18000/',timeout=3) as reply:
+        body=reply.read()
+        assert valid and b'station=18000' in body and b'noindex' not in body
 except HTTPError as exc:
-    assert exc.code==503 and b'noindex' in exc.read()
+    assert not valid and exc.code==503 and b'noindex' in exc.read()
 PY
 # Stop via PID 1 so the application flushes its asynchronous usage writer.
 docker stop --time 15 "$name" >/dev/null

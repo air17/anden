@@ -11,10 +11,11 @@ REQUESTS = Path('/requests')
 OUTPUT = {'gtfs': Path('/var/cache/anden-gtfs/legs.db'),
           'catalogues': Path('/var/cache/anden-catalogues/catalogues.json'),
           'guides': Path('/var/cache/anden-catalogues/guide-pages.json'),
+          'rail_plans': Path('/var/cache/anden-catalogues/renfe-planned.json.gz'),
           'bus_incidents': Path('/var/cache/anden-catalogues/bus-incidents.json'),
           'bus_intervals': Path('/var/cache/anden-catalogues/bus-intervals.json.gz'),
           'bus_catalogues': Path('/var/cache/anden-catalogues/bus-catalogue-status.json')}
-COMMAND = {'bus_intervals': ['bus_intervals.py', '--publish'], 'bus_incidents': ['bus_incident_feed.py'], 'guides': ['guide_pages.py'], 'gtfs': ['renfe_directions.py'], 'catalogues': ['catalogue_update.py', '--publish'],
+COMMAND = {'rail_plans': ['renfe_planned_cache.py', '--publish'], 'bus_intervals': ['bus_intervals.py', '--publish'], 'bus_incidents': ['bus_incident_feed.py'], 'guides': ['guide_pages.py'], 'gtfs': ['renfe_directions.py'], 'catalogues': ['catalogue_update.py', '--publish'],
            'bus_catalogues': ['bus_catalogue_update.py', '--publish']}
 
 
@@ -22,7 +23,7 @@ def slot(job, now):
     if job=='bus_incidents':
         return now.astimezone(MADRID).replace(minute=now.astimezone(MADRID).minute//15*15,second=0,microsecond=0)
     day = now.astimezone(MADRID).replace(minute=15, second=0, microsecond=0)
-    if job=='guides':
+    if job in ('guides','rail_plans'):
         nine=day.replace(hour=9,minute=0)
         return nine if nine<=now else nine-timedelta(days=1)
     if job in ('catalogues','bus_catalogues','bus_intervals'):
@@ -54,7 +55,7 @@ def execute(job):
 
 def tick(job, now):
     target = OUTPUT[job]
-    marker = target.parent / {'guides':'.last-guide-attempt','bus_catalogues':'.last-bus-attempt','bus_incidents':'.last-bus-incidents-attempt','bus_intervals':'.last-bus-interval-attempt'}.get(job,'.last-attempt')
+    marker = target.parent / {'guides':'.last-guide-attempt','rail_plans':'.last-rail-plans-attempt','bus_catalogues':'.last-bus-attempt','bus_incidents':'.last-bus-incidents-attempt','bus_intervals':'.last-bus-interval-attempt'}.get(job,'.last-attempt')
     request = REQUESTS / ('refresh-' + job)
     manual = str(request.lstat().st_mtime_ns) if request.is_file() and not request.is_symlink() else ''
     due = slot(job, now).timestamp()
