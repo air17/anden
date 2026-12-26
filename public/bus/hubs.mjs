@@ -26,8 +26,8 @@ export const hubDefinitions=[
  ["torrejon","Torrejón de Ardoz – Plaza de España",["Estación Torrejón","Terminal Plaza de España"],["8_07430","8_15082","8_15084","8_15442","8_20266"]]
 ];
 
-// A same-direction microgroup requires recorded outgoing bearings, not
-// guessed names. Complete-link constraints prevent chaining A–B–C past 10m.
+// Complete-link spatial groups use known headings, with a special case for
+// nearby EMT/regional posts that share the same printed stop number.
 import {distance} from './model.mjs';
 export const MAX_HUB_POSTS=10,POST_RADIUS=10,FORMER_HUB_RADIUS=15,MAX_BEARING_DELTA=30;
 const meters=(a,b)=>distance(a.lat,a.lon,b.lat,b.lon);
@@ -36,34 +36,57 @@ const eligible=s=>!!s.code&&s.routes.length>0;
 const keyOf=s=>s.network+'_'+s.code;
 const hasBearing=s=>Number.isFinite(s.bearing);
 const radiusFor=(a,b,areas)=>areas.get(a.id)?.some(area=>areas.get(b.id)?.includes(area))?FORMER_HUB_RADIUS:POST_RADIUS;
-const canJoin=(s,unit,areas)=>unit.length<MAX_HUB_POSTS&&unit.every(p=>meters(s,p)<=radiusFor(s,p,areas)&&bearingDifference(s.bearing,p.bearing)<=MAX_BEARING_DELTA);
 const ordered=(a,b)=>a.id===b.id?0:a.id<b.id?-1:1;
-export function directionalUnits(physical,areas=new Map()){
+const sameNumber=(a,b)=>a.network!==b.network&&/^\d+$/.test(a.code)&&/^\d+$/.test(b.code)&&Number(a.code)===Number(b.code);
+export function compatibleHeading(a,b,sharedNumbers=false){
+ // Actual conflicting headings always win over shared-number evidence.
+ if(hasBearing(a)&&hasBearing(b))return bearingDifference(a.bearing,b.bearing)<=MAX_BEARING_DELTA;
+ return sharedNumbers&&sameNumber(a,b);
+}
+const compatible=(a,b,areas,sharedNumbers)=>meters(a,b)<=radiusFor(a,b,areas)&&compatibleHeading(a,b,sharedNumbers);
+function seedUnits(physical,areas,sharedNumbers){
+ const orderedStops=[...physical].sort(ordered);
+ if(!sharedNumbers)return orderedStops.map(s=>[s]);
+ // Pair equal printed numbers across the two networks first, so an unrelated
+ // nearby group cannot consume one of the two physical boarding posts.
+ const byNumber=new Map(),candidates=[];
+ for(const s of orderedStops){
+  if(!eligible(s)||!/^\d+$/.test(s.code))continue;
+  const key=Number(s.code),list=byNumber.get(key)||[];
+  for(const a of list)if(sameNumber(a,s)&&compatible(a,s,areas,true))candidates.push({a,b:s,d:meters(a,s)});
+  list.push(s);byNumber.set(key,list);
+ }
+ candidates.sort((a,b)=>a.d-b.d||ordered(a.a,b.a)||ordered(a.b,b.b));
+ const used=new Set(),pairs=[];
+ for(const {a,b} of candidates){if(used.has(a.id)||used.has(b.id))continue;used.add(a.id);used.add(b.id);pairs.push([a,b].sort(ordered));}
+ return [...pairs,...orderedStops.filter(s=>!used.has(s.id)).map(s=>[s])];
+}
+export function directionalUnits(physical,areas=new Map(),sharedNumbers=false){
  // Grid only accelerates candidate discovery; exact haversine and angular
  // checks determine every member. Cell is wider than 15m within Madrid.
  const cells=new Map(),units=[];
  const indices=s=>[Math.floor(s.lat*111195/18),Math.floor(s.lon*85000/18)];
- for(const s of [...physical].sort(ordered)){
-  let best=null,bestDist=Infinity;
-  if(eligible(s)&&hasBearing(s)){
+ for(const seed of seedUnits(physical,areas,sharedNumbers)){
+  const s=seed[0];let best=null,bestDist=Infinity;
+  if(seed.every(p=>eligible(p)&&(hasBearing(p)||sharedNumbers))){
    const [y,x]=indices(s);
    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     for(const unit of cells.get((y+dy)+':'+(x+dx))||[]){
-     if(!canJoin(s,unit,areas))continue;
+     if(unit.length+seed.length>MAX_HUB_POSTS||!seed.every(a=>unit.every(b=>compatible(a,b,areas,sharedNumbers))))continue;
      const d=meters(s,unit[0]);
      if(d<bestDist||(d===bestDist&&ordered(unit[0],best[0])<0)){best=unit;bestDist=d;}
     }
    }
    if(!best){
-    best=[s];units.push(best);
+    best=[...seed];units.push(best);
     const k=y+':'+x;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(best);
     continue;
    }
-   best.push(s);continue;
+   best.push(...seed);continue;
   }
-  units.push([s]);
+  units.push([...seed]);
  }
- return units;
+ return units.map(unit=>unit.sort(ordered));
 }
 const uniqueBoards=members=>[...new Map(members.map(s=>[keyOf(s),s])).values()];
 function center(members){
@@ -72,7 +95,8 @@ function center(members){
  return [...members].sort((a,b)=>members.reduce((n,x)=>n+meters(a,x)-meters(b,x),0)||ordered(a,b))[0];
 }
 function meanBearing(members){
- const radians=members.map(s=>s.bearing*Math.PI/180);
+ const radians=members.filter(hasBearing).map(s=>s.bearing*Math.PI/180);
+ if(!radians.length)return null;
  return (Math.round(Math.atan2(radians.reduce((n,x)=>n+Math.sin(x),0),radians.reduce((n,x)=>n+Math.cos(x),0))*180/Math.PI)+360)%360;
 }
 function makeHub(id,name,aliases,points,fold,directional=false){
@@ -119,7 +143,7 @@ export function buildHubs(physical,fold,definitions=hubDefinitions){
    s.formerAliases=[...new Set([...(s.formerAliases||[]),name,...aliases].map(fold))];
   }
  }
- for(const unit of directionalUnits(physical.filter(s=>!owners.has(s.id)),areas)){
+ for(const unit of directionalUnits(physical.filter(s=>!owners.has(s.id)),areas,true)){
   if(unit.length<2||uniqueBoards(unit).length<2)continue;
   // Names remain the real named stop; exact numeric search is still possible.
   const primary=[...unit].sort((a,b)=>b.routes.length-a.routes.length||ordered(a,b))[0];

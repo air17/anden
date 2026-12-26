@@ -2,7 +2,7 @@ import {initSubscriptions} from '../subscriptions.mjs?v=99';
 import {chooseLanguage,translate} from '../i18n.mjs?v=41';
 import {iosPlatform,iosInstallGuide} from '../install-ios.mjs?v=96';
 import {dictionary,languagesAvailable as langs} from './strings.mjs';
-import {parseStops,searchStops,nearby,liveCode,topDirections,initialStop,fold} from './model.mjs';
+import {parseStops,searchStops,nearby,liveCode,topDirections,initialStop,stopById,fold} from './model.mjs';
 import {bikeText} from './bike-copy.mjs';
 import {mapPanel} from './map-ui.mjs';
 import {buildHubs,collapseNearby,collectHub} from './hubs.mjs';
@@ -83,7 +83,8 @@ $('bus-search').addEventListener('keydown',e=>{
  if(e.key==='Escape'){hide();clearSearchStatus();return;}
  if(!results.length)return;
  if(e.key==='Enter'){e.preventDefault();const n=Number($('bus-search').value);const exact=/^\d+$/.test($('bus-search').value.trim())?results.filter(s=>s.code&&Number(s.code)===n):[];
-  if(active>=0)chooseFromPicker(results[active]);else if(results.length===1||exact.length===1)chooseFromPicker(exact[0]||results[0]);return;}
+  const shared=results.filter(s=>s.directional&&s.members&&exact.length>1&&exact.every(p=>p.hubId===s.id));
+  if(active>=0)chooseFromPicker(results[active]);else if(shared.length===1)chooseFromPicker(shared[0]);else if(results.length===1||exact.length===1)chooseFromPicker(exact[0]||results[0]);return;}
  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();
  active=(active<0?(e.key==='ArrowDown'?0:results.length-1):(active+(e.key==='ArrowDown'?1:-1)+results.length)%results.length);
  const options=$('bus-options').children;for(let i=0;i<options.length;i++)options[i].setAttribute('aria-selected',String(i===active));
@@ -118,14 +119,7 @@ function choose(s,scroll=true,explicit=true,origin='other'){
  if(explicit){const u=new URL(location.href);u.searchParams.set('stop',s.id);history.replaceState(null,'',u.pathname+u.search);}header();mapView.pick(s,{collapse,persist:explicit});void refresh();
  if(scroll&&matchMedia('(max-width:720px)').matches)$('bus-board').scrollIntoView({block:'start',behavior:'instant'});
 }
-const sourceLabels={
- es:['Previsión EMT','Horario CRTM · sin confirmar'],
- en:['EMT estimate','CRTM time · unconfirmed'],
- ru:['Прогноз EMT','Время CRTM · не подтверждено'],
- uk:['Прогноз EMT','Час CRTM · не підтверджено'],
- fr:['Prévision EMT','Horaire CRTM · non confirmé'],
- zh:['EMT 预计到站','CRTM 时间 · 未确认']
-};
+const emtLabels={es:'Previsión EMT',en:'EMT estimate',ru:'Прогноз EMT',uk:'Прогноз EMT',fr:'Prévision EMT',zh:'EMT 预计到站'};
 const okLabels={es:'Previsión OKTransit',en:'OKTransit estimate',ru:'Прогноз OKTransit',uk:'Прогноз OKTransit',fr:'Prévision OKTransit',zh:'OKTransit 预计到站'};
 const horizonLabels={es:'Sin hora exacta: fuera del horizonte de previsión.',en:'Outside the forecast window; no exact ETA.',ru:'Вне горизонта прогноза; точного времени пока нет.',uk:'Поза межами прогнозу; точного часу ще немає.',fr:'Hors de la fenêtre de prévision, sans horaire précis.',zh:'超出预测时段，暂无具体到站时间。'};
 const localTime=(iso,seconds=false)=>new Intl.DateTimeFormat(lang,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hourCycle:'h23'}).format(new Date(iso));
@@ -144,11 +138,11 @@ function renderBoard(board){
  syncEMTCredit();
  const list=$('arrivals-list');list.replaceChildren();const fresh=board.arrivals.filter(row=>Number.isFinite(Date.parse(row.at))&&Date.parse(row.at)>=Date.now()-30000);
  $('board-status').textContent=(fresh.length?'':label.noData+' ')+label.update+' '+localTime(board.asOf,true)+' · '+label.time;
- const blue=selected.network==='6', forecast=blue&&['emt','ok'].includes(board.source), source=sourceLabels[lang]||sourceLabels.en;
- const prefix=board.source==='ok'?(okLabels[lang]||okLabels.en):forecast?source[0]:source[1];
+ const blue=selected.network==='6', forecast=blue&&['emt','ok'].includes(board.source);
+ const prefix=board.source==='ok'?(okLabels[lang]||okLabels.en):forecast?(emtLabels[lang]||emtLabels.en):'';
  if(blue){
-  const summary=$('board-status');summary.prepend(document.createTextNode(prefix+' · '));
-  if(!forecast)summary.prepend(unconfirmedIcon());
+  const summary=$('board-status');if(prefix)summary.prepend(document.createTextNode(prefix+' · '));
+  if(!forecast)summary.prepend(unconfirmedIcon(noRealtime[lang]));
   if(forecast&&board.outsideHorizon&&!fresh.length)summary.textContent=prefix+' · '+(horizonLabels[lang]||horizonLabels.en)+' · '+label.update+' '+localTime(board.asOf,true);
  }
  for(const row of fresh){const item=make('div','bus-row');const name=make('span','line '+(selected.network==='6'?'blue':'green'),row.line);
@@ -171,8 +165,8 @@ function renderHubBoard(board){
   button.setAttribute('aria-label',button.title);
   if(post)button.addEventListener('click',()=>choose(post,true,true,'selector'));
   meta.append(button);
-  const source=row.postNetwork==='6'?(row.source==='ok'?okLabels[lang]:row.source==='emt'?sourceLabels[lang][0]:sourceLabels[lang][1]):row.vehicle?label.vehicle:label.operator;
-  meta.append(make('span','',source));dest.append(meta);
+  const source=row.postNetwork==='6'?(row.source==='ok'?okLabels[lang]:row.source==='emt'?emtLabels[lang]:''):row.vehicle?label.vehicle:label.operator;
+  if(source)meta.append(make('span','',source));dest.append(meta);
   const min=Math.max(0,Math.ceil((Date.parse(row.at)-Date.now())/60000)),t=make('time','',min<=0?label.now:min+' '+label.minute);
   t.dateTime=row.at;if(!row.realtime)t.prepend(unconfirmedIcon(noRealtime[lang]));t.append(make('small','',localTime(row.at)));item.append(line,dest,t);list.append(item);
  }
@@ -247,8 +241,8 @@ async function load(){
  $('locate-stop').disabled=false;if($('bus-search').value.trim())query();else clearSearchStatus();
  $('bus-selector').disabled=false;let saved='';try{saved=localStorage.getItem('anden-bus-last-stop')||'';}catch{}
  const linked=originalURL.searchParams.get('stop');
- const retired=hubs.retiredHubs.get(linked)||(!stops.some(s=>s.id===linked)&&hubs.retiredHubs.get(saved));
- hasUserSelection=stops.some(s=>s.id===saved)||!!hubs.retiredHubs.get(saved);
+ const retired=hubs.retiredHubs.get(linked)||(!stopById(stops,linked)&&hubs.retiredHubs.get(saved));
+ hasUserSelection=!!stopById(stops,saved)||!!hubs.retiredHubs.get(saved);
  const first=retired?.[0]||initialStop(stops,linked,saved);if(first)choose(first,false,false);
  if(retired?.length)openPicker(retired);
  // Start map last; map assets/tiles can fail without blocking typed lookup.
