@@ -81,8 +81,8 @@ test('A notification cannot open an arbitrary URL or interrupt another active bo
  assert.deepEqual(app.shown,[]);
 });
 
-test('older host manifest cannot prefetch bus assets on rail install',async()=>{
- const paths=['/','/renfe/','/assets/abc/bus/vendor/leaflet.js','/assets/def/bus/board.mjs','/bus/bus.css','/assets/abc/app.mjs'];
+test('older host manifest cannot prefetch bus or rail maps on shell install',async()=>{
+ const paths=['/','/renfe/','/assets/abc/bus/vendor/leaflet.js','/assets/def/bus/board.mjs','/bus/bus.css','/rail-map/metro-geometry.mjs','/assets/abc/rail-map/renfe-geometry.mjs','/assets/abc/app.mjs'];
  const historical=source.replace(/^const CACHE=.*?;const ASSETS=.*?;/,"const CACHE='fixture';const ASSETS="+JSON.stringify(paths)+";");
  let install,pending,received;runInNewContext(historical,{self:{addEventListener:(k,fn)=>{if(k==='install')install=fn;},skipWaiting:()=>{}},
   Request:class{constructor(path){this.path=path;}},caches:{open:async()=>({addAll:async requests=>{received=Array.from(requests,r=>r.path);}})}});

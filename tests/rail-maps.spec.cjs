@@ -1,0 +1,62 @@
+const {test,expect}=require('@playwright/test');
+const fs=require('node:fs');
+const {join}=require('node:path');
+const data=net=>JSON.parse(fs.readFileSync(join(__dirname,'..','data',net==='metro'?'stations.json':'renfe-stations.json'),'utf8')).stations;
+const tile='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+for(const net of ['metro','renfe']){
+ for(const [width,scheme,language] of [[390,'dark','ru'],[1100,'light','es']]){
+  test(net+' real track map, '+width+' '+scheme,async({page,context},info)=>{
+   const requested=[];
+   page.on('request',req=>requested.push(new URL(req.url()).pathname));
+   await page.setViewportSize({width,height:860});
+   await page.emulateMedia({colorScheme:scheme});
+   await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+   await page.route('https://fonts.**/**',r=>r.abort());
+   const stations=data(net);
+   await page.route('**/api/'+(net==='metro'?'':'renfe/')+'stations',r=>r.fulfill({json:{stations}}));
+   const arrivals=[];page.on('request',r=>{if(r.url().includes('/arrivals?'))arrivals.push(r.url());});
+   await page.goto('/'+language+'/'+net+'/');
+   await expect(page.locator('html')).toHaveAttribute('data-started','true');
+   const card=page.locator('#rail-map-card'),summary=card.locator('summary');
+   await expect(summary).toHaveText(language==='ru'?'Карта станций':'Mapa de estaciones');
+   await expect(card).not.toHaveAttribute('open','');
+   expect(requested.filter(p=>p.includes('/rail-map/')||p.includes('leaflet')||p.includes('map-config'))).toEqual([]);
+   await summary.click();
+   const map=page.locator('#rail-map');
+   const expected=info.project.name==='legacy-map'?'1.9.4':'2.0.0-beta.6';
+   await expect(map).toHaveAttribute('data-leaflet-version',expected);
+   await expect(map.locator('[data-rail-line]')).toHaveCount(net==='metro'?16:13);
+   expect(requested.filter(p=>p.endsWith('-geometry.mjs')).length).toBe(1);
+   const id=net==='metro'?'3':'C5';
+   const line=card.locator('button[data-line="'+id+'"]');
+   await line.click();await expect(line).toHaveAttribute('aria-pressed','true');
+   await expect(map.locator('[data-rail-line="'+id+'"]')).toHaveAttribute('stroke',net==='metro'?'#FDD700':'#FECB00');
+   await card.locator('button.rail-all').click();
+   await expect(card.locator('button.rail-all')).toHaveAttribute('aria-pressed','true');
+   await card.locator('.rail-map-tools button').first().click();await expect(map).toHaveAttribute('data-map-zoom','16');
+   const wanted=net==='metro'?'539':'18000',at=stations.find(s=>s.id===wanted);
+   const before=await page.locator('#station-name').textContent();
+   await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:at.lat,longitude:at.lon});
+   await card.locator('.rail-map-tools button').last().click();await expect(map.locator('.rail-map-position')).toHaveCount(1);
+   await expect(page.locator('#station-name')).toHaveText(before);
+   const target=map.locator('[data-station="'+wanted+'"]');
+   await expect(target).toHaveCount(1);
+   if(width===390)await target.click();else {await target.focus();await page.keyboard.press('Enter');}
+   await expect(card).not.toHaveAttribute('open','');await expect(page.locator('#station-name')).toHaveText(stations.find(s=>s.id===wanted).name);
+   await expect.poll(()=>arrivals.some(url=>new URL(url).searchParams.get('station')===wanted)).toBe(true);
+   await summary.click();await expect(map).toBeVisible();
+   await expect(map.locator('.rail-map-pin.current')).toHaveAttribute('data-station',wanted);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   await page.reload();await expect(card).not.toHaveAttribute('open','');
+  });
+ }
+}
+test('failure to load geometry does not break the board; failed modern engine falls back',async({page})=>{
+ await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+ await page.route('**/rail-map/metro-geometry.mjs',r=>r.abort());
+ await page.goto('/en/metro/');await page.locator('#rail-map-card summary').click();await expect(page.locator('.rail-map-retry')).toBeVisible();
+ await page.locator('#station-button').click();await expect(page.locator('#station-dialog')).toBeVisible();
+ await page.route('**/bus/vendor/leaflet2/leaflet.js',r=>r.abort());
+ await page.goto('/en/renfe/');await page.locator('#rail-map-card summary').click();
+ await expect(page.locator('#rail-map')).toHaveAttribute('data-leaflet-version','1.9.4');
+});

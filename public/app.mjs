@@ -141,7 +141,21 @@ let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
 const savedStations=read(`${storagePrefix}-stations`,[]);
 if(Array.isArray(savedStations))stations=savedStations.filter(s=>s&&typeof s.name==='string'&&s.id);
-let stationsReady,notices,subscriptions;
+let stationsReady,notices,subscriptions,railPanel,railLoading;
+const railCard=$('rail-map-card');
+railCard?.addEventListener('toggle',async()=>{
+ if(!railCard.open){railPanel?.close();return;}
+ try{
+  railLoading??=import('./rail-map/panel.mjs').then(({railMapPanel})=>{
+   railPanel=railMapPanel({card:railCard,network,lang:()=>lang,stations:()=>stations,selected:()=>selected,
+    select:s=>{selectStation(s,true);railCard.open=false;railCard.querySelector('summary').focus({preventScroll:true});}});
+  });
+  await railLoading;if(railCard.open)await railPanel.open();
+ }catch{
+  railLoading=null;
+  if(railCard.open)$('rail-map-body').textContent=t('railMapFailed');
+ }
+});
 let deepLinkId=new URLSearchParams(location.search).get('station');
 if(!/^\d+$/.test(deepLinkId??''))deepLinkId=null;
 function consumeDeepLink(){
@@ -199,6 +213,7 @@ function emptyBoard(key){
  if(key==='failed')staticDiagrams(board);
 }
 function stationHeading(){
+ railPanel?.sync();
  subscriptions?.render();notices?.update();
  $('station-name').textContent=selected.name;
  const lines=selected.lines||[];
@@ -633,7 +648,7 @@ function showResults(){const results=filterStations(stations,$('search').value);
 async function loadStations(){try{const data=await getJSON(`${apiPrefix}/stations`);stations=data.stations.sort((a,b)=>a.name.localeCompare(b.name,'es'));save(`${storagePrefix}-stations`,stations);
  const meta={colors:data.colors,lines:data.lines};useTopology(meta);save(`${storagePrefix}-topology`,meta);
  if(current)render(current);
- subscriptions?.catalog(stations);
+ subscriptions?.catalog(stations);railPanel?.sync();
  const linked=deepLinkId&&stations.find(s=>String(s.id)===deepLinkId);
  if(linked){consumeDeepLink();if(String(linked.id)!==String(selected.id))selectStation(linked,false);}
  const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();if(!current&&loadError)emptyBoard('failed');}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
@@ -757,7 +772,7 @@ $('language-select').addEventListener('change',event=>{
  save('anden-language',languagePreference);
  if(searchLocale){const target=new URL(boardPath(network,languagePreference),location.origin);target.searchParams.set('station',String(pendingStation?.station?.id??deepLinkId??selected.id));location.assign(target);return;}
  lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
- localizeStatic();stationHeading();subscriptions?.sync();
+ localizeStatic();railPanel?.language();stationHeading();subscriptions?.sync();
  if(pendingStation)notice(t('switching'),'switching');
  if(current)render(current);
  else emptyBoard(navigator.onLine===false||loadError==='source'||loadError==='server'?'failed':'loading');
