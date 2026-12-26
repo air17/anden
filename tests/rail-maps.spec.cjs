@@ -39,11 +39,23 @@ for(const net of ['metro','renfe']){
     await expect(card.locator('button[data-line="ML1"]')).toHaveText('ML1');
     await expect(card.locator('button[data-line="R"]')).toHaveText('R');
    }
+   const pins=map.locator('[data-station]');
+   await expect(pins.first()).toBeVisible();
+   const labels=map.locator('.rail-map-station-label');
+   await expect(labels).toHaveCount(await pins.count());
+   const stationNames=Object.fromEntries(stations.map(s=>[String(s.id),s.name]));
+   expect(await pins.evaluateAll((elements,names)=>elements.every(pin=>{
+    const d=pin.querySelector('span'),l=pin.querySelector('.rail-map-station-label');
+    return l.textContent===names[pin.dataset.station]&&l.getAttribute('aria-hidden')==='true'&&
+     getComputedStyle(l).pointerEvents==='none'&&l.getBoundingClientRect().bottom<=d.getBoundingClientRect().top;
+   }),stationNames)).toBe(true);
    const tiles=map.locator('.leaflet-tile-pane');
    const filters={light:'grayscale(1) brightness(1.04) contrast(0.84)',dark:'grayscale(1) contrast(0.84) brightness(0.7)'};
    await expect(tiles).toHaveCSS('filter',filters[scheme]);
+   await expect(labels.first()).toHaveCSS('color',scheme==='dark'?'rgb(245, 247, 250)':'rgb(23, 43, 56)');
    await page.locator('#theme-select').selectOption(scheme==='dark'?'light':'dark');
    await expect(tiles).toHaveCSS('filter',filters[scheme==='dark'?'light':'dark']);
+   await expect(labels.first()).toHaveCSS('color',scheme==='dark'?'rgb(23, 43, 56)':'rgb(245, 247, 250)');
    await page.locator('#theme-select').selectOption(scheme);
    await expect(tiles).toHaveCSS('filter',filters[scheme]);
    for(const selector of ['.leaflet-map-pane','.leaflet-overlay-pane','.leaflet-marker-pane','.leaflet-control-container'])
@@ -67,6 +79,7 @@ for(const net of ['metro','renfe']){
    await expect.poll(()=>arrivals.some(url=>new URL(url).searchParams.get('station')===wanted)).toBe(true);
    await summary.click();await expect(map).toBeVisible();
    await expect(map.locator('.rail-map-pin.current')).toHaveAttribute('data-station',wanted);
+   await expect(map.locator('.rail-map-pin.current .rail-map-station-label')).toHaveText(stationNames[wanted]);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    await page.reload();await expect(card).not.toHaveAttribute('open','');
   });

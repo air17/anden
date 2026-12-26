@@ -17,3 +17,8 @@
 @media(prefers-reduced-motion:reduce){.rail-map-card>summary svg{transition:none}}
 
 .rail-map-pin{display:grid;place-items:center}
+
+.rail-map-pin-content{position:relative;display:grid;place-items:center;width:100%;height:100%}
+.rail-map-station-label{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;user-select:none;color:#172b38;font-family:system-ui,sans-serif;font-size:10px;font-weight:600;line-height:1.2;--label-halo:#fff;text-shadow:-1px -1px 0 var(--label-halo),0 -1px 0 var(--label-halo),1px -1px 0 var(--label-halo),-1px 0 0 var(--label-halo),1px 0 0 var(--label-halo),-1px 1px 0 var(--label-halo),0 1px 0 var(--label-halo),1px 1px 0 var(--label-halo)}
+.rail-map-pin.current .rail-map-station-label{font-size:11px;font-weight:700}
+[data-theme=dark] .rail-map-station-label{color:#f5f7fa;--label-halo:#161c23}

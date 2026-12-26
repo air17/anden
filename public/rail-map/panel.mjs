@@ -103,9 +103,12 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
    const dot=node('span');dot.style.width=dot.style.height=size+'px';
    dot.style.setProperty('--station-lines',colors.length<2?(colors[0]||'#506578'):
     'conic-gradient('+colors.map((c,i)=>c+' '+i*100/colors.length+'% '+(i+1)*100/colors.length+'%').join(',')+')');
+   const label=node('div','rail-map-station-label');label.textContent=s.name;label.setAttribute('aria-hidden','true');
+   label.style.bottom='calc(50% + '+(size/2+(current?6:3))+'px)';
+   const content=node('div','rail-map-pin-content');content.append(dot,label);
    const name=s.name+(codes.length?' · '+codes.map(shown).join(', '):'');
    const pin=new (L().Marker)([s.lat,s.lon],{title:name,alt:name,zIndexOffset:current?600:0,
-    icon:new (L().DivIcon)({className:'rail-map-pin'+(current?' current':''),html:dot,iconSize:[hit,hit],iconAnchor:[hit/2,hit/2]})}).addTo(markers);
+    icon:new (L().DivIcon)({className:'rail-map-pin'+(current?' current':''),html:content,iconSize:[hit,hit],iconAnchor:[hit/2,hit/2]})}).addTo(markers);
    const button=pin.getElement();button.dataset.station=key;button.setAttribute('aria-label',name);
    const pick=()=>select(stations().find(row=>String(row.id)===key)??s);
    pin.on('click',pick);
