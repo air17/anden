@@ -256,3 +256,10 @@
 .site-info-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 16px;margin:12px auto 0}
 .site-info-links a{display:inline-flex;align-items:center;min-height:32px;padding:4px 2px;color:var(--muted);font:500 12px/1.35 'DM Sans',system-ui,sans-serif;text-underline-offset:3px}
 .site-info-links a:hover,.site-info-links a:focus-visible{color:var(--ink)}
+
+/* A folded rail map costs no tiles, engine or geometry requests. */
+.rail-map-card{margin-top:12px;border:1px solid var(--border);border-radius:18px;background:var(--night-surface,#fff);overflow:hidden}
+.rail-map-card>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 15px;cursor:pointer;list-style:none;color:var(--ink);font:700 15px/1.4 'DM Sans',system-ui,sans-serif}
+.rail-map-card>summary::-webkit-details-marker{display:none}.rail-map-card>summary::marker{content:''}
+.rail-map-card>summary:hover{background:var(--night-raised,#f5f5f0)}.rail-map-card>summary:focus-visible{outline:3px solid var(--orange);outline-offset:-3px}
+.rail-map-card>summary svg{flex:none;color:var(--muted);transition:transform .16s ease}.rail-map-card[open]>summary svg{transform:rotate(180deg)}

@@ -34,3 +34,5 @@ For HTTPS, copy `.env.example` to `.env`, set `DOMAIN` and run `docker compose -
 [Installation](docs/installation.md) · [Development](docs/development.md) · [Deployment and host migration](docs/deployment.md) · [Architecture and data sources](docs/architecture.md) · [Configuration](docs/configuration.md) · [Backup](docs/backup.md) · [Troubleshooting](docs/troubleshooting.md) · [Operator handbook](docs/operator.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 Andén is independent of Metro de Madrid, Renfe and CRTM. Timetables and offline snapshots are not live predictions.
+
+Metro and Cercanías include optional geographic [station and line maps](docs/rail-maps.md).

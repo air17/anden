@@ -23,8 +23,12 @@ export function loadColors(palette){
   if(.2126*r+.7152*g+.0722*b>.2)darkText.add(key);else darkText.delete(key);
  }
 }
+export function lineColor(line){
+  const key=String(line).toUpperCase().replace(/^L(?=\d)/,'');
+  return Object.hasOwn(colors,key)?colors[key]:'#52636F';
+}
 export function applyLineColor(node,line){
   const key=String(line).toUpperCase().replace(/^L(?=\d)/,'');
-  node.style.setProperty('--line',Object.hasOwn(colors,key)?colors[key]:'#52636F');
+  node.style.setProperty('--line',lineColor(line));
   node.style.setProperty('--line-ink',darkText.has(key)?'#07131D':'#FFFFFF');
 }
