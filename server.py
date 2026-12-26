@@ -404,14 +404,20 @@ class Handler(SimpleHTTPRequestHandler):
         parsed = urlsplit(self.path)
         if parsed.path.startswith('/api/guide/'):
             from guide_pages import GuideStore, ALL_PATHS
-            if parsed.path not in ALL_PATHS:return self.send_error(404)
-            if not hasattr(self.server,'guides'):self.server.guides=GuideStore()
-            data=self.server.guides.get(parsed.path)
+            from incident_guides import IncidentGuides, PATHS as INCIDENT_PATHS
+            dynamic=parsed.path in INCIDENT_PATHS
+            if dynamic:
+                if not hasattr(self.server,'incident_guides'):self.server.incident_guides=IncidentGuides(self.server)
+                data=self.server.incident_guides.get(parsed.path)
+            else:
+                if parsed.path not in ALL_PATHS:return self.send_error(404)
+                if not hasattr(self.server,'guides'):self.server.guides=GuideStore()
+                data=self.server.guides.get(parsed.path)
             if data is None:return self.send_error(410)
             self.send_response(200)
             self.send_header('Content-Type','text/html; charset=utf-8')
             self.send_header('Content-Length',str(len(data)))
-            self.send_header('Cache-Control','public, max-age=300')
+            self.send_header('Cache-Control','public, max-age=15' if dynamic else 'public, max-age=300')
             self.end_headers()
             if self.command!='HEAD':self.wfile.write(data)
             return

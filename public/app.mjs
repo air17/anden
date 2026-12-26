@@ -117,7 +117,7 @@ const timeLabel=minutes=>baseTimeLabel(minutes,lang);
 const $=id=>document.getElementById(id);
 function localizeStatic(){
 document.documentElement.lang=lang;
-localizeMetadata(document,network,lang);localizeSiteInfo(lang);
+localizeMetadata(document,network,lang);localizeSiteInfo(lang,network);
 installGuide?.localize(lang);
 for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
 for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));

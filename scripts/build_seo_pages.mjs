@@ -5,7 +5,7 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {boardMetadata} from '../public/search-copy.mjs';
-import {siteInfoLinks} from '../public/seo-locale.mjs';
+import {siteInfoLinks,siteInfoIds} from '../public/seo-locale.mjs';
 import {localizeShell} from './localize-board-shell.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../public');
 const host='https://anden.air17.eu.org';
@@ -38,8 +38,8 @@ for(const route of routes){
    .replace(`property="og:url" content="${url(null,route)}"`,`property="og:url" content="${url(lang,route)}"`)
    .replace(/href="\/(metro|renfe|bus)\/"/g,(_,r)=>`href="/${lang}/${r}/"`);
   page=localizeShell(page,lang,route);
-  for(const [i,id] of ['site-guide-link','site-about-link'].entries()){
-   const info=siteInfoLinks(lang);
+  for(const [i,id] of siteInfoIds.entries()){
+   const info=siteInfoLinks(lang,route);
    const re=new RegExp('(id="'+id+'" href=")[^"]*">[^<]*</a>');
    if(!re.test(page))throw Error('Missing public discovery link '+id+' in '+route);
    page=page.replace(re,(_,open)=>open+esc(info[i].href)+'">'+esc(info[i].label)+'</a>');
@@ -60,6 +60,12 @@ for(const suffix of guideSuffixes){
  // sitemap small for installed PWA clients; Google accepts either method.
  for(const l of languages)sitemap.push(`  <url><loc>${loc(l)}</loc></url>`);
 }
-for(const l of languages)sitemap.push(`  <url><loc>${host}/${l}/about/</loc></url>`);
+for(const l of languages){
+ sitemap.push(`  <url><loc>${host}/${l}/about/</loc></url>`);
+ for(const r of routes){
+  sitemap.push(`  <url><loc>${host}/${l}/${r}/hours/</loc></url>`);
+  sitemap.push(`  <url><loc>${host}/api/guide/${l}/${r}/incidents/</loc></url>`);
+ }
+}
 sitemap.push('</urlset>','');emit('sitemap.xml',sitemap.join('\n'));
 if(mismatches.length){console.error('Run node scripts/build_seo_pages.mjs; outdated: '+mismatches.join(', '));process.exitCode=1;}

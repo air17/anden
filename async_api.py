@@ -143,22 +143,26 @@ def create_app(http):
     admin_slots = asyncio.Semaphore(2)
     active = 0
     from guide_pages import GuideStore, ALL_PATHS, PREFIX
+    from incident_guides import IncidentGuides, PATHS as INCIDENT_PATHS
     guides=GuideStore()
+    incident_guides=IncidentGuides(http)
+    public_guides=ALL_PATHS | INCIDENT_PATHS.keys()
     guide_limit=Limiter(60,4)
     guide_slots=asyncio.Semaphore(4)
 
     async def guide(request):
-        if request.path not in ALL_PATHS:raise web.HTTPNotFound()
+        if request.path not in public_guides:raise web.HTTPNotFound()
         if not guide_limit.allow(client_ip(request),time.monotonic()) or guide_slots.locked():
             return response(429,{'error':'Too many guide requests'},**{'Retry-After':'2'})
         async with guide_slots:
-            data=await asyncio.to_thread(guides.get,request.path)
+            dynamic=request.path in INCIDENT_PATHS
+            data=await asyncio.to_thread((incident_guides if dynamic else guides).get,request.path)
         if data is None:raise web.HTTPGone()
-        return web.Response(body=data,content_type='text/html',charset='utf-8',headers={'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'})
+        return web.Response(body=data,content_type='text/html',charset='utf-8',headers={'Cache-Control':('public, max-age=15' if dynamic else 'public, max-age=300'),'X-Content-Type-Options':'nosniff'})
 
     @web.middleware
     async def measure(request, handler):
-        if not request.path.startswith('/api/') or request.path=='/api/admin' or request.path in ALL_PATHS:
+        if not request.path.startswith('/api/') or request.path=='/api/admin' or request.path in public_guides:
             return await handler(request)
         start = time.monotonic()
         monitor.begin()
@@ -176,7 +180,7 @@ def create_app(http):
     @web.middleware
     async def protect(request, handler):
         nonlocal active
-        if (request.path.startswith('/api/') or request.path=='/api') and request.path not in ALL_PATHS:
+        if (request.path.startswith('/api/') or request.path=='/api') and request.path not in public_guides:
             admin = request.path=='/api/admin'
             if not (admin_limit if admin else public_limit).allow(client_ip(request),time.monotonic()):
                 return response(429,{'error':'Too many requests'},**{'Retry-After':'2'})
