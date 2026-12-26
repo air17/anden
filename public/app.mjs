@@ -1,3 +1,4 @@
+import {boardPath,seoLocale} from './seo-locale.mjs';
 import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=96';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
 import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
@@ -22,6 +23,7 @@ const expiredMetroBoard=data=>!renfe&&!!data?.arrivals?.length&&!filterBoard(dat
 import {applyLineColor,loadColors} from './line-colors.mjs?v=47';
 const browserLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language];
 let languagePreference='auto';
+const searchLocale=seoLocale(document.documentElement.dataset.seoLanguage);
 let shareMessage=null;
 let installGuide=null,openPushInstallGuide=null;
 const ios=iosPlatform(navigator);
@@ -107,6 +109,7 @@ if(installButton){
  document.getElementById('install-confirm')?.addEventListener('click',requestInstall);
 }
 try{const saved=JSON.parse(localStorage.getItem('anden-language'));if(['es','en','fr','uk','ru','zh'].includes(saved))languagePreference=saved;}catch{}
+if(searchLocale)languagePreference=searchLocale;
 let lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
 const t=(key,values)=>translateNetwork(lang,key,values,network);
 const timeLabel=minutes=>baseTimeLabel(minutes,lang);
@@ -118,7 +121,6 @@ for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(no
 for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));
 for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
 for(const node of document.querySelectorAll('[data-i18n-placeholder]'))node.placeholder=t(node.dataset.i18nPlaceholder);
-document.querySelector('meta[name="description"]').content=t('subtitle');
 $('language-select').value=languagePreference;
 if(shareMessage)$('share-status').textContent=t(shareMessage);
 }
@@ -732,7 +734,7 @@ function showShareMessage(key){
  shareMessage=key;$('share-status').textContent=key?t(key):'';$('share-status').hidden=!key;
 }
 $('share').addEventListener('click',async()=>{
- const button=$('share'),target=new URL(renfe?'/renfe/':'/metro/',location.origin);
+ const button=$('share'),target=new URL(boardPath(network,searchLocale),location.origin);
  target.searchParams.set('station',String(selected.id));const url=target.href;
  button.disabled=true;showShareMessage(null);$('share-link').hidden=true;
  try{
@@ -751,6 +753,7 @@ $('share-link').addEventListener('click',event=>event.target.select());
 $('language-select').addEventListener('change',event=>{
  languagePreference=event.target.value;
  save('anden-language',languagePreference);
+ if(searchLocale){const target=new URL(boardPath(network,languagePreference),location.origin);target.searchParams.set('station',String(pendingStation?.station?.id??deepLinkId??selected.id));location.assign(target);return;}
  lang=languagePreference==='auto'?chooseLanguage(browserLanguages()):languagePreference;
  localizeStatic();stationHeading();subscriptions?.sync();
  if(pendingStation)notice(t('switching'),'switching');

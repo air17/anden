@@ -39,3 +39,19 @@ class StaticRelease(unittest.TestCase):
         self.assertEqual(root.read_bytes(),metro.read_bytes())
         out=pub.render(public)
         self.assertEqual(out['index.html'],out['metro/index.html'])
+
+    def test_localized_pages_and_favicon_survive_host_publisher(self):
+        public = Path(__file__).resolve().parent/'public'
+        out = pub.render(public)
+        origin = b'https://anden.air17.eu.org'
+        for lang in ('es', 'en', 'fr', 'ru', 'uk', 'zh'):
+            for network in ('metro', 'renfe', 'bus'):
+                route = f'{lang}/{network}/'
+                html = out[route+'index.html']
+                self.assertIn(b'rel="canonical" href="'+origin+b'/'+route.encode()+b'"', html)
+                self.assertIn(b'rel="icon" type="image/png" sizes="192x192" href="'+origin+b'/icon-train-board-192.png"', html)
+                self.assertIn(b'/assets/', html)
+        icon = out['icon-train-board-192.png']
+        self.assertEqual(icon[:8], b'\x89PNG\r\n\x1a\n')
+        self.assertEqual(int.from_bytes(icon[16:20], 'big'), 192)
+        self.assertEqual(int.from_bytes(icon[20:24], 'big'), 192)

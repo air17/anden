@@ -1,3 +1,4 @@
+import {boardPath,seoLocale} from '../seo-locale.mjs';
 import {initSubscriptions} from '../subscriptions.mjs?v=99';
 import {chooseLanguage,translate} from '../i18n.mjs?v=41';
 import {iosPlatform,iosInstallGuide} from '../install-ios.mjs?v=96';
@@ -9,6 +10,8 @@ import {buildHubs,collapseNearby,collectHub} from './hubs.mjs';
 const $=id=>document.getElementById(id);
 let pref='auto';try{pref=JSON.parse(localStorage.getItem('anden-language'))||'auto';}catch{}
 if(!langs.includes(pref))pref='auto';
+const searchLocale=seoLocale(document.documentElement.dataset.seoLanguage);
+if(searchLocale)pref=searchLocale;
 let subscriptions,guide,shareMessage=null;
 let label,lang,stops=[],selected=null,results=[],active=-1,searchKind='query',lastBoard=null,seq=0,controller=null,timer=null,loading=true,loadFailed=false;
 let geoEpoch=0,nearStops=[],sourceDates={},hasUserSelection=false,pickerFromMap=false;
@@ -18,7 +21,7 @@ let bikeData=false;
 const originalURL=new URL(location.href);
 const mapView=mapPanel({stops:()=>mapStops,select:s=>choose(s,true,true,'map'),cluster:items=>openPicker(items),bikeCredit:present=>{bikeData=present;$('bike-credit').hidden=!present;syncEMTCredit();},lang:()=>lang,labels:()=>label});
 const introCopy={
- es:['Tu próximo','autobús','Tiempos de llegada de los autobuses de Madrid.','Automático'],
+ es:['Tu próximo','autobús','Horarios y próximas llegadas de autobuses EMT e interurbanos de Madrid.','Automático'],
  en:['Your next','bus','Arrival times for Madrid buses.','Automatic'],
  ru:['Твой следующий','автобус','Время прибытия автобусов в Мадриде.','Автоматически'],
  fr:['Votre prochain','bus','Heures d’arrivée des bus de Madrid.','Automatique'],
@@ -34,14 +37,13 @@ function applyLang(){
  const geo=$('locate-stop');geo.title=label.near;geo.setAttribute('aria-label',label.near);$('picker-close').setAttribute('aria-label',nearbyLabels[lang][1]);
  document.querySelectorAll('[data-b]').forEach(e=>{e.textContent=label[e.dataset.b];});
  const reload=$('bus-refresh');reload.title=label.refresh;reload.setAttribute('aria-label',label.refresh);
- document.title=({es:'Autobuses de Madrid · EMT, interurbanos y BiciMAD | Andén',en:'Madrid bus arrivals · EMT and interurban buses | Andén',ru:'Автобусы Мадрида · время прибытия | Andén',fr:'Bus de Madrid · horaires et arrêts | Andén',uk:'Автобуси Мадрида · час прибуття | Andén',zh:'马德里公交车到站时间 | Andén'})[lang];
  $('share').querySelector('span').textContent=translate(lang,'share');$('share-link').setAttribute('aria-label',translate(lang,'shareLink'));if(shareMessage)$('share-status').textContent=translate(lang,shareMessage);$('bus-search').placeholder=label.placeholder;$('language-select').value=pref;$('bus-map').setAttribute('aria-label',label.map);
  if(selected){header();if(lastBoard)renderBoard(lastBoard);else $('board-status').textContent=controller?label.incoming:label.unavailable;}
  if(stops.length){if($('bus-picker').open)show(results,searchKind);else clearSearchStatus();}
  else $('bus-status').textContent=loadFailed?label.fail:label.loading;
  showDates();if($('near-dialog').open)fillNearby();mapView.language();guide?.localize(lang);subscriptions?.render();
 }
-$('language-select').addEventListener('change',e=>{pref=e.target.value;try{localStorage.setItem('anden-language',JSON.stringify(pref));}catch{}applyLang();subscriptions?.sync();});
+$('language-select').addEventListener('change',e=>{pref=e.target.value;try{localStorage.setItem('anden-language',JSON.stringify(pref));}catch{}if(searchLocale){const target=new URL(boardPath('bus',pref),location.origin);const stop=selected?.id??originalURL.searchParams.get('stop');if(stop)target.searchParams.set('stop',stop);location.assign(target);return;}applyLang();subscriptions?.sync();});
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
 const hubCopy={
  es:['Intercambiador','paradas','Parada','Algunas paradas sin datos'],
@@ -103,7 +105,7 @@ $('bus-picker').addEventListener('close',()=>{hide();$('bus-search').value='';})
 $('bus-picker').addEventListener('click',e=>{if(e.target!==e.currentTarget)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();});
 function header(){const s=selected;const name=s.id==='6_785'&&s.name==='AV.CORDOBA Nº 19'?'Av. Córdoba, 19':s.name;
  $('current-name').removeAttribute('data-b');$('current-name').textContent=name;$('current-code').textContent=stopMeta(s);$('current-code').dataset.network=s.network;$('bus-selector').title=stopMeta(s)+' · '+name;$('stop-kind').textContent=stopMeta(s);$('stop-name').textContent=s.name;$('bus-refresh').hidden=!s.members&&!liveCode(s);const parent=hubOwners.get(s.id),back=$('parent-hub');back.hidden=!parent;
- if(parent){back.href='/bus/?stop='+encodeURIComponent(parent.id);back.textContent='← '+parent.name;back.setAttribute('aria-label',hubCopy[lang][0]+' · '+parent.name);}else{back.removeAttribute('href');back.textContent='';}const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
+ if(parent){back.href=boardPath('bus',searchLocale)+'?stop='+encodeURIComponent(parent.id);back.textContent='← '+parent.name;back.setAttribute('aria-label',hubCopy[lang][0]+' · '+parent.name);}else{back.removeAttribute('href');back.textContent='';}const ul=$('route-list');ul.replaceChildren();for(const [line,dest] of s.routes)ul.append(make('li','',line+' → '+(dest||label.noDirection)));$('directions').hidden=!s.routes.length;}
 $('parent-hub').addEventListener('click',event=>{
  if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
  const parent=selected&&hubOwners.get(selected.id);if(!parent)return;
@@ -254,7 +256,7 @@ function showShareMessage(key){
  shareMessage=key;$('share-status').textContent=key?translate(lang,key):'';$('share-status').hidden=!key;
 }
 $('share').addEventListener('click',async()=>{
- const button=$('share'),target=new URL('/bus/',location.origin);
+ const button=$('share'),target=new URL(boardPath('bus',searchLocale),location.origin);
  if(selected)target.searchParams.set('stop',selected.id);
  const url=target.href;button.disabled=true;showShareMessage(null);$('share-link').hidden=true;
  try{

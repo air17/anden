@@ -17,7 +17,7 @@ export const renfeMessages={
   backupScheduledInfo:'No hay confirmación de la hora de salida en tiempo real.',
   backupLimits:'El GPS solo confirma que el tren está en servicio. No lo usamos para calcular la llegada. Solo mostramos vías confirmadas.',
   moreDirections:'Ver {count} destinos más',fewerDirections:'Ver menos destinos',hiddenNearest:'Próxima salida oculta: en {minutes} min',unknownPlatform:'Vía sin confirmar',
-  subtitle:'Próximos trenes de Cercanías Madrid.',stationTitle:'ESTACIÓN DE CERCANÍAS',dialogTitle:'Estación de Cercanías',
+  subtitle:'Horarios y próximas salidas de Cercanías Renfe Madrid.',stationTitle:'ESTACIÓN DE CERCANÍAS',dialogTitle:'Estación de Cercanías',
   credit:'Datos de Renfe',disclaimer:'Las horas son aproximadas. Los datos sin previsión en tiempo real se indican como horarios.',
   searchPlaceholder:'Por ejemplo, Atocha o Doce de Octubre',platform:'Vía {platform}',
   noArrivals:'No hay próximas salidas disponibles para esta estación.',

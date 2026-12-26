@@ -11,7 +11,7 @@ export const messages = {
 
     "heroFirst": "Tu próximo",
     "heroLast": "tren",
-    "subtitle": "Tiempos de llegada del Metro de Madrid.",
+    "subtitle": "Horarios y próximas llegadas del Metro de Madrid.",
     "stationTitle": "ESTACIÓN DE METRO",
     "filterLine": "Línea {line}",
     "noSelectedLines": "Selecciona al menos una línea.",
