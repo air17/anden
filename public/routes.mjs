@@ -22,7 +22,7 @@ export function metroRoute(a,station){
  const end=ids.findIndex(id=>key(names[id])===key(embedded?.[1]??a.destination));
  if(line==='6'||line==='12'){
   const platform=String(a.platform??embedded?.[2]),boundary=ids.findIndex(id=>names[id]===(line==='6'?'Lucero':'Manuela Malasaña'));
-  const step=platform==='1'?1:platform==='2'?-1:boundary<0||end<0?0:end===boundary?1:end===(boundary+1)%ids.length?-1:0;
+  const step=platform==='1'?1:platform==='2'?-1:line==='6'||boundary<0||end<0?0:end===boundary?1:end===(boundary+1)%ids.length?-1:0;
   if(!step)return {...diagram([...ids.slice(i),...ids.slice(0,i+1)],0),staticOnly:true};
   return diagram(Array.from({length:ids.length+1},(_,j)=>ids[(i+step*j+ids.length)%ids.length]),0);
  }

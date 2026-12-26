@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import requests
 import renfe_provider
+from metro_platform import line6_platform, clean_line6_destination
 from usage_log import UsageLog
 
 ROOT = Path(__file__).resolve().parent
@@ -232,6 +233,11 @@ def parse_arrivals(commands, station, source):
         embedded = re.fullmatch(r'(.+?)\s*[-–—]\s*(?:And[eé]n|Platform)\s+(\d+)', str(row['destination']), re.I)
         if embedded:
             row['destination'], row['platform'] = embedded.groups()
+        if row['line'] == '6':
+            platform = line6_platform(row['destination'], row.get('platform'))
+            if platform:
+                row['platform'] = platform
+                row['destination'] = clean_line6_destination(row['destination'])
     return {'station': {'id': str(station['id']), 'name': station['name']},
             'updatedAt': updated, 'fetchedAt': fetched.isoformat(timespec='seconds').replace('+00:00', 'Z'),
             'arrivals': arrivals, 'source': source}

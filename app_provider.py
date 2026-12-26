@@ -5,6 +5,7 @@ import re
 import unicodedata
 from xml.etree import ElementTree as ET
 import requests
+from metro_platform import line6_platform, clean_line6_destination
 
 APP_ORIGIN='https://serviciosapp.metromadrid.es/servicios/rest/teleindicadores/'
 
@@ -39,6 +40,12 @@ def parse_app_arrivals(text,station):
                          'minutes':prediction(get('proximo')),'nextMinutes':prediction(get('siguiente')),
                          'platform':get('anden') or None,'generatedAt':timestamp(get('fechaHoraEmisionPrevision')),
                          'registeredAt':timestamp(get('fechaHoraRegistro')),'label':'Ближайший поезд'})
+        if arrivals[-1]['line'] == '6':
+            row = arrivals[-1]
+            if not row['platform']:
+                row['platform'] = line6_platform(row['destination'])
+            if row['platform']:
+                row['destination'] = clean_line6_destination(row['destination'])
     if not arrivals:raise ValueError('No Metro app forecasts')
     dates=[a['registeredAt'] or a['generatedAt'] for a in arrivals if a['registeredAt'] or a['generatedAt']]
     latest=max((datetime.fromisoformat(d) for d in dates),default=None)

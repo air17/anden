@@ -2,7 +2,7 @@ import {localizeMetadata} from './search-copy.mjs';
 import {boardPath,seoLocale,localizeSiteInfo} from './seo-locale.mjs';
 import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=96';
 import {wideRoute,attachSheet,removeSheet,positionRoute,routePosition} from './wide-route.mjs?v=91';
-import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=84';
+import {routeView,metroRoute,loadMetroDiagram} from './routes.mjs?v=111';
 import {filterStations,isStale,isLikelyMetroClosed,waitParts,waitValue,timeLabel as baseTimeLabel,forecastAsOf} from './utils.mjs?v=75';
 import {assessPosition} from './location-utils.mjs?v=42';
 import {chooseLanguage} from './i18n.mjs?v=41';
@@ -171,8 +171,8 @@ useTopology(read(`${storagePrefix}-topology`,null));
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function badge(line){const b=el('span','line-badge',line);applyLineColor(b,line);return b;}
 // Direction describes the scheduled run, never the side of the platform.
-function trackLabel(platform,side){
- const label=el('span','track-label',t('platform',{platform}));
+function trackLabel(platform,side,line){
+ const label=el('span','track-label',!renfe&&String(line)==='6'?translateNetwork(lang,'platform',{platform},'renfe'):t('platform',{platform}));
  if(!renfe||!/^\d+$/.test(String(platform).trim())||Number(platform)<1)return label;
  label.classList.add('track-chip');
  const [before,after]=label.textContent.split(String(platform));
@@ -479,7 +479,8 @@ function render(data,{updateStatus=true}={}){
   const path=renfe?(a.pinnedPath??data.routes?.[a.routeIndex]):metroRoute(a,data.station?.id);
   const direction=el('span','direction');direction.append(el('span','direction-label',t('direction')),el('span','destination',a.destination||path?.terminus||t('unknownDirection')));
   const sub=el('span','subline');if(a.line)sub.append(badge(String(a.line)));
-  if(a.platform)sub.append(trackLabel(a.platform,a.direction));
+  if(a.platform)sub.append(trackLabel(a.platform,a.direction,a.line));
+  else if(!renfe&&String(a.line)==='6'&&Number.isFinite(a.minutes))sub.append(el('span','track-label',translateNetwork(lang,'unknownPlatform',{},'renfe')));
   else if(renfe&&!a.pinnedMissing)sub.append(t('firstTrain'));
   if(sub.hasChildNodes())direction.append(sub);
   const eta=el('span','eta');renderEta(eta,a);
