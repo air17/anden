@@ -9,9 +9,10 @@ export function searchStops(stops,query,max=30){
  if(net){const network=net[1]==='emt'?'6':'8';stops=stops.filter(s=>s.network===network||s.members?.some(m=>m.network===network));q=q.slice(net[0].length);if(!q)return stops.filter(s=>!s.hubId).slice(0,max);}
  const numeric=/^\d+$/.test(q),words=q.split(' ');const matches=[];
  for(const s of stops){
-  if(numeric&&s.members||!numeric&&s.hubId)continue;
+  const sharedMatch=numeric&&!net&&s.directional&&s.members&&new Set(s.members.filter(m=>m.code&&Number(m.code)===Number(q)).map(m=>m.network)).size>1;
+  if(numeric&&s.members&&!sharedMatch||!numeric&&s.hubId)continue;
   const aliases=[...(s.aliases||[]),...(s.formerAliases||[])];
-  const rank=numeric?(s.code&&Number(s.code)===Number(q)?0:String(s.code||'').startsWith(q)?2:9):aliases.includes(q)||s.key===q?0:s.key.startsWith(q)||aliases.some(a=>a.startsWith(q))?1:words.every(w=>s.key.includes(w))?2:9;
+  const rank=numeric?(sharedMatch?0:s.code&&Number(s.code)===Number(q)?0:String(s.code||'').startsWith(q)?2:9):aliases.includes(q)||s.key===q?0:s.key.startsWith(q)||aliases.some(a=>a.startsWith(q))?1:words.every(w=>s.key.includes(w))?2:9;
   if(rank<9)matches.push([rank,s]);
  }
  return matches.sort((a,b)=>a[0]-b[0]||Number(!!b[1].members)-Number(!!a[1].members)||a[1].name.localeCompare(b[1].name,'es')||a[1].id.localeCompare(b[1].id)).slice(0,max).map(x=>x[1]);
@@ -37,6 +38,18 @@ export function topDirections(s){
   .map(([dest,lines])=>({dest,lines:[...lines].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))}));
 }
 
+export function stopById(stops,id){
+ if(typeof id!=='string'||!id)return null;
+ const exact=stops.find(s=>s.id===id);
+ if(exact)return exact;
+ // A previously shared microgroup may receive a new ID when the catalogue
+ // changes or an equal-number pair is added. Resolve its original physical post.
+ if(id.startsWith('hub-near-')){
+  const post=stops.find(s=>s.id===id.slice('hub-near-'.length));
+  if(post)return stops.find(s=>s.id===post.hubId)||post;
+ }
+ return null;
+}
 export function initialStop(stops,linked,saved){
- return (linked&&stops.find(s=>s.id===linked))||(saved&&stops.find(s=>s.id===saved))||stops.find(s=>s.id==='6_785'&&s.code==='5703')||stops.find(s=>s.network==='6'&&s.code==='5703')||null;
+ return stopById(stops,linked)||stopById(stops,saved)||stops.find(s=>s.id==='6_785'&&s.code==='5703')||stops.find(s=>s.network==='6'&&s.code==='5703')||null;
 }

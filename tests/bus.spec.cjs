@@ -38,7 +38,7 @@ test('blue board distinguishes official predictions from unconfirmed CRTM times'
  const labels=page.locator('#board-status');await expect(labels).toContainText('EMT estimate');await expect(labels.locator('.schedule-icon')).toHaveCount(0);await expect(labels).not.toContainText('Powered by');await expect(page.locator('#emt-credit a')).toHaveText('Powered by EMT de Madrid');await expect(page.locator('#emt-credit')).toBeVisible();
  await expect(page.locator('#arrivals-list')).toContainText('REINA VICTORIA');await expect(labels.getByRole('link')).toHaveCount(0);
  source='crtm';await page.locator('#bus-refresh').click();
- await expect(labels).toContainText('CRTM time · unconfirmed');await expect(labels.locator('.schedule-icon')).toHaveCount(1);await expect(page.locator('#arrivals-list .schedule-icon')).toHaveCount(0);await expect(labels.getByRole('link')).toHaveCount(0);await expect(page.locator('#emt-credit')).toBeHidden();
+ await expect(labels.locator('.schedule-icon')).toHaveCount(1);await expect(labels).not.toContainText('CRTM time · unconfirmed');await expect(labels.locator('.schedule-icon')).toHaveAttribute('aria-label','Real time not confirmed');await expect(page.locator('#arrivals-list .schedule-icon')).toHaveCount(0);await expect(labels.getByRole('link')).toHaveCount(0);await expect(page.locator('#emt-credit')).toBeHidden();
  await expect(labels).not.toContainText('EMT estimate');
 });
 test('all three public tabs navigate between networks without bus startup on rail pages',async({page})=>{
@@ -80,7 +80,8 @@ test('direct number/name autocomplete works without the map, including ambiguous
  await page.setViewportSize({width:390,height:780});await page.goto('/bus/');
  await expect(page.locator('#locate-stop')).toBeEnabled();await expect(page.locator('#bus-status')).toBeEmpty();await page.locator('#bus-selector').click();const q=page.getByRole('combobox',{name:'FIND A STOP'});
  await q.fill('2044');const choices=page.getByRole('option');await expect(choices.filter({hasText:'EMT'}).first()).toBeVisible();await expect(choices.filter({hasText:'Interurban'}).first()).toBeVisible();
- await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.filter({hasText:'Interurban'}).first().click();await expect(page.locator('#stop-kind')).toContainText('2044');
+ await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 2 stops');await expect(page).toHaveURL(/stop=hub-near-6_1040/);
+ await page.locator('#bus-selector').click();await q.fill('Interurban 2044');await choices.filter({hasText:'№ 2044'}).first().click();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
  await page.locator('#bus-selector').click();await q.fill('canovas del castillo');await expect(page.getByRole('option').filter({hasText:'№ 78'}).first()).toBeVisible();
  await q.fill('78');await q.press('Enter');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');await expect(page.locator('#arrivals-list')).toContainText('Cibeles-Ayuntamiento');
  await page.locator('#bus-selector').click();await q.fill('06669');await q.press('Enter');await expect(page.locator('#stop-name')).toHaveText('CTRA.M607-CIUDAD ESCOLAR');await expect(page.locator('#arrivals-list')).toContainText('INTERCAMBIADOR DE PLAZA CASTILLA');await expect(page.locator('#bus-map')).toHaveCount(1);
@@ -94,14 +95,14 @@ test('map marker opens correct board and shared stop survives reload',async({pag
  await page.locator('#directions summary').click();await expect(page.locator('#route-list li').first()).toBeVisible();
 });
 
-test('mobile location offers both co-located networks, no auto-selection until tapped',async({page,context})=>{
+test('mobile location groups equal-number co-located networks, no auto-selection until tapped',async({page,context})=>{
  await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:40.408341,longitude:-3.690488});
  await page.setViewportSize({width:390,height:780});await data(page);await page.goto('/bus/');
  await page.getByRole('button',{name:'Near me'}).click();const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
  const choices=modal.locator('.near-stop');expect(await choices.count()).toBeGreaterThan(2);
- await expect(choices.first()).toHaveAttribute('data-stop','6_1040');await expect(choices.nth(1)).toHaveAttribute('data-stop','8_2044');
+ await expect(choices.first()).toHaveAttribute('data-stop','hub-near-6_1040');await expect(choices.filter({hasText:'№ 2044'})).toHaveCount(0);
  await expect(choices.first().locator('.route-hint').first()).toContainText('→');expect(await choices.first().locator('.route-hint').count()).toBeLessThanOrEqual(3);
- await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.nth(1).click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 2044');
+ await expect(page.locator('#stop-kind')).toHaveText('EMT · № 5703');await choices.first().click();await expect(modal).not.toBeVisible();await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 2 stops');
 });
 
 test('a lone stop opens directly after explicit geolocation',async({page,context})=>{
@@ -185,7 +186,7 @@ test('map centering buttons have icon-only faces and localized accessible labels
 
 test('the timetable keeps its source and dates without catalogue clutter or external checking links',async({page})=>{
  await data(page);await page.goto('/bus/?stop=6_510');await expect(page.locator('#arrivals-list .bus-row').first()).toBeVisible();
- const notice=page.locator('#board-status');await expect(notice).toContainText('CRTM time · unconfirmed');await expect(notice.locator('a')).toHaveCount(0);
+ const notice=page.locator('#board-status');await expect(notice.locator('.schedule-icon')).toHaveCount(1);await expect(notice).not.toContainText('CRTM time · unconfirmed');await expect(notice.locator('a')).toHaveCount(0);
  await expect(page.locator('#arrivals-list small').filter({hasText:'CRTM time'})).toHaveCount(0);
  await expect(page.locator('#bus-status')).toBeEmpty();await expect(page.locator('#source-dates')).toBeHidden();
  const credit=page.locator('.bus-credits');await expect(credit.locator('a').first()).toHaveAttribute('href','https://www.crtm.es/');
@@ -559,7 +560,7 @@ test('Atocha hub loads all distinct boarding posts, preserves mixed networks and
  expect(new Set(queried)).toEqual(new Set(byCode.keys()));expect(peak).toBeLessThanOrEqual(3);
  await expect(page.locator('.hub-row .line.blue').first()).toBeVisible();
  await expect(page.locator('.hub-row .line.green').first()).toBeVisible();
- await expect(page.locator('.hub-row .schedule-icon')).toHaveCount(1);
+ await expect(page.locator('.hub-row .schedule-icon')).toHaveCount(1);await expect(page.locator('#arrivals-list')).not.toContainText('CRTM time · unconfirmed');
  await expect(page.locator('.hub-row').filter({hasText:'№ 5710'}).locator('.schedule-icon')).toHaveAttribute('aria-label','Real time not confirmed');
  await expect(page.locator('.hub-row').filter({hasText:'№ 5707'}).locator('.line.blue')).toBeVisible();
  await page.locator('#language-select').selectOption('ru');await expect(page.locator('#stop-kind')).toContainText('10 остановок');
@@ -579,7 +580,7 @@ test('former Hospital hub opens a choice of directions, with no board mixing opp
  await data(page);
  await page.goto('/bus/?stop=hub-hospital-12-octubre');
  await expect(page.locator('#bus-picker')).toBeVisible();
- await expect(page.locator('#bus-options').getByRole('option')).toHaveCount(6);
+ await expect(page.locator('#bus-options').getByRole('option')).toHaveCount(5);
  const south=page.locator('#bus-options').getByRole('option').filter({hasText:'3 stops'});
  await expect(south).toHaveCount(1);await south.click();
  await expect(page).toHaveURL(/stop=hub-near-6_6130/);
@@ -588,14 +589,16 @@ test('former Hospital hub opens a choice of directions, with no board mixing opp
  await expect(page.locator('#route-list')).toContainText('N14 → RESINA-TRANSVERSAL SEXTA');
  await expect(page.locator('#route-list')).not.toContainText('N14 → Pº PRADO-BANCO DE ESPAÑA');
  await page.goto('/bus/?stop=6_783');await expect(page.locator('#stop-kind')).toContainText('5380');
- await expect(page.locator('#parent-hub')).toBeHidden();
+ await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop=hub-near-6_783');
  await expect(page.locator('#route-list')).toContainText('N14 → Pº PRADO-BANCO DE ESPAÑA');
+ await page.locator('#parent-hub').click();await expect(page.locator('#stop-kind')).toContainText('2 stops');
+ await expect(page.locator('#route-list')).not.toContainText('N14 → RESINA-TRANSVERSAL SEXTA');
 });
 
 test('nearby same-direction EMT and regional posts have one directional map pin and parent link',async({page})=>{
  await data(page);
  const {buildHubs}=await import('../public/bus/hubs.mjs');const {parseStops,fold}=await import('../public/bus/model.mjs');
- const hub=buildHubs(parseStops(catalogue),fold).groups.find(g=>g.directional&&g.members.some(s=>s.network==='6')&&g.members.some(s=>s.network==='8'));
+ const hub=buildHubs(parseStops(catalogue),fold).groups.find(g=>g.directional&&Number.isFinite(g.bearing)&&g.members.length===2&&g.members.some(s=>s.network==='6')&&g.members.some(s=>s.network==='8'));
  await page.goto('/bus/?stop='+hub.id);
  await expect(page.locator('#stop-name')).toHaveText(hub.name);
  await expect(page.locator('#stop-kind')).toContainText('2 stops');
@@ -605,4 +608,35 @@ test('nearby same-direction EMT and regional posts have one directional map pin 
  await page.goto('/bus/?stop='+member.id);await expect(page.locator('#stop-kind')).toHaveText('EMT · № '+member.code);
  await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop='+hub.id);
  await page.locator('#parent-hub').click();await expect(page).toHaveURL(new RegExp('stop='+hub.id));
+});
+
+
+test('equal stop number 5380 opens a common board with both operators and preserved exact posts',async({page})=>{
+ await data(page);const seen=[];
+ await page.route('**/api/bus/arrivals?*',async r=>{
+  const code=new URL(r.request().url()).searchParams.get('stop');
+  if(!['6_5380','8_5380'].includes(code))return r.fallback();
+  seen.push(code);return r.fulfill({json:{stop:code,asOf:new Date().toISOString(),source:'crtm',arrivals:[{line:code[0]==='6'?'N14':'411',destination:code[0]==='6'?'Cibeles':'Legazpi',at:new Date(Date.now()+90000).toISOString()}]}});
+ });
+ await page.goto('/bus/');await page.locator('#bus-selector').click();const q=page.locator('#bus-search');await q.fill('5380');
+ await expect(page.locator('#bus-options').getByRole('option').first()).toContainText('2 stops');
+ await q.press('Enter');await expect(page).toHaveURL(/stop=hub-near-6_783/);await expect(page.locator('#stop-kind')).toContainText('2 stops');
+ await expect(page.locator('.hub-row')).toHaveCount(2);expect(new Set(seen)).toEqual(new Set(['6_5380','8_5380']));
+ await expect(page.locator('.hub-row .line.blue')).toBeVisible();await expect(page.locator('.hub-row .line.green')).toBeVisible();
+ await expect(page.locator('.hub-row .schedule-icon')).toHaveCount(1);await expect(page.locator('#arrivals-list')).not.toContainText('CRTM time · unconfirmed');
+ await page.goto('/bus/?stop=8_5380');await expect(page.locator('#stop-kind')).toHaveText('Interurban · № 5380');await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop=hub-near-6_783');
+});
+
+
+test('Legazpi 3644 and both 3201 posts share one three-stop board',async({page})=>{
+ await data(page);await page.goto('/bus/?stop=hub-near-6_3138');
+ await expect(page.locator('#stop-kind')).toHaveText('Transport hub · 3 stops');
+ await expect(page.locator('.hub-pin.selected svg')).toBeVisible();
+ expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('rotate(110deg)');
+ await page.locator('#bus-selector').click();await page.locator('#bus-search').fill('3201');
+ await expect(page.locator('#bus-options').getByRole('option').first()).toContainText('3 stops');
+ await page.locator('#bus-search').press('Enter');await expect(page).toHaveURL(/stop=hub-near-6_3138/);
+ await page.goto('/bus/?stop=6_3138');await expect(page.locator('#parent-hub')).toHaveAttribute('href','/bus/?stop=hub-near-6_3138');
+ await page.goto('/bus/?stop=hub-near-6_1040');await expect(page.locator('#stop-kind')).toContainText('2 stops');
+ await expect(page.locator('.hub-pin.selected svg')).toBeVisible();expect(await page.locator('.hub-pin.selected svg').evaluate(e=>e.style.transform)).toBe('');
 });
