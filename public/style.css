@@ -263,3 +263,7 @@
 .rail-map-card>summary::-webkit-details-marker{display:none}.rail-map-card>summary::marker{content:''}
 .rail-map-card>summary:hover{background:var(--night-raised,#f5f5f0)}.rail-map-card>summary:focus-visible{outline:3px solid var(--orange);outline-offset:-3px}
 .rail-map-card>summary svg{flex:none;color:var(--muted);transition:transform .16s ease}.rail-map-card[open]>summary svg{transform:rotate(180deg)}
+
+/* Icon-only refresh on the rail boards; distinguish cooldown from in-flight. */
+#refresh{width:44px;height:44px;padding:0;justify-content:center;flex:none}
+#refresh:disabled[aria-busy=false],#bus-refresh:disabled[aria-busy=false]{cursor:default}

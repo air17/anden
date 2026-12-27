@@ -60,7 +60,7 @@ test('15 second silent poll fetches once and keeps manual button stable',async({
  const count=await fixture(page);await page.goto(`${base}/renfe/`);await expect(page.locator('.arrival')).toHaveCount(1);
  expect(count()).toBe(1);await page.clock.runFor(14900);expect(count()).toBe(1);
  await page.clock.runFor(100);await expect.poll(count).toBe(2);
- await expect(page.locator('#refresh')).toBeEnabled();await expect(page.locator('#refresh-label')).toHaveText('Refresh');
+ await expect(page.locator('#refresh')).toBeEnabled();await expect(page.locator('#refresh')).toHaveAccessibleName('Refresh');
  await page.clock.runFor(15000);await expect.poll(count).toBe(3);
 });
 test('fresh fetch does not make an old feed live; distinguish source and backend failures, never closure',async({page})=>{

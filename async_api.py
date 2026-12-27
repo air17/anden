@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import io
 import logging
+import math
 import os
 import re
 import time
@@ -253,7 +254,13 @@ def create_app(http):
             request[BOARD] = network
             data = await boards[network].get(service,ids[0])
             request[STALE] = bool(data.get('stale'))
-            return response(200,data)
+            # Report only the remaining lifetime of this exact cached result.
+            # A stale fallback or a replaced/evicted entry is immediately retryable.
+            with service.lock:
+                cached = service.cache.get(ids[0])
+                remaining = (max(0, math.ceil((cached[0]+service.ttl-time.monotonic())*1000))
+                             if cached and cached[1] is data and not data.get('stale') else 0)
+            return response(200,data,**{'X-Anden-Refresh-After-Ms':str(remaining)})
         except Busy:
             return response(503,{'error':'Server busy; please retry shortly'},**{'Retry-After':'2'})
         except UpstreamError as exc:

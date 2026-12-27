@@ -55,10 +55,28 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await self.client.get('/api/bus/arrivals'+path)).status,status)
             self.assertEqual(fetch.await_count,1)
 
+    async def test_refresh_header_does_not_restart_cache_on_hit(self):
+        import time
+        stop='6_78';board={'stop':stop,'asOf':'2026-12-25T10:00:00Z','arrivals':[]}
+        clock=Mock(wraps=time)
+        clock.monotonic.return_value=100
+        with patch.object(bus,'time',clock),patch.object(bus,'fetch_board',AsyncMock(return_value=board)) as fetch:
+            first=await self.client.get('/api/bus/arrivals?stop='+stop)
+            self.assertEqual(first.headers['X-Anden-Refresh-After-Ms'],'15000')
+            clock.monotonic.return_value=111
+            second=await self.client.get('/api/bus/arrivals?stop='+stop)
+            self.assertEqual(second.headers['X-Anden-Refresh-After-Ms'],'4000')
+            self.assertEqual(await second.json(),board)
+            self.assertEqual(fetch.await_count,1)
+            clock.monotonic.return_value=115
+            third=await self.client.get('/api/bus/arrivals?stop='+stop)
+            self.assertEqual(third.headers['X-Anden-Refresh-After-Ms'],'15000')
+            self.assertEqual(fetch.await_count,2)
+
     async def test_failure_is_not_scheduled_data(self):
         with patch.object(bus,'fetch_board',AsyncMock(side_effect=ValueError('bad source'))):
             res=await self.client.get('/api/bus/arrivals?stop=8_06669')
-            self.assertEqual(res.status,502);self.assertNotIn('arrivals',await res.json())
+            self.assertEqual(res.status,502);self.assertNotIn('arrivals',await res.json());self.assertEqual(res.headers['X-Anden-Refresh-After-Ms'],'0')
 
     async def test_admin_status_is_observed_not_guessed(self):
         before=self.status.snapshot()

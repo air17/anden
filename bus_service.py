@@ -1,4 +1,5 @@
 """Read-only, on-demand bus stop boards. Isolated from rail workers and polling."""
+import math
 import asyncio
 from collections import OrderedDict
 from datetime import datetime, timezone
@@ -114,8 +115,13 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
     # No catalogue load, network connection or background timer on rail visits.
     catalogues=bus_status.catalogues if bus_status else CatalogueStore()
     session=None;pending={};cache=OrderedDict()
-    def response(data,status=200):
-        return web.json_response(data,status=status,headers={'Cache-Control':'no-store'})
+    def response(data,status=200,**headers):
+        return web.json_response(data,status=status,headers={'Cache-Control':'no-store',**headers})
+    def board_response(key,board,status):
+        cached=cache.get(key)
+        remaining=(max(0,math.ceil((cached[0]-time.monotonic())*1000))
+                   if status==200 and cached and cached[1] is board else 0)
+        return response(board,status,**{'X-Anden-Refresh-After-Ms':str(remaining)})
     async def map_config(request):
         return response({'version':map_settings.current() if map_settings else MODERN})
     async def catalogue(request):
@@ -170,14 +176,14 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         cached=cache.get(key)
         if cached and cached[0]>time.monotonic():
             if monitor:monitor.count(network,'hits')
-            return response(*cached[1:])
+            return board_response(key,*cached[1:])
         if key in pending:
             if monitor:monitor.count(network,'joined')
         else:
             if len(pending)>=6:return response({'error':'busy'},503)
             if session is None:session=ClientSession(trust_env=True,timeout=ClientTimeout(total=7))
             pending[key]=asyncio.create_task(update(key,current.codes[stop]))
-        return response(*(await asyncio.shield(pending[key])))
+        return board_response(key,*(await asyncio.shield(pending[key])))
     async def close(_):
         tasks=list(pending.values())
         for task in tasks:task.cancel()
