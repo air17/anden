@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {refreshDeadline, refreshLock, REFRESH_HEADER} from './public/refresh-lock.mjs';
+
+test('strict remaining cache time, no lock on failure or missing/malformed header',()=>{
+ const response=(value,ok=true)=>({ok,headers:{get:key=>key===REFRESH_HEADER?value:null}});
+ assert.equal(refreshDeadline(response('4000'),1000),5000);
+ assert.equal(refreshDeadline(response('15000'),1000),16000);
+ for(const value of [null,'','0','-1','1.5','Infinity','16000','abc'])assert.equal(refreshDeadline(response(value),1000),0);
+ assert.equal(refreshDeadline(response('4000',false),1000),0);
+});
+
+test('lock is busy only while requesting; deadline is not extended by rerenders',()=>{
+ let time=1000,callback,delay;
+ const attrs={},button={setAttribute:(k,v)=>attrs[k]=v};
+ const lock=refreshLock(button,{now:()=>time,schedule:(cb,ms)=>{callback=cb;delay=ms;return 1;},cancel:()=>{}});
+ lock.start();assert.equal(button.disabled,true);assert.equal(attrs['aria-busy'],'true');
+ lock.finish(5000);assert.equal(delay,4000);assert.equal(attrs['aria-busy'],'false');
+ time=4999;lock.sync();assert.equal(delay,1);assert.equal(lock.available(),false);
+ time=5000;callback();assert.equal(lock.available(),true);assert.equal(button.disabled,false);
+ lock.start();lock.finish();assert.equal(button.disabled,false);
+ lock.start();lock.finish(10000);lock.reset();assert.equal(button.disabled,false);
+});

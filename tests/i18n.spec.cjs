@@ -38,7 +38,7 @@ for(const {languages,lang} of cases)test(`locale list ${languages.join(',')} sel
   await page.goto(base);
   await expect(page.locator('html')).toHaveAttribute('lang',lang);
   await expect(page.locator('#refresh')).toBeEnabled();
-  await expect(page.locator('#refresh-label')).toHaveText(c.refresh);
+  await expect(page.locator('#refresh')).toHaveAccessibleName(c.refresh);
   await expect(page.locator('.section-heading h2')).toHaveText(c.heading);
   await expect(page.locator('.update-caption')).toHaveText(c.updated);
   await expect(page.locator('footer')).toContainText(city);
@@ -68,7 +68,7 @@ for(const {languages,lang} of cases)test(`locale list ${languages.join(',')} sel
    await context.setOffline(true);
    await page.reload();
    await expect(page.locator('html')).toHaveAttribute('lang','fr');
-   await expect(page.locator('#refresh-label')).toHaveText(c.refresh);
+   await expect(page.locator('#refresh')).toHaveAccessibleName(c.refresh);
    await expect(page.locator('#notice')).toContainText('Pas de connexion à Internet');
    await expect(card).toBeVisible();
   }

@@ -79,6 +79,30 @@ class API(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('backup',await (await self.client.get(url)).json())
             reserve.assert_not_called()
 
+    async def test_refresh_header_tracks_remaining_cache_lifetime(self):
+        for service,url,station in [(self.service,self.url,'410'),
+                                   (self.http.renfe_service,'/api/renfe/arrivals?station=18000','18000')]:
+            calls=[]
+            def fetch(s):
+                calls.append(s['id'])
+                return {'fetchedAt':'provider time is not cache time','arrivals':[]}
+            service.fetcher=fetch
+            first=await self.client.get(url)
+            self.assertEqual(first.status,200)
+            self.assertGreater(int(first.headers['X-Anden-Refresh-After-Ms']),11000)
+            self.assertLessEqual(int(first.headers['X-Anden-Refresh-After-Ms']),12000)
+            data=service.cache[station][1]
+            service.cache[station]=(time.monotonic()-8,data)
+            hit=await self.client.get(url)
+            self.assertGreater(int(hit.headers['X-Anden-Refresh-After-Ms']),3500)
+            self.assertLessEqual(int(hit.headers['X-Anden-Refresh-After-Ms']),4000)
+            self.assertEqual(await hit.json(),data)
+            self.assertEqual(len(calls),1)
+            service.cache[station]=(time.monotonic()-13,data)
+            new=await self.client.get(url)
+            self.assertGreater(int(new.headers['X-Anden-Refresh-After-Ms']),11000)
+            self.assertEqual(len(calls),2)
+
     async def test_merge_and_stale(self):
         calls=[]
         def fetch(station):
@@ -95,7 +119,7 @@ class API(unittest.IsolatedAsyncioTestCase):
             r=await self.client.get(self.url)
             self.assertEqual(r.status,expected)
             if expected==200:
-                data=await r.json();self.assertTrue(data['stale']);self.assertEqual(data['fetchedAt'],'original')
+                data=await r.json();self.assertTrue(data['stale']);self.assertEqual(data['fetchedAt'],'original');self.assertEqual(r.headers['X-Anden-Refresh-After-Ms'],'0')
         self.assertEqual(len(calls),2)  # next caller shares the failure cooldown
         w=self.http.monitor.snapshot()['windows']['15']
         self.assertEqual(w['metro']['joined']+w['metro']['hits'],19)

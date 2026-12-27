@@ -73,6 +73,14 @@ test('combined rows preserve exact posts and network, time ordering and partial 
  assert.equal(combineHub(g,[{stop:a,board:board(2000,'crtm')}],1).arrivals[0].realtime,false);
  assert.equal(combineHub(g,[{stop:b,board:board(2000,undefined)}],1).arrivals[0].realtime,true);
 });
+test('hub refresh enables when the earliest member cache expires',()=>{
+ const g=groups.find(s=>s.id==='hub-atocha');
+ const boards=g.members.map((stop,i)=>({stop,board:{asOf:new Date(1000).toISOString(),arrivals:[],refreshDeadline:5000+i*1000}}));
+ assert.equal(combineHub(g,boards,g.members.length).refreshDeadline,5000);
+ assert.equal(combineHub(g,boards.slice(1),g.members.length).refreshDeadline,0);
+ boards[0].board.refreshDeadline=0;
+ assert.equal(combineHub(g,boards,g.members.length).refreshDeadline,0);
+});
 test('hub fanout is bounded and returns successful boards even if others fail',async()=>{
  const g=groups.find(s=>s.id==='hub-atocha'),signal=new AbortController().signal;
  let inFlight=0,peak=0,calls=0;const progress=[];

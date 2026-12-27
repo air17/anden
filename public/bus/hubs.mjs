@@ -193,7 +193,11 @@ export function combineHub(hub,boards,finished){
  arrivals.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.postId.localeCompare(b.postId));
  // Timestamp the newest actual response; never invent a time for failed posts.
  const asOf=boards.map(({board})=>board.asOf).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]||null;
- return {hub:true,stop:hub.id,asOf,arrivals,received:boards.length,finished,total:hub.members.length,
+ // As soon as any member can genuinely refresh, enable the hub refresh.
+ // A failed or not-yet-received member must never be treated as cached.
+ const refreshDeadline=boards.length===hub.members.length&&boards.length
+  ?Math.min(...boards.map(({board})=>board.refreshDeadline||0)):0;
+ return {hub:true,stop:hub.id,asOf,arrivals,refreshDeadline,received:boards.length,finished,total:hub.members.length,
   hasEMT:boards.some(({board})=>board.source==='emt')};
 }
 

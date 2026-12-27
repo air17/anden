@@ -1,3 +1,4 @@
+import {refreshLock,refreshDeadline} from '../refresh-lock.mjs?v=112';
 import {localizeMetadata} from '../search-copy.mjs';
 import {boardPath,seoLocale,localizeSiteInfo} from '../seo-locale.mjs';
 import {initSubscriptions} from '../subscriptions.mjs?v=99';
@@ -176,30 +177,32 @@ async function fetchPost(stop,parent){
  try{
   const res=await fetch('/api/bus/arrivals?stop='+encodeURIComponent(code),{signal:ac.signal,cache:'no-store'});
   if(!res.ok)throw Error('operator');
+  const deadline=refreshDeadline(res);
   const board=await res.json();
   if(board.stop!==code||!Array.isArray(board.arrivals)||!Number.isFinite(Date.parse(board.asOf)))throw Error('wrong board');
-  return board;
+  return {...board,refreshDeadline:deadline};
  }finally{clearTimeout(timeout);parent.removeEventListener('abort',abort);}
 }
-function refreshBusy(busy){const button=$('bus-refresh');button.disabled=busy;button.setAttribute('aria-busy',String(busy));$('arrivals-list').setAttribute('aria-busy',String(busy));}
+const refreshControl=refreshLock($('bus-refresh'),{onBusy:busy=>$('arrivals-list').setAttribute('aria-busy',String(busy))});
 async function refresh(){
- clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s){refreshBusy(false);return;}
+ clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s){refreshControl.reset();return;}
  // A tab can sleep for hours. Don't flash an old board while refreshing.
  if(lastBoard&&(!lastBoard.asOf||Date.now()-Date.parse(lastBoard.asOf)>120000))lastBoard=null;
- syncEMTCredit();if(!s.members&&!liveCode(s)){refreshBusy(false);$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;return;}
- refreshBusy(true);const ac=controller=new AbortController(),previous=lastBoard;
+ syncEMTCredit();if(!s.members&&!liveCode(s)){refreshControl.reset();$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;return;}
+ refreshControl.start();const ac=controller=new AbortController(),previous=lastBoard;
+ let deadline=0;
  if(!previous){$('arrivals-list').replaceChildren();$('board-status').textContent=label.incoming;}
  try{
   const board=s.members?await collectHub(s,post=>fetchPost(post,ac.signal),ac.signal,partial=>{
    if(ticket===seq&&!previous){lastBoard=partial;renderBoard(partial);}
   }):await fetchPost(s,ac.signal);
   if(ticket!==seq||ac.signal.aborted)return;
-  lastBoard=board;renderBoard(board);
+  lastBoard=board;renderBoard(board);deadline=board.refreshDeadline||0;
  }catch{if(ticket===seq){lastBoard=null;syncEMTCredit();$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;}}
- finally{if(ticket===seq){controller=null;refreshBusy(false);if(!document.hidden)timer=setTimeout(refresh,s.members?45000:30000);}}
+ finally{if(ticket===seq){controller=null;refreshControl.finish(deadline);if(!document.hidden)timer=setTimeout(refresh,s.members?45000:30000);}}
 }
-$('bus-refresh').addEventListener('click',refresh);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);++seq;controller?.abort();controller=null;refreshBusy(false);}else if(selected)void refresh();});
+$('bus-refresh').addEventListener('click',()=>{if(refreshControl.available())void refresh();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);++seq;if(controller){controller.abort();controller=null;refreshControl.reset();}}else if(selected)void refresh();});
 const nearbyLabels={
  es:['Paradas a menos de 200 m de la más cercana · Distancia desde tu ubicación','Cerrar','Sin destinos publicados'],
  en:['Stops within 200 m of the nearest stop · Distance from you','Close','No destinations published'],
