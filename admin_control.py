@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
-ACTIONS = ('enroll','status','monitor','catalogues','bus_catalogues','gtfs','board','all','saveKey','deleteKey','saveEmt','deleteEmt','setMapVersion','analyze')
+ACTIONS = ('enroll','status','monitor','catalogues','bus_catalogues','gtfs','board','all','saveKey','deleteKey','saveEmt','deleteEmt','setMapVersion','setRefreshOverride','refreshBoard','analyze')
 
 
 def issue(directory):
@@ -25,14 +25,38 @@ class Device:
         self.db = directory/'device.sqlite3'
         with closing(sqlite3.connect(self.db)) as db:
             db.executescript('''CREATE TABLE IF NOT EXISTS owner(id INTEGER PRIMARY KEY, public TEXT, used TEXT);
-                CREATE TABLE IF NOT EXISTS seen(nonce TEXT PRIMARY KEY, expires INTEGER);''')
+                CREATE TABLE IF NOT EXISTS seen(nonce TEXT PRIMARY KEY, expires INTEGER);
+                CREATE TABLE IF NOT EXISTS refresh_override(id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL);''')
 
-    def authorize(self, data):
+    def refresh_override(self):
+        try:
+            with closing(sqlite3.connect(self.db)) as db:
+                row=db.execute('SELECT enabled FROM refresh_override WHERE id=1').fetchone()
+                return bool(row and row[0]==1)
+        except sqlite3.Error:
+            return False
+
+    def authorize_refresh(self, raw, path):
+        # The signature is single-use, tied to this exact request, and only
+        # usable while the enrolled owner has enabled this server-side option.
+        if not isinstance(raw,str) or not 0<len(raw)<=1024:
+            return False
+        try:
+            data=json.loads(raw)
+            if not isinstance(data,dict) or data.get('action')!='refreshBoard' or data.get('token')!=path:
+                return False
+            return self.authorize(data,allow_refresh=True)
+        except (ValueError,TypeError,RecursionError):
+            return False
+
+    def authorize(self, data, allow_refresh=False):
         try:
             action,ts,nonce,pub,token,sig = (data[k] for k in ('action','ts','nonce','public','token','signature'))
             now = int(time.time())
             if (action not in ACTIONS or type(ts) is not int or abs(ts-now)>120
-                    or not re.fullmatch('[a-f0-9]{32}',nonce) or not isinstance(token,str)):
+                    or not re.fullmatch('[a-f0-9]{32}',nonce) or not isinstance(token,str)
+                    or (action=='refreshBoard' and not allow_refresh)
+                    or (action=='setRefreshOverride' and token not in ('0','1'))):
                 return False
             raw = base64.b64decode(sig,validate=True)
             if len(raw)!=64:
@@ -51,10 +75,17 @@ class Device:
                             or not secrets.compare_digest(invite.read_text(),digest) or (owner and owner[1]==digest)):
                         return False
                     db.execute('INSERT OR REPLACE INTO owner VALUES(1,?,?)',(pub,digest))
-                elif not owner or pub!=owner[0] or (token and action not in ('saveKey','saveEmt','setMapVersion')):
+                    db.execute('DELETE FROM refresh_override')
+                elif not owner or pub!=owner[0] or (token and action not in ('saveKey','saveEmt','setMapVersion','setRefreshOverride','refreshBoard')):
                     return False
+                if action=='refreshBoard':
+                    enabled=db.execute('SELECT enabled FROM refresh_override WHERE id=1').fetchone()
+                    if not enabled or enabled[0]!=1:
+                        return False
                 db.execute('DELETE FROM seen WHERE expires<?',(now,))
                 db.execute('INSERT INTO seen VALUES(?,?)',(nonce,ts+120))
+                if action=='setRefreshOverride':
+                    db.execute('INSERT OR REPLACE INTO refresh_override VALUES(1,?)',(int(token),))
                 return True
         except (InvalidSignature,ValueError,TypeError,KeyError,OSError,sqlite3.Error):
             return False

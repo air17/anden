@@ -26,6 +26,9 @@ from monitoring import Monitor
 
 BOARD = web.RequestKey('board',str) if hasattr(web,'RequestKey') else 'board'
 STALE = web.RequestKey('stale',bool) if hasattr(web,'RequestKey') else 'stale'
+FORCE_REFRESH = web.RequestKey('force_refresh',bool) if hasattr(web,'RequestKey') else 'force_refresh'
+REFRESH_AUTH_HEADER = 'X-Anden-Refresh-Authorization'
+ARRIVAL_PATHS = ('/api/arrivals','/api/renfe/arrivals','/api/bus/arrivals')
 
 
 class Limiter:
@@ -55,12 +58,12 @@ class Boards:
         self.jobs = {}
         self.failures = {}
 
-    async def get(self, service, station):
+    async def get(self, service, station, force=False):
         key = (service, station)
         with service.lock:
             cached = service.cache.get(station)
         now = time.monotonic()
-        if cached and now-cached[0] < service.ttl:
+        if cached and not force and now-cached[0] < service.ttl:
             self.monitor.count(self.network,'hits')
             return cached[1]
         job = self.jobs.get(key)
@@ -142,6 +145,11 @@ def create_app(http):
     admin_pool = ThreadPoolExecutor(2,thread_name_prefix='admin')
     public_limit, admin_limit = Limiter(30,2), Limiter(24,2)
     admin_slots = asyncio.Semaphore(2)
+    # Bound unauthenticated signature attempts independently of the public
+    # per-IP bucket. Verified force refreshes still share global/operator caps.
+    signature_limit = Limiter(48,8)
+    signature_slots = asyncio.Semaphore(6)
+    signature_pool = ThreadPoolExecutor(4,thread_name_prefix='refresh-auth')
     active = 0
     from guide_pages import GuideStore, ALL_PATHS, PREFIX
     from incident_guides import IncidentGuides, PATHS as INCIDENT_PATHS
@@ -200,6 +208,37 @@ def create_app(http):
     @web.middleware
     async def protect(request, handler):
         nonlocal active
+        signed=request.headers.getall(REFRESH_AUTH_HEADER,[])
+        if signed:
+            if (request.method!='GET' or request.path not in ARRIVAL_PATHS
+                    or len(signed)!=1 or not 0<len(signed[0])<=1024):
+                return response(403,{'error':'Forbidden','code':'REFRESH_OVERRIDE_FORBIDDEN'})
+            if not signature_limit.allow(client_ip(request),time.monotonic()):
+                return response(429,{'error':'Too many verification requests'},**{'Retry-After':'2'})
+            if active>=384 or signature_slots.locked():
+                return response(503,{'error':'Server busy'},**{'Retry-After':'2'})
+            active+=1
+            try:
+                control=getattr(http,'control',None)
+                if not control:
+                    return response(403,{'error':'Forbidden','code':'REFRESH_OVERRIDE_FORBIDDEN'})
+                # A disconnected requester must not release a verification
+                # slot while its executor work is still running.
+                await signature_slots.acquire()
+                try:
+                    verification=asyncio.get_running_loop().run_in_executor(
+                        signature_pool,control.device.authorize_refresh,signed[0],request.path_qs)
+                except BaseException:
+                    signature_slots.release()
+                    raise
+                verification.add_done_callback(lambda _:signature_slots.release())
+                valid=await asyncio.shield(verification)
+                if not valid:
+                    return response(403,{'error':'Forbidden','code':'REFRESH_OVERRIDE_FORBIDDEN'})
+                request[FORCE_REFRESH]=True
+                return await handler(request)
+            finally:
+                active-=1
         if (request.path.startswith('/api/') or request.path=='/api') and not is_public_guide(request.path):
             admin = request.path=='/api/admin'
             if not (admin_limit if admin else public_limit).allow(client_ip(request),time.monotonic()):
@@ -252,7 +291,7 @@ def create_app(http):
             return response(400,{'error':'Unknown station ID'})
         try:
             request[BOARD] = network
-            data = await boards[network].get(service,ids[0])
+            data = await boards[network].get(service,ids[0],force=request.get(FORCE_REFRESH,False))
             request[STALE] = bool(data.get('stale'))
             # Report only the remaining lifetime of this exact cached result.
             # A stale fallback or a replaced/evicted entry is immediately retryable.
@@ -329,6 +368,7 @@ def create_app(http):
             board.pool.shutdown()
         meta.shutdown()
         admin_pool.shutdown()
+        signature_pool.shutdown()
         if writer:
             await asyncio.to_thread(writer.close)
             if writer.dropped:
@@ -342,7 +382,7 @@ def create_app(http):
     app.router.add_post('/api/admin',admin)
     from bus_service import install_buses
     control=getattr(http,'control',None)
-    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD,getattr(control,'map_settings',None))  # On demand only.
+    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD,getattr(control,'map_settings',None),force_refresh_key=FORCE_REFRESH)  # On demand only.
     install_push(app,http)  # Optional. No worker or private storage until configured.
     app.router.add_route('*','/api',unknown)
     app.router.add_route('*','/api/{tail:.*}',unknown)

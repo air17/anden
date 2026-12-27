@@ -9,20 +9,37 @@ export function refreshDeadline(response,now=Date.now()){
  return Number.isSafeInteger(remaining)&&remaining>0&&remaining<=15000?now+remaining:0;
 }
 export function refreshLock(button,{onBusy=()=>{},now=Date.now,schedule=setTimeout,cancel=clearTimeout}={}){
- let busy=false,until=0,timer=null;
+ let busy=false,bypass=false,until=0,timer=null;
  function sync(){
   if(timer!==null){cancel(timer);timer=null;}
   const remaining=Math.max(0,until-now());
-  button.disabled=busy||remaining>0;
+  button.disabled=busy||(!bypass&&remaining>0);
   button.setAttribute('aria-busy',String(busy));
   onBusy(busy);
-  if(!busy&&remaining>0)timer=schedule(sync,remaining);
+  if(!busy&&!bypass&&remaining>0)timer=schedule(sync,remaining);
  }
  return {
   start(){busy=true;until=0;sync();},
   finish(deadline=0){busy=false;until=deadline;sync();},
   reset(){busy=false;until=0;sync();},
   sync,
-  available(){return !busy&&now()>=until;}
+  setBypass(enabled){bypass=!!enabled;sync();},
+  available(){return !busy&&(bypass||now()>=until);}
  };
+}
+
+// An override is an opt-in signature for a single manual arrival request.
+// Fail closed on revocation, key rotation, or old backends; never retry
+// operator/network failures or follow redirects with signed credentials.
+export async function refreshFetch(url,options,sign,onForbidden=()=>{}){
+ if(!sign)return fetch(url,options);
+ let authorization;
+ try{authorization=await sign(url);}catch{onForbidden();return fetch(url,options);}
+ const headers=new Headers(options.headers);
+ headers.set('X-Anden-Refresh-Authorization',authorization);
+ const response=await fetch(url,{...options,headers,redirect:'error'});
+ if(response.status!==403)return response;
+ onForbidden();
+ if(options.signal?.aborted)return response;
+ return fetch(url,options);
 }

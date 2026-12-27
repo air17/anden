@@ -1,4 +1,4 @@
-import {refreshLock,refreshDeadline} from '../refresh-lock.mjs?v=112';
+import {refreshLock,refreshDeadline,refreshFetch} from '../refresh-lock.mjs?v=113';
 import {localizeMetadata} from '../search-copy.mjs';
 import {boardPath,seoLocale,localizeSiteInfo} from '../seo-locale.mjs';
 import {initSubscriptions} from '../subscriptions.mjs?v=99';
@@ -168,14 +168,14 @@ function renderHubBoard(board){
   t.dateTime=row.at;if(!row.realtime)t.prepend(unconfirmedIcon(noRealtime[lang]));t.append(make('small','',localTime(row.at)));item.append(line,dest,t);list.append(item);
  }
 }
-async function fetchPost(stop,parent){
+async function fetchPost(stop,parent,manual=false){
  const code=liveCode(stop);if(!code||parent.aborted)throw Error('invalid stop');
  const ac=new AbortController(),abort=()=>ac.abort();
  parent.addEventListener('abort',abort,{once:true});
  if(parent.aborted)abort();
  const timeout=setTimeout(abort,10000);
  try{
-  const res=await fetch('/api/bus/arrivals?stop='+encodeURIComponent(code),{signal:ac.signal,cache:'no-store'});
+  const res=await refreshFetch('/api/bus/arrivals?stop='+encodeURIComponent(code),{signal:ac.signal,cache:'no-store'},manual?refreshSigner:null,()=>setRefreshSigner(null));
   if(!res.ok)throw Error('operator');
   const deadline=refreshDeadline(res);
   const board=await res.json();
@@ -183,8 +183,10 @@ async function fetchPost(stop,parent){
   return {...board,refreshDeadline:deadline};
  }finally{clearTimeout(timeout);parent.removeEventListener('abort',abort);}
 }
+let refreshSigner=null;
+function setRefreshSigner(sign){refreshSigner=sign;refreshControl.setBypass(!!sign);}
 const refreshControl=refreshLock($('bus-refresh'),{onBusy:busy=>$('arrivals-list').setAttribute('aria-busy',String(busy))});
-async function refresh(){
+async function refresh({manual=false}={}){
  clearTimeout(timer);controller?.abort();controller=null;const ticket=++seq,s=selected;if(!s){refreshControl.reset();return;}
  // A tab can sleep for hours. Don't flash an old board while refreshing.
  if(lastBoard&&(!lastBoard.asOf||Date.now()-Date.parse(lastBoard.asOf)>120000))lastBoard=null;
@@ -193,15 +195,15 @@ async function refresh(){
  let deadline=0;
  if(!previous){$('arrivals-list').replaceChildren();$('board-status').textContent=label.incoming;}
  try{
-  const board=s.members?await collectHub(s,post=>fetchPost(post,ac.signal),ac.signal,partial=>{
+  const board=s.members?await collectHub(s,post=>fetchPost(post,ac.signal,manual),ac.signal,partial=>{
    if(ticket===seq&&!previous){lastBoard=partial;renderBoard(partial);}
-  }):await fetchPost(s,ac.signal);
+  }):await fetchPost(s,ac.signal,manual);
   if(ticket!==seq||ac.signal.aborted)return;
   lastBoard=board;renderBoard(board);deadline=board.refreshDeadline||0;
  }catch{if(ticket===seq){lastBoard=null;syncEMTCredit();$('arrivals-list').replaceChildren();$('board-status').textContent=label.unavailable;}}
  finally{if(ticket===seq){controller=null;refreshControl.finish(deadline);if(!document.hidden)timer=setTimeout(refresh,s.members?45000:30000);}}
 }
-$('bus-refresh').addEventListener('click',()=>{if(refreshControl.available())void refresh();});
+$('bus-refresh').addEventListener('click',()=>{if(refreshControl.available())void refresh({manual:true});});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);++seq;if(controller){controller.abort();controller=null;refreshControl.reset();}}else if(selected)void refresh();});
 const nearbyLabels={
  es:['Paradas a menos de 200 m de la más cercana · Distancia desde tu ubicación','Cerrar','Sin destinos publicados'],
@@ -277,4 +279,4 @@ subscriptions=initSubscriptions({network:'bus',selected:()=>null,language:()=>la
  openPushInstallGuide:guide?from=>guide.open(from,{push:true}):null});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 void load();
-import('../device.mjs?v=54').then(({setupAdmin})=>setupAdmin()).catch(()=>{});
+import('../device.mjs?v=113').then(({setupAdmin})=>setupAdmin(setRefreshSigner)).catch(()=>{});

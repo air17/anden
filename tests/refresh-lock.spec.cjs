@@ -66,3 +66,63 @@ test('switching stations bypasses the previous station cache lock',async({page})
  await expect.poll(()=>requests).toEqual(['410','627']);
  await expect(button).toHaveAttribute('aria-busy','false');await expect(button).toBeDisabled();
 });
+
+for(const network of ['metro','renfe','bus'])test(network+': signed owner override is opt-in and fails closed on revocation',async({page})=>{
+ const bus=network==='bus',renfe=network==='renfe';
+ const station=renfe?{id:'35702',name:'Doce de Octubre',lines:['C5']}:{id:'410',name:'Almendrales',lines:['3']};
+ const stamp=new Date();
+ let enabled=false,revoked=false;
+ const requests=[];
+ const crypto=require('node:crypto');
+ if(bus)await page.addInitScript(()=>localStorage.setItem('anden-bus-map','closed'));
+ await page.route('**/*',async r=>{
+  const u=new URL(r.request().url());if(u.origin!==origin)return r.abort();
+  if(u.pathname==='/api/admin')return r.fulfill({json:{refreshOverride:enabled}});
+  if(u.pathname==='/api/bus/stops')return r.fulfill({json:catalogue});
+  if(u.pathname.endsWith('/stations'))return r.fulfill({json:{stations:[station]}});
+  if(u.pathname.endsWith('/arrivals')){
+   const header=r.request().headers()['x-anden-refresh-authorization'];
+   requests.push({header,path:u.pathname+u.search});
+   if(header&&revoked)return r.fulfill({status:403,json:{code:'REFRESH_OVERRIDE_FORBIDDEN'}});
+   const data=bus?{stop:u.searchParams.get('stop'),asOf:stamp.toISOString(),source:'ok',arrivals:[{line:'86',destination:'Atocha',at:new Date(stamp.getTime()+120000).toISOString()}]}:
+    {station,updatedAt:'12:00:00',fetchedAt:stamp.toISOString(),arrivals:[{line:renfe?'C5':'3',destination:'Atocha',minutes:2,...(renfe?{departureAt:new Date(stamp.getTime()+120000).toISOString(),realtime:true}:{} )}]};
+   return r.fulfill({json:data,headers:{'X-Anden-Refresh-After-Ms':'12000'}});
+  }
+  return r.continue();
+ });
+ // A real nonextractable WebCrypto key, used by the same device.mjs as production.
+ await page.goto('/robots.txt');
+ await page.evaluate(async()=>{
+  const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+  await new Promise((resolve,reject)=>{
+   const open=indexedDB.open('anden-device',1);
+   open.onupgradeneeded=()=>open.result.createObjectStore('keys');
+   open.onerror=()=>reject(open.error);
+   open.onsuccess=()=>{const db=open.result,tx=db.transaction('keys','readwrite');tx.objectStore('keys').put(pair,'owner');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};
+  });
+ });
+ await page.goto(bus?'/bus/?stop=6_785':renfe?'/renfe/':'/metro/');
+ const button=page.locator(bus?'#bus-refresh':'#refresh');
+ await expect(page.locator('#admin-open')).toBeVisible();
+ await expect(page.locator(bus?'.bus-row':'.arrival').first()).toBeVisible();
+ await expect(button).toHaveAttribute('aria-busy','false');await expect(button).toBeDisabled();
+ expect(requests).toHaveLength(1);expect(requests[0].header).toBeUndefined();
+ enabled=true;
+ await page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'anden-admin-refresh-revision'})));
+ await expect(button).toBeEnabled();
+ await button.click();
+ await expect.poll(()=>requests.length).toBe(2);
+ await expect(button).toHaveAttribute('aria-busy','false');await expect(button).toBeEnabled();
+ const proof=JSON.parse(requests[1].header);
+ expect(proof.action).toBe('refreshBoard');expect(proof.token).toBe(requests[1].path);
+ const pub=Buffer.from(proof.public,'base64');
+ const key=crypto.createPublicKey({key:{kty:'EC',crv:'P-256',x:pub.subarray(1,33).toString('base64url'),y:pub.subarray(33).toString('base64url')},format:'jwk'});
+ const message=Buffer.from(`anden:1:${proof.action}:${proof.ts}:${proof.nonce}:${proof.public}:${proof.token}`);
+ expect(crypto.verify('sha256',message,{key,dsaEncoding:'ieee-p1363'},Buffer.from(proof.signature,'base64'))).toBe(true);
+ revoked=true;
+ await button.click();
+ await expect.poll(()=>requests.length).toBe(4);
+ expect(JSON.parse(requests[2].header).nonce).not.toBe(proof.nonce);
+ expect(requests[3].header).toBeUndefined();
+ await expect(button).toHaveAttribute('aria-busy','false');await expect(button).toBeDisabled();
+});

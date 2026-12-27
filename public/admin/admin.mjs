@@ -1,4 +1,4 @@
-import {connectDevice,takeInvitation} from '/device.mjs?v=54';
+import {connectDevice,takeInvitation} from '/device.mjs?v=113';
 
 const $=selector=>document.querySelector(selector);
 const notice=$('#notice');
@@ -180,6 +180,11 @@ function mount(){
     <div id="jobs"></div>
     <button class="outline" id="view-catalogue" hidden>Изменения каталогов</button>
     <button id="all">Обновить всё</button>
+    <div class="override-setting">
+     <div class="line"><strong id="refresh-override-label">Обход ограничений обновления</strong><button id="refresh-override" type="button" class="admin-switch" role="switch" aria-checked="false" aria-labelledby="refresh-override-label" disabled></button></div>
+     <small>Только для этого админ-устройства и ручного обновления табло. Обычные посетители, лимиты источников и защита сервера не меняются.</small>
+     <small id="refresh-override-status" role="status"></small>
+    </div>
     <dialog id="catalogue-changes" aria-labelledby="catalogue-title">
      <div class="line"><h2 id="catalogue-title">Изменения каталогов</h2><button aria-label="Закрыть">×</button></div>
      <div id="catalogue-list"></div>
@@ -220,6 +225,7 @@ function mount(){
  $('#catalogue-changes button').onclick=()=>$('#catalogue-changes').close();
  $('#view-catalogue').onclick=()=>showCatalogue(latest.catalogueReport);
  $('#all').onclick=()=>request('all');
+ $('#refresh-override').onclick=()=>request('setRefreshOverride',latest?.refreshOverride===true?'0':'1');
  $('#analyze').onclick=()=>request('analyze');
  $('#view-changes').onclick=()=>showChanges(latest.ai);
  $('#view-current').onclick=()=>request('status').then(()=>{if(latest?.ai)showChanges(latest.ai,true);});
@@ -286,6 +292,7 @@ function controls(){
  $('#map-version').disabled=busy;
  $('#map-save').disabled=busy||!latest.mapVersion||$('#map-version').value===latest.mapVersion;
  $('#all').disabled=busy||Object.values(jobs).includes('running');
+ $('#refresh-override').disabled=busy||typeof latest.refreshOverride!=='boolean';
  for(const button of document.querySelectorAll('[data-job]'))button.disabled=busy||jobs[button.dataset.job]==='running';
 }
 
@@ -408,10 +415,12 @@ function renderBusCatalogue(info){
  const when=[state,info.checkedAt?'Проверка: '+clock(info.checkedAt):'',info.changedAt?'Изменён: '+clock(info.changedAt):'Из релиза'].filter(Boolean).join(' · ');
  detail.textContent=[when,...[['6','EMT'],['8','Interurbanos']].map(([key,title])=>{const c=changes[key];return `${title}: ${Number.isInteger(counts[key])?metricNumber(counts[key]):'—'}${sourceDate(date[key])?' · '+sourceDate(date[key]):''}${c&&info.state==='updated'?` · +${c.added} / −${c.removed} / ~${c.modified}`:''}`;})].join('\n');
 }
-function render({networks,jobs,updated,ai,catalogueReport,bus,busCatalogue,mapVersion}){
+function render({networks,jobs,updated,ai,catalogueReport,bus,busCatalogue,mapVersion,refreshOverride}){
  if(!$('#anden-admin')){shownMapVersion=undefined;mount();}
  if(mapVersion&&shownMapVersion!==mapVersion){$('#map-version').value=mapVersion;shownMapVersion=mapVersion;}
  $('#map-summary').textContent=mapVersion||'Нет данных';
+ $('#refresh-override').setAttribute('aria-checked',String(refreshOverride===true));
+ $('#refresh-override-status').textContent=refreshOverride===true?'Включён':refreshOverride===false?'Выключен':'Недоступен';
  $('#map-version-status').textContent=mapVersion?'Используется Leaflet '+mapVersion:'Версия пока неизвестна';
  const view=$('#view-catalogue');
  view.hidden=!catalogueReport;
@@ -491,6 +500,9 @@ async function request(action,token=''){
   if(action==='analyze')waiting=true;
   invitation=null;$('#enroll')?.remove();notice.textContent='';
   render(latest);
+  if(action==='setRefreshOverride'){
+   try{localStorage.setItem('anden-admin-refresh-revision',String(Date.now()));}catch{}
+  }
   if(action==='saveKey'||action==='deleteKey'){
    $('#receipt').textContent=latest.ai.message||'Ключ хранится только на сервере.';
    $('#receipt').dataset.state=latest.ai.state;
