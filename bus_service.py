@@ -107,7 +107,7 @@ class BusStatus:
             return result
 
 
-def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None, ok_provider=None):
+def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None, ok_provider=None, force_refresh_key=None):
     from bicimad import install_bikes
     install_bikes(app)
     emt=Provider(emt_settings)
@@ -174,7 +174,9 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         if board_key is not None:request[board_key]=network
         key=(stop,emt_settings.snapshot()[0] if stop.startswith('6_') and emt_settings else 0,current.version)
         cached=cache.get(key)
-        if cached and cached[0]>time.monotonic():
+        force=bool(force_refresh_key is not None and request.get(force_refresh_key,False))
+        # Never bypass a failed-provider cooldown; the override only skips a successful board cache.
+        if cached and cached[0]>time.monotonic() and (not force or cached[2]!=200):
             if monitor:monitor.count(network,'hits')
             return board_response(key,*cached[1:])
         if key in pending:

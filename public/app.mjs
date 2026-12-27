@@ -1,4 +1,4 @@
-import {refreshLock,refreshDeadline} from './refresh-lock.mjs?v=112';
+import {refreshLock,refreshDeadline,refreshFetch} from './refresh-lock.mjs?v=113';
 import {localizeMetadata} from './search-copy.mjs';
 import {boardPath,seoLocale,localizeSiteInfo} from './seo-locale.mjs';
 import {iosPlatform,iosInstallGuide} from './install-ios.mjs?v=96';
@@ -140,6 +140,8 @@ function readLineFilters(){
 let selectedLines=readLineFilters();
 let directionsExpanded=false;
 let stations=[],busy=false,current=null,loadError=null,pendingStation=null,selectionRevision=0;
+let refreshSigner=null;
+function setRefreshSigner(sign){refreshSigner=sign;refreshControl.setBypass(!!sign);}
 const refreshControl=refreshLock($('refresh'),{onBusy:pending=>{
  const label=t(pending?'refreshing':'refresh');
  $('refresh').title=label;$('refresh').setAttribute('aria-label',label);
@@ -607,12 +609,12 @@ const upstreamErrors=new Set([
  'Metro Madrid is temporarily unavailable; no predictions were invented.',
  'Timed out waiting for Metro Madrid',
 ]);
-async function getJSON(url,onResponse){
- const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(60000),headers:{
+async function getJSON(url,onResponse,sign=null){
+ const response=await refreshFetch(url,{cache:'no-store',signal:AbortSignal.timeout(60000),headers:{
   'X-Anden-Language':lang,
   'X-Anden-Language-Mode':languagePreference==='auto'?'auto':'manual',
   'X-Anden-Station-Id':String(selected.id),
- }});
+ }},sign,()=>setRefreshSigner(null));
  onResponse?.(response);
  let data;
  try{data=await response.json();}catch(error){if(response.ok)throw error;}
@@ -639,7 +641,7 @@ async function refresh(options={}){
  const id=String(selected.id);
  try{
   let candidate=0;
-  const data=await getJSON(`${apiPrefix}/arrivals?station=${encodeURIComponent(id)}`,response=>{candidate=refreshDeadline(response);});
+  const data=await getJSON(`${apiPrefix}/arrivals?station=${encodeURIComponent(id)}`,response=>{candidate=refreshDeadline(response);},options.manual?refreshSigner:null);
   if(id!==String(selected.id))return;
   loadError=navigator.onLine===false?'offline':null;
   render(data);
@@ -664,7 +666,7 @@ async function loadStations(){try{const data=await getJSON(`${apiPrefix}/station
  if(linked){consumeDeepLink();if(String(linked.id)!==String(selected.id))selectStation(linked,false);}
  const known=stations.find(s=>String(s.id)===String(selected.id));if(known){selected=known;stationHeading();if(!current&&loadError)emptyBoard('failed');}showResults();}catch{stations=read(`${storagePrefix}-stations`,[]);showResults();if(!stations.length){$('search-count').textContent=t('failedStations');}}}
 function selectStation(station,explicit=false){subscriptions?.cancelView();if(explicit)consumeDeepLink();closeRoute(false);selectionRevision++;if(busy){pendingStation={station,explicit};notice(t('switching'),'switching');$('station-dialog').close();return;}refreshControl.reset();selected=station;directionsExpanded=false;selectedLines=readLineFilters();save(`${storagePrefix}-station`,station);stationHeading();$('station-dialog').close();current=null;loadError=null;notice('');status();const snapshot=read(`${storagePrefix}-snapshot-${station.id}`,null);if(snapshot)render(snapshot);else emptyBoard('loading');if(explicit)subscriptions?.startView();refresh();}
-$('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',()=>{if(refreshControl.available())void refresh();});
+$('station-button').addEventListener('click',()=>{$('station-dialog').showModal();$('search').value='';showResults();$('search').focus();if(!stations.length)loadStations();});$('close-dialog').addEventListener('click',()=>$('station-dialog').close());$('station-dialog').addEventListener('click',event=>{if(event.target===$('station-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});$('search').addEventListener('input',showResults);$('refresh').addEventListener('click',()=>{if(refreshControl.available())void refresh({manual:true});});
 const POLL_MS=15_000;
 // Background refresh also marks the refresh control busy, so a click is
 // never silently ignored while a board request is already in flight.
@@ -802,5 +804,5 @@ import('./incidents.mjs?v=92').then(({initIncidents})=>{
  notices=initIncidents({network,fare,jumpButton,lang:()=>lang,station:()=>({...selected,allLines:selected.lines,lines:selectedLines??selected.lines}),stations:()=>stations,refresh:()=>{if(current)render(current);}});
  notices.update();if(current)render(current);
 }).catch(()=>{});
-import('./device.mjs?v=54').then(({setupAdmin})=>setupAdmin()).catch(()=>{});
+import('./device.mjs?v=113').then(({setupAdmin})=>setupAdmin(setRefreshSigner)).catch(()=>{});
 setInterval(()=>{if(!document.hidden&&navigator.onLine)loadStations();},3600000);

@@ -21,3 +21,14 @@ test('lock is busy only while requesting; deadline is not extended by rerenders'
  lock.start();lock.finish();assert.equal(button.disabled,false);
  lock.start();lock.finish(10000);lock.reset();assert.equal(button.disabled,false);
 });
+
+test('admin override enables the button during cache only, never during request',()=>{
+ let time=1000;const attrs={},button={setAttribute:(k,v)=>attrs[k]=v};
+ const lock=refreshLock(button,{now:()=>time,schedule:()=>1,cancel:()=>{}});
+ lock.start();lock.finish(5000);assert.equal(lock.available(),false);
+ lock.setBypass(true);assert.equal(lock.available(),true);assert.equal(button.disabled,false);
+ lock.start();assert.equal(lock.available(),false);assert.equal(button.disabled,true);
+ lock.finish(6000);assert.equal(lock.available(),true);
+ lock.setBypass(false);assert.equal(lock.available(),false);assert.equal(button.disabled,true);
+ time=6000;lock.sync();assert.equal(lock.available(),true);
+});

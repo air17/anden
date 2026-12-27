@@ -125,6 +125,6 @@ class Control:
                 ai=self.analysis.status()
                 ai['current']=[dict(view(dict(network=n,alert=a)),stale=feed['stale'])
                                for n,feed in alerts.items() for a in feed['alerts']]
-            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'busCatalogue':bus_catalogue,'mapVersion':self.map_settings.current(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
+            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'busCatalogue':bus_catalogue,'mapVersion':self.map_settings.current(),'refreshOverride':self.device.refresh_override(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

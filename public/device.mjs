@@ -14,13 +14,17 @@ async function store(value){
   };
  });
 }
-async function send(pair,action,token=''){
+async function signed(pair,action,token=''){
  const pub=encode(await crypto.subtle.exportKey('raw',pair.publicKey));
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const ts=Math.floor(Date.now()/1000);
  const bytes=new TextEncoder().encode(`anden:1:${action}:${ts}:${nonce}:${pub}:${token}`);
  const signature=encode(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,bytes));
- const res=await fetch('/api/admin',{method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,ts,nonce,public:pub,token,signature})});
+ return {action,ts,nonce,public:pub,token,signature};
+}
+async function send(pair,action,token=''){
+ const payload=await signed(pair,action,token);
+ const res=await fetch('/api/admin',{method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  if(!res.ok)throw Error(String(res.status));
  return res.json();
 }
@@ -33,7 +37,13 @@ export async function connectDevice(enroll=false){
   pair=await store();
  }
  if(!pair)throw Error('403');
- return (action,token)=>send(pair,action,token);
+ const request=(action,token)=>send(pair,action,token);
+ request.signRefresh=async url=>{
+  const target=new URL(url,location.origin);
+  if(target.origin!==location.origin||!['/api/arrivals','/api/renfe/arrivals','/api/bus/arrivals'].includes(target.pathname))throw Error('invalid refresh route');
+  return JSON.stringify(await signed(pair,'refreshBoard',target.pathname+target.search));
+ };
+ return request;
 }
 
 export function takeInvitation(){
@@ -42,19 +52,35 @@ export function takeInvitation(){
  return token;
 }
 
-export async function setupAdmin(){
+export async function setupAdmin(onOverride=()=>{}){
  if(activation()){
   location.replace('/admin/'+location.hash);
   return;
  }
- try{
-  const request=await connectDevice();
-  await request('status');
- }catch{return;}
- const link=document.createElement('a');
- link.id='admin-open';link.className='aa-launch';link.href='/admin/';
+ let request;
+ try{request=await connectDevice();}catch{return;}
+ let checking=false,link=document.getElementById('admin-open');
  const labels={es:'Panel de administración',en:'Admin panel',fr:'Panneau d’administration',ru:'Админ-панель',uk:'Адмін-панель',zh:'管理面板'};
- const localize=()=>{const lang=document.documentElement.lang.split('-')[0];link.lang=Object.hasOwn(labels,lang)?lang:'en';link.textContent=labels[link.lang];};
- localize();new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
- document.querySelector('main').append(link);
+ async function check(){
+  if(checking)return;
+  checking=true;
+  try{
+   const status=await request('status');
+   onOverride(status.refreshOverride===true?request.signRefresh:null);
+   if(!link||!link.isConnected){
+    link=document.createElement('a');
+    link.id='admin-open';link.className='aa-launch';link.href='/admin/';
+    const node=link;
+    const localize=()=>{const lang=document.documentElement.lang.split('-')[0];node.lang=Object.hasOwn(labels,lang)?lang:'en';node.textContent=labels[node.lang];};
+    localize();new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+    document.querySelector('main').append(link);
+   }
+  }catch{onOverride(null);link?.remove();link=null;}
+  finally{checking=false;}
+ }
+ await check();
+ // A storage event is only a hint to re-check the signed server setting; it
+ // can never grant permission. Restore from browser history checks again.
+ window.addEventListener('storage',e=>{if(e.key==='anden-admin-refresh-revision')void check();});
+ window.addEventListener('pageshow',e=>{if(e.persisted)void check();});
 }

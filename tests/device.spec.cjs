@@ -14,7 +14,7 @@ test('no admin control or unsigned management access for visitors',async({page})
  await expect(page.locator('#admin-open')).toHaveCount(0);
  await page.goto(base+'/bus/',{waitUntil:'domcontentloaded'});
  await page.locator('#language-select').selectOption('fr');await expect(page.locator('html')).toHaveAttribute('lang','fr');
- await page.evaluate(async()=>{const {setupAdmin}=await import('/device.mjs?v=54');await setupAdmin();}); // wait for the public visitor's real device lookup
+ await page.evaluate(async()=>{const {setupAdmin}=await import('/device.mjs?v=113');await setupAdmin();}); // wait for the public visitor's real device lookup
  await expect(page.locator('#admin-open')).toHaveCount(0);
  const res=await page.request.post(base+'/api/admin',{headers:{Origin:new URL(base).origin},data:{action:'status'}});
  expect(res.status()).toBe(403);
@@ -55,6 +55,16 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
  await expect(page).toHaveURL(base+'/admin/#emt');
  await expect(page.locator('dialog[open]')).toHaveCount(0);
+ await page.locator('#updates > summary').click();
+ const override=page.locator('#refresh-override');
+ if(!await override.isVisible())await page.locator('#updates > summary').click();
+ await expect(override).toHaveAttribute('aria-checked','false');
+ await override.click();await expect(override).toHaveAttribute('aria-checked','true');
+ await page.reload();await expect(override).toHaveAttribute('aria-checked','true');
+ await page.locator('#updates > summary').click();
+ await override.click();await expect(override).toHaveAttribute('aria-checked','false');
+ await page.locator('#updates > summary').click();
+ await page.locator('#map-settings > summary').click();
  await expect(page.locator('#map-version')).toHaveValue('2.0.0-beta.6');
  await expect(page.locator('#map-save')).toBeDisabled();
  await page.locator('#map-version').selectOption('1.9.4');await page.locator('#map-save').click();

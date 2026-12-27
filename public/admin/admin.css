@@ -181,3 +181,12 @@ header{flex-wrap:wrap;gap:8px}header nav{gap:16px;flex-wrap:wrap}header nav a{mi
 @media(max-width:760px){.columns{grid-template-areas:'analysis' 'updates' 'emt' 'map-settings'}.admin-jump{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #bus-catalogue-detail{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}.job>div{min-width:0}
+
+.override-setting{padding-top:16px;margin-top:18px;border-top:1px solid var(--border)}
+.admin-switch{width:48px;min-height:44px;height:44px;border-radius:14px;flex:none;padding:0;background:transparent;position:relative}
+.admin-switch:after{content:'';position:absolute;inset:8px 0;border-radius:20px;background:var(--night-soft,#a0ada8)}
+.admin-switch:before{content:'';width:20px;height:20px;position:absolute;left:4px;top:11px;z-index:1;border-radius:50%;background:#fff;box-shadow:0 1px 3px #162b3833;transition:transform .15s ease}
+.admin-switch[aria-checked=true]:after{background:var(--green)}
+.admin-switch[aria-checked=true]:before{transform:translateX(19px)}
+#refresh-override-status{color:var(--green)}
+@media(prefers-reduced-motion:reduce){.admin-switch:before{transition:none}}
