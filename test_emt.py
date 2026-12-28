@@ -41,12 +41,13 @@ class EmtParsing(unittest.TestCase):
 class EmtFlow(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
-        self.settings=emt.Settings(Path(tmp.name));self.logins=0;self.boards=0;self.fail=0;self.bad_login=False
+        self.settings=emt.Settings(Path(tmp.name));self.logins=0;self.boards=0;self.fail=0;self.bad_login=False;self.login_code="00";self.login_entry=None;self.board_code="00"
         async def login(r):
             self.logins+=1
             self.assertEqual((r.headers['X-ClientId'],r.headers['passKey']),('application-test','private-test'))
             if self.bad_login:return web.json_response({'code':'99','description':'DO NOT EXPOSE private-test'})
-            return web.json_response({'code':'00','data':[{'accessToken':'private-token','tokenSecExpiration':800,'apiCounter':{'current':2,'dailyUse':25000}}]})
+            entry=self.login_entry if self.login_entry is not None else {'accessToken':'private-token','tokenSecExpiration':800,'apiCounter':{'current':2,'dailyUse':25000}}
+            return web.json_response({'code':self.login_code,'description':'Token extend into control-cache Data recovered OK' if self.login_code=='01' else 'OK','data':[entry]})
         async def board(r):
             self.boards+=1
             self.assertEqual(r.headers['accessToken'],'private-token');self.assertNotIn('passKey',r.headers)
@@ -55,7 +56,7 @@ class EmtFlow(unittest.IsolatedAsyncioTestCase):
                 code=self.fail
                 if code==401:self.fail=0
                 return web.json_response({'code':'80','description':'private-token'},status=code,headers={'Retry-After':'60'})
-            obj=copy.deepcopy(EXAMPLE);obj['datetime']=datetime.now(timezone.utc).isoformat();obj['data'][0]['Arrive'][0]['stop']=r.match_info['id']
+            obj=copy.deepcopy(EXAMPLE);obj['code']=self.board_code;obj['datetime']=datetime.now(timezone.utc).isoformat();obj['data'][0]['Arrive'][0]['stop']=r.match_info['id']
             return web.json_response(obj)
         upstream=web.Application()
         upstream.router.add_get('/mobilitylabs/user/login/',login)
@@ -94,6 +95,44 @@ class EmtFlow(unittest.IsolatedAsyncioTestCase):
         self.settings.configure('saveEmt',RAW);self.fail=401
         self.assertEqual((await self.get())['source'],'emt');self.assertEqual((self.logins,self.boards),(2,2))
         self.assertEqual(self.settings.public_status(),{'configured':True,'state':'ok'})
+
+    async def test_extended_login_token_reused_and_official_emt_wins(self):
+        self.login_code='01'
+        self.settings.configure('saveEmt',RAW)
+        self.ok.board.return_value=dict(stop='6_78',source='ok',asOf=NOW.isoformat(),arrivals=[])
+        self.assertEqual((await self.get('6_78'))['source'],'emt')
+        self.assertEqual((await self.get('6_62'))['source'],'emt')
+        self.assertEqual((self.logins,self.boards),(1,2))
+        self.assertEqual(self.settings.public_status(),{'configured':True,'state':'ok'})
+        self.ok.board.assert_not_awaited()
+
+    async def test_extended_token_accepted_after_expiry(self):
+        self.login_code='01'
+        self.settings.configure('saveEmt',RAW);self.fail=401
+        self.assertEqual((await self.get())['source'],'emt')
+        self.assertEqual((self.logins,self.boards),(2,2))
+        self.assertEqual(self.settings.public_status(),{'configured':True,'state':'ok'})
+
+    async def test_extended_login_requires_valid_header_token_and_ttl(self):
+        self.login_code='01'
+        for entry in [{}, {'accessToken':'','tokenSecExpiration':800},
+                      {'accessToken':'private-token\n','tokenSecExpiration':800},
+                      {'accessToken':'private-token','tokenSecExpiration':0},
+                      {'accessToken':'private-token','tokenSecExpiration':True},
+                      {'accessToken':'private-token','tokenSecExpiration':0.5}]:
+            with self.subTest(entry=entry):
+                self.login_entry=entry
+                self.settings.configure('saveEmt',RAW)
+                self.assertEqual((await self.get())['source'],'crtm')
+                self.assertEqual(self.boards,0)
+        self.assertEqual(self.logins,6)
+
+    async def test_code01_not_accepted_for_arrival_boards(self):
+        self.login_code='01';self.board_code='01'
+        self.settings.configure('saveEmt',RAW)
+        self.assertEqual((await self.get())['source'],'crtm')
+        self.assertEqual((self.logins,self.boards),(1,1))
+        self.assertNotEqual(self.settings.public_status()['state'],'ok')
 
     async def test_quota_falls_back_and_backs_off(self):
         self.settings.configure('saveEmt',RAW);self.fail=429
