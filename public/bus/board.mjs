@@ -1,4 +1,4 @@
-import {refreshLock,refreshDeadline,refreshFetch} from '../refresh-lock.mjs?v=113';
+import {refreshLock,refreshDeadline,refreshFetch} from '../refresh-lock.mjs?v=114';
 import {localizeMetadata} from '../search-copy.mjs';
 import {boardPath,seoLocale,localizeSiteInfo} from '../seo-locale.mjs';
 import {initSubscriptions} from '../subscriptions.mjs?v=99';

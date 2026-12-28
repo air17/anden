@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
-ACTIONS = ('enroll','status','monitor','catalogues','bus_catalogues','gtfs','board','all','saveKey','deleteKey','saveEmt','deleteEmt','setMapVersion','setRefreshOverride','refreshBoard','analyze')
+ACTIONS = ('enroll','status','monitor','catalogues','bus_catalogues','gtfs','board','all','saveKey','deleteKey','saveEmt','deleteEmt','setMapVersion','setArrivalCache','setRefreshOverride','refreshBoard','analyze')
 
 
 def issue(directory):
@@ -76,7 +76,7 @@ class Device:
                         return False
                     db.execute('INSERT OR REPLACE INTO owner VALUES(1,?,?)',(pub,digest))
                     db.execute('DELETE FROM refresh_override')
-                elif not owner or pub!=owner[0] or (token and action not in ('saveKey','saveEmt','setMapVersion','setRefreshOverride','refreshBoard')):
+                elif not owner or pub!=owner[0] or (token and action not in ('saveKey','saveEmt','setMapVersion','setArrivalCache','setRefreshOverride','refreshBoard')):
                     return False
                 if action=='refreshBoard':
                     enabled=db.execute('SELECT enabled FROM refresh_override WHERE id=1').fetchone()
@@ -108,10 +108,10 @@ def handle(handler):
     except (ValueError,OSError,RecursionError):
         return handler.json_response(403,{'error':'Forbidden'})
     try:
-        result=control.run(data['action'],data['token'] if data['action'] in ('saveKey','saveEmt','setMapVersion') else '')
+        result=control.run(data['action'],data['token'] if data['action'] in ('saveKey','saveEmt','setMapVersion','setArrivalCache') else '')
     except (ValueError,OSError) as exc:
-        if data['action'] not in ('saveEmt','deleteEmt','setMapVersion'): raise
-        message='Cannot update map version' if data['action']=='setMapVersion' else 'Cannot update EMT credentials'
+        if data['action'] not in ('saveEmt','deleteEmt','setMapVersion','setArrivalCache'): raise
+        message={'setMapVersion':'Cannot update map version','setArrivalCache':'Cannot update arrival cache'}.get(data['action'],'Cannot update EMT credentials')
         return handler.json_response(400 if isinstance(exc,ValueError) else 503,{'error':message})
     return handler.json_response(200,result)
 

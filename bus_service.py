@@ -12,6 +12,7 @@ from aiohttp import ClientSession, ClientTimeout, ClientError, web
 from emt_provider import Provider
 from oktransit_bus import Provider as OkProvider
 from map_settings import MODERN
+from arrival_cache_settings import DEFAULT as DEFAULT_ARRIVAL_CACHE
 
 from bus_catalogue import CatalogueStore
 UPSTREAM = 'https://www.crtm.es/widgets/api/GetStopsTimes.php'
@@ -107,7 +108,7 @@ class BusStatus:
             return result
 
 
-def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None, ok_provider=None, force_refresh_key=None):
+def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_key=None, map_settings=None, ok_provider=None, force_refresh_key=None, cache_settings=None):
     from bicimad import install_bikes
     install_bikes(app)
     emt=Provider(emt_settings)
@@ -117,9 +118,14 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
     session=None;pending={};cache=OrderedDict()
     def response(data,status=200,**headers):
         return web.json_response(data,status=status,headers={'Cache-Control':'no-store',**headers})
+    def expires(cached):
+        # Re-evaluate the lifetime of successful boards on every request.
+        # Error cooldown remains fixed even when the setting changes.
+        ttl = (cache_settings.current() if cache_settings else DEFAULT_ARRIVAL_CACHE) if cached[2]==200 else 6
+        return cached[0]+ttl
     def board_response(key,board,status):
         cached=cache.get(key)
-        remaining=(max(0,math.ceil((cached[0]-time.monotonic())*1000))
+        remaining=(max(0,math.ceil((expires(cached)-time.monotonic())*1000))
                    if status==200 and cached and cached[1] is board else 0)
         return response(board,status,**{'X-Anden-Refresh-After-Ms':str(remaining)})
     async def map_config(request):
@@ -152,12 +158,12 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
                     if blue:
                         async with asyncio.timeout(max(.1,deadline-time.monotonic())):board=await fetch_board(session,stop)
                     else:board=await fetch_board(session,stop)
-                status=200;ttl=15
+                status=200
             except (ClientError,TimeoutError,ValueError,KeyError,TypeError,AttributeError):
-                board={'error':'operator_unavailable'};status=502;ttl=6
+                board={'error':'operator_unavailable'};status=502
                 if monitor:monitor.count(network,'failed')
             if bus_status:bus_status.record(network,board,status)
-            cache[key]=(time.monotonic()+ttl,board,status)
+            cache[key]=(time.monotonic(),board,status)
             cache.move_to_end(key)
             if len(cache)>512:cache.popitem(last=False)
             return board,status
@@ -176,7 +182,7 @@ def install_buses(app, emt_settings=None, bus_status=None, monitor=None, board_k
         cached=cache.get(key)
         force=bool(force_refresh_key is not None and request.get(force_refresh_key,False))
         # Never bypass a failed-provider cooldown; the override only skips a successful board cache.
-        if cached and cached[0]>time.monotonic() and (not force or cached[2]!=200):
+        if cached and expires(cached)>time.monotonic() and (not force or cached[2]!=200):
             if monitor:monitor.count(network,'hits')
             return board_response(key,*cached[1:])
         if key in pending:

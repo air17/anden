@@ -102,13 +102,13 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaises(server.UpstreamError):
                 self.service.get('410')
 
-    def test_default_cache_reused_before_but_not_at_twelve_seconds(self):
+    def test_default_cache_reused_before_but_not_at_ten_seconds(self):
         with patch.object(server, 'fetch_arrivals', side_effect=['first', 'second']) as fetch, patch.object(server.time, 'monotonic') as clock:
             clock.return_value = 100
             self.assertEqual(self.service.get('410'), 'first')
-            clock.return_value = 111.999
+            clock.return_value = 109.999
             self.assertEqual(self.service.get('410'), 'first')
-            clock.return_value = 112
+            clock.return_value = 110
             self.assertEqual(self.service.get('410'), 'second')
             self.assertEqual(fetch.call_count, 2)
 

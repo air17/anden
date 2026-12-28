@@ -59,6 +59,15 @@ test('local enrollment binds only one browser and survives reload',async({page,b
  const override=page.locator('#refresh-override');
  if(!await override.isVisible())await page.locator('#updates > summary').click();
  await expect(override).toHaveAttribute('aria-checked','false');
+ const seconds=page.locator('#arrival-cache-seconds'),saveCache=page.locator('#arrival-cache-save');
+ await expect(seconds).toHaveValue('10');await expect(saveCache).toBeDisabled();
+ await seconds.fill('4');await expect(saveCache).toBeDisabled();
+ await seconds.fill('121');await expect(saveCache).toBeDisabled();
+ await seconds.fill('25');await expect(saveCache).toBeEnabled();await saveCache.click();
+ await expect(page.locator('#arrival-cache-status')).toHaveText('Текущий интервал: 25 с');
+ await page.reload();await expect(seconds).toHaveValue('25');
+ await page.locator('#updates > summary').click();await seconds.fill('10');await saveCache.click();
+ await expect(page.locator('#arrival-cache-status')).toHaveText('Текущий интервал: 10 с');
  await override.click();await expect(override).toHaveAttribute('aria-checked','true');
  await page.reload();await expect(override).toHaveAttribute('aria-checked','true');
  await page.locator('#updates > summary').click();

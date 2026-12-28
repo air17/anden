@@ -5,8 +5,9 @@ import {refreshDeadline, refreshLock, REFRESH_HEADER} from './public/refresh-loc
 test('strict remaining cache time, no lock on failure or missing/malformed header',()=>{
  const response=(value,ok=true)=>({ok,headers:{get:key=>key===REFRESH_HEADER?value:null}});
  assert.equal(refreshDeadline(response('4000'),1000),5000);
- assert.equal(refreshDeadline(response('15000'),1000),16000);
- for(const value of [null,'','0','-1','1.5','Infinity','16000','abc'])assert.equal(refreshDeadline(response(value),1000),0);
+ assert.equal(refreshDeadline(response('10000'),1000),11000);
+ assert.equal(refreshDeadline(response('120000'),1000),121000);
+ for(const value of [null,'','0','-1','1.5','Infinity','120001','abc'])assert.equal(refreshDeadline(response(value),1000),0);
  assert.equal(refreshDeadline(response('4000',false),1000),0);
 });
 
