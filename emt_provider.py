@@ -164,8 +164,12 @@ class Provider:
                 buf.extend(chunk)
                 if len(buf)>LIMIT: raise Unavailable()
             data = json.loads(buf)
-            if data.get('code') != '00':
-                if method=='POST' and str(data.get('code'))=='80': raise Unavailable('expired')
+            code = data.get('code')
+            # EMT can reuse and extend a cached login token (code 01). This is
+            # login-only; ensure_token still validates the token and its TTL.
+            extended = method=='GET' and path=='/mobilitylabs/user/login/' and code=='01'
+            if code != '00' and not extended:
+                if method=='POST' and str(code)=='80': raise Unavailable('expired')
                 raise Unavailable('auth',3600) if method=='GET' else Unavailable()
             return data
 
@@ -184,8 +188,10 @@ class Provider:
                                            {'X-ClientId':keys[0],'passKey':keys[1]})
                 entry = reply['data'][0]
                 tok = entry['accessToken']
-                ttl = int(entry['tokenSecExpiration'])
-                if not isinstance(tok,str) or not re.fullmatch(r'[!-~]{1,4096}',tok) or ttl<=0:raise Unavailable()
+                ttl = entry['tokenSecExpiration']
+                if isinstance(ttl,str) and re.fullmatch(r'[0-9]{1,10}',ttl):ttl=int(ttl)
+                if (not isinstance(tok,str) or not re.fullmatch(r'[!-~]{1,4096}',tok)
+                        or type(ttl) is not int or ttl<=0):raise Unavailable()
                 counter = entry.get('apiCounter') or {}
                 if isinstance(counter,dict):
                     # Only use a complete, positive numeric limit. Missing or
