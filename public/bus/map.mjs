@@ -2,6 +2,17 @@ import {dictionary,zoomText} from './strings.mjs';
 import {bikeLayer} from './bikes.mjs';
 import {bindQuickZoom} from './map-gestures.mjs';
 import {mapEngine} from './map-engine.mjs';
+// Overview cells grow as users zoom out; the street-level grid is unchanged.
+export function stopClusterGrid(zoom){
+ if(zoom>=15)return zoom<17?25:17;
+ return Math.max(39,Math.min(110,Math.round(25+(15-zoom)*18)));
+}
+export function stopMarkerSize(zoom,count,selected=false){
+ if(count===1)return selected?29:22;
+ const regular=Math.min(43,27+Math.floor(Math.log2(count))*2);
+ // Keep counts readable but leave more of the basemap visible.
+ return zoom<15?Math.min(regular,Math.max(34,Math.round(34+(zoom-12)*2))):regular;
+}
 export async function makeMap(container,stops,callbacks){
  const engine=await mapEngine(container,callbacks);
  if(!engine)return null;
@@ -13,7 +24,7 @@ export async function makeMap(container,stops,callbacks){
  const bikes=bikeLayer(map,L,{lang:callbacks.lang,credit:callbacks.bikeCredit});
  const group=new L.LayerGroup().addTo(map);let selected=null,selectedPost=null,raf=0,paused=false,view=null,positionDot=null;
  function draw(){
-  raf=0;if(paused||map.getContainer().dataset.quickZoomActive==='true')return;map.getContainer().dataset.mapZoom=String(map.getZoom());group.clearLayers();const buckets=new Map(),bounds=map.getBounds().pad(.08),z=map.getZoom(),step=z<12?55:z<15?39:z<17?25:17;
+  raf=0;if(paused||map.getContainer().dataset.quickZoomActive==='true')return;map.getContainer().dataset.mapZoom=String(map.getZoom());group.clearLayers();const buckets=new Map(),bounds=map.getBounds().pad(.08),z=map.getZoom(),step=stopClusterGrid(z);
   for(const s of selectedPost?[...stops,selectedPost]:stops){
    if(!bounds.contains([s.lat,s.lon]))continue;
    const p=map.project([s.lat,s.lon],z);const key=s.id===selected?'selected':Math.floor(p.x/step)+':'+Math.floor(p.y/step);
@@ -27,7 +38,7 @@ export async function makeMap(container,stops,callbacks){
    if(!single)node.textContent=String(b.length);
    else if(Number.isFinite(s.bearing)){node.innerHTML='<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="white" d="M8 1 14 14 8 11 2 14z"/></svg>';node.firstChild.style.transform='rotate('+s.bearing+'deg)';}
    else if(s.members){node.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" d="M3 5h10M3 8h10M3 11h10"/></svg>';}
-   const size=single?(s.id===selected?29:22):Math.min(43,27+Math.floor(Math.log2(b.length))*2);
+   const size=stopMarkerSize(z,b.length,s.id===selected);
    const name=single?(s.members?s.name:(s.network==='6'?'EMT':regionalName)+' '+s.code+' · '+s.name):b.length+' · '+callbacks.stopsText();
    const marker=new L.Marker([lat,lon],{title:name,alt:name,zIndexOffset:selected===s.id?500:0,icon:new L.DivIcon({className:'bus-pin'+(single&&s.members?' hub-pin':'')+(s.id===selected?' selected':''),html:node,iconSize:[size,size],iconAnchor:[size/2,size/2]})}).addTo(group);
    marker.on('click',()=>{if(single){callbacks.select(s);return;}

@@ -482,6 +482,27 @@ test('zoom at top right, compact center buttons bottom left, selected-stop butto
  await expect(page.locator('#map-location-note')).toBeEmpty();
 });
 
+test('overview groups more stops into compact markers and selected stop stays selectable',async({page})=>{
+ await data(page);await page.setViewportSize({width:390,height:820});
+ await page.goto('/bus/?stop=6_510');
+ const map=page.locator('#bus-map'),selected=map.locator('.bus-pin.selected');
+ await expect(selected).toBeVisible();
+ for(let z=15;z>=12;z--){
+  await map.locator('.leaflet-control-zoom-out').click();
+  await expect(map).toHaveAttribute('data-map-zoom',String(z));
+ }
+ await expect.poll(()=>map.locator('.bus-pin').count()).toBeLessThan(35);
+ const clusters=map.locator('.bus-pin').filter({has:page.locator('i', {hasText:/^\d+$/})});
+ await expect.poll(()=>clusters.count()).toBeGreaterThan(0);
+ await expect.poll(()=>clusters.evaluateAll(nodes=>Math.max(...nodes.map(n=>n.getBoundingClientRect().width)))).toBeLessThanOrEqual(34);
+ await expect(selected).toBeVisible();
+ // Cluster selection remains navigation, not a change to the actual stop groups.
+ const cluster=clusters.first();await cluster.click();
+ await expect(map).toHaveAttribute('data-map-zoom','14');
+ await page.locator('#map-to-stop').click();await expect(map).toHaveAttribute('data-map-zoom','17');
+ await expect(selected).toBeVisible();await selected.click();await expect(map).toBeHidden();
+});
+
 test.describe('touch quick zoom',()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844}});
  test('real touch double tap and held drag down and up work in both engines',async({page})=>{
