@@ -86,7 +86,8 @@ for(const network of ['metro','renfe','bus'])test(network+': signed owner overri
    if(header&&revoked)return r.fulfill({status:403,json:{code:'REFRESH_OVERRIDE_FORBIDDEN'}});
    const data=bus?{stop:u.searchParams.get('stop'),asOf:stamp.toISOString(),source:'ok',arrivals:[{line:'86',destination:'Atocha',at:new Date(stamp.getTime()+120000).toISOString()}]}:
     {station,updatedAt:'12:00:00',fetchedAt:stamp.toISOString(),arrivals:[{line:renfe?'C5':'3',destination:'Atocha',minutes:2,...(renfe?{departureAt:new Date(stamp.getTime()+120000).toISOString(),realtime:true}:{} )}]};
-   return r.fulfill({json:data,headers:{'X-Anden-Refresh-After-Ms':'12000'}});
+   // A configured lifetime above the old 15 s maximum must still lock the button.
+   return r.fulfill({json:data,headers:{'X-Anden-Refresh-After-Ms':'25000'}});
   }
   return r.continue();
  });

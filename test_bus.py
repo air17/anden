@@ -62,15 +62,15 @@ class BusHTTPTests(unittest.IsolatedAsyncioTestCase):
         clock.monotonic.return_value=100
         with patch.object(bus,'time',clock),patch.object(bus,'fetch_board',AsyncMock(return_value=board)) as fetch:
             first=await self.client.get('/api/bus/arrivals?stop='+stop)
-            self.assertEqual(first.headers['X-Anden-Refresh-After-Ms'],'15000')
-            clock.monotonic.return_value=111
+            self.assertEqual(first.headers['X-Anden-Refresh-After-Ms'],'10000')
+            clock.monotonic.return_value=106
             second=await self.client.get('/api/bus/arrivals?stop='+stop)
             self.assertEqual(second.headers['X-Anden-Refresh-After-Ms'],'4000')
             self.assertEqual(await second.json(),board)
             self.assertEqual(fetch.await_count,1)
-            clock.monotonic.return_value=115
+            clock.monotonic.return_value=110
             third=await self.client.get('/api/bus/arrivals?stop='+stop)
-            self.assertEqual(third.headers['X-Anden-Refresh-After-Ms'],'15000')
+            self.assertEqual(third.headers['X-Anden-Refresh-After-Ms'],'10000')
             self.assertEqual(fetch.await_count,2)
 
     async def test_failure_is_not_scheduled_data(self):

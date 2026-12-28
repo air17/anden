@@ -6,6 +6,7 @@ from admin_control import Device
 from emt_provider import Settings as EmtSettings
 from bus_service import BusStatus
 from map_settings import MapSettings
+from arrival_cache_settings import ArrivalCacheSettings
 from incident_analysis import Analysis, presenter
 
 
@@ -31,6 +32,9 @@ class Control:
         self.emt = EmtSettings(self.directory)
         self.bus_status = BusStatus()
         self.map_settings = MapSettings(self.directory)
+        self.arrival_cache = ArrivalCacheSettings(self.directory)
+        for service in (http.arrival_service, http.renfe_service):
+            service.cache_settings = self.arrival_cache
         self.analysis = Analysis(self.directory)
         self.origin = origin
         self.catalogues = Path(os.getenv('ANDEN_CATALOGUES','/var/cache/anden-catalogues/catalogues.json'))
@@ -56,7 +60,7 @@ class Control:
                         or any(not set(order)<=ids for order in bundle['lines'].values())):
                     return
                 services = self.http.arrival_service,self.http.renfe_service
-                updated = [type(service)(rows,fetcher=service.fetcher) for service,rows in zip(services,(metro,renfe))]
+                updated = [type(service)(rows,fetcher=service.fetcher,cache_settings=self.arrival_cache) for service,rows in zip(services,(metro,renfe))]
                 self.http.arrival_service,self.http.renfe_service = updated
                 self.snapshot = bundle
                 self.version = version
@@ -103,6 +107,8 @@ class Control:
                 self.analysis.configure(action,value)
             elif action in ('saveEmt','deleteEmt'):
                 self.emt.configure(action,value)
+            elif action=='setArrivalCache':
+                self.arrival_cache.configure(value)
             elif action=='setMapVersion':
                 self.map_settings.configure(value)
             elif action=='analyze':
@@ -125,6 +131,6 @@ class Control:
                 ai=self.analysis.status()
                 ai['current']=[dict(view(dict(network=n,alert=a)),stale=feed['stale'])
                                for n,feed in alerts.items() for a in feed['alerts']]
-            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'busCatalogue':bus_catalogue,'mapVersion':self.map_settings.current(),'refreshOverride':self.device.refresh_override(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
+            return {'ai':ai,'emt':self.emt.public_status(),'bus':self.bus_status.snapshot(),'busCatalogue':bus_catalogue,'mapVersion':self.map_settings.current(),'refreshOverride':self.device.refresh_override(),'arrivalCacheSeconds':self.arrival_cache.current(),'catalogueReport':self.snapshot.get('catalogueReport'),'jobs':{k:v['state'] for k,v in self.jobs.items()},'updated':{k:iso(v) for k,v in times.items()},
                     'networks':{n:{'updated':d.get('updatedAt'),'count':len(d['alerts']),'stale':d['stale'],
                                   'stations':len(self.stations(n)['stations'])} for n,d in alerts.items()}}

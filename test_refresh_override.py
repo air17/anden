@@ -62,6 +62,50 @@ class RefreshOverrideTest(unittest.IsolatedAsyncioTestCase):
         if proof is None:
             proof=sign(self.key,'refreshBoard',url)
         return await self.client.get(url,headers={REFRESH_AUTH_HEADER:json.dumps(proof)})
+
+    async def test_signed_cache_setting_applies_to_all_boards_without_restart(self):
+        from arrival_cache_settings import ArrivalCacheSettings
+        from unittest.mock import Mock
+        import bus_service
+        self.assertEqual((await (await self.admin('status')).json())['arrivalCacheSeconds'],10)
+        other=ec.generate_private_key(ec.SECP256R1())
+        self.assertEqual((await self.admin('setArrivalCache','25',other)).status,403)
+        for value in ('0','121','10.5','abc'):
+            self.assertEqual((await self.admin('setArrivalCache',value)).status,400)
+        self.assertEqual(self.http.control.arrival_cache.current(),10)
+        clock=Mock(wraps=time)
+        clock.monotonic.return_value=100
+        board={'stop':'8_06669','asOf':'2026-12-27T11:00:00Z','arrivals':[]}
+        with patch.object(bus_service,'time',clock), patch('bus_service.fetch_board',AsyncMock(return_value=board)) as fetch:
+            first=await self.client.get(self.bus)
+            self.assertEqual(first.headers['X-Anden-Refresh-After-Ms'],'10000')
+            for url in (self.metro,self.renfe):
+                result=await self.client.get(url)
+                self.assertGreater(int(result.headers['X-Anden-Refresh-After-Ms']),9000)
+                self.assertLessEqual(int(result.headers['X-Anden-Refresh-After-Ms']),10000)
+            self.assertEqual(self.rail_calls,2)
+            result=await self.admin('setArrivalCache','25')
+            self.assertEqual(result.status,200)
+            self.assertEqual((await result.json())['arrivalCacheSeconds'],25)
+            self.assertEqual(ArrivalCacheSettings(self.directory).current(),25)
+            clock.monotonic.return_value=111
+            self.assertEqual((await self.client.get(self.bus)).headers['X-Anden-Refresh-After-Ms'],'14000')
+            self.assertEqual(fetch.await_count,1)
+            for service,url,station in ((self.http.arrival_service,self.metro,'410'),(self.http.renfe_service,self.renfe,'35702')):
+                service.cache[station]=(time.monotonic()-11,service.cache[station][1])
+                result=await self.client.get(url)
+                self.assertGreater(int(result.headers['X-Anden-Refresh-After-Ms']),13000)
+                self.assertLessEqual(int(result.headers['X-Anden-Refresh-After-Ms']),14000)
+            self.assertEqual(self.rail_calls,2)
+            self.assertEqual((await self.admin('setArrivalCache','10')).status,200)
+            self.assertEqual((await self.client.get(self.bus)).headers['X-Anden-Refresh-After-Ms'],'10000')
+            self.assertEqual(fetch.await_count,2)
+            for url in (self.metro,self.renfe):
+                result=await self.client.get(url)
+                self.assertGreater(int(result.headers['X-Anden-Refresh-After-Ms']),9000)
+            self.assertEqual(self.rail_calls,4)
+            self.assertFalse(self.http.control.device.refresh_override())
+
     async def test_default_off_and_signed_requests_only(self):
         self.assertEqual((await self.force(self.metro)).status,403)
         self.assertEqual(self.rail_calls,0)

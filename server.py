@@ -23,6 +23,7 @@ import requests
 import renfe_provider
 from metro_platform import line6_platform, clean_line6_destination
 from usage_log import UsageLog
+from arrival_cache_settings import DEFAULT as DEFAULT_ARRIVAL_CACHE
 
 ROOT = Path(__file__).resolve().parent
 ORIGIN = 'https://www.metromadrid.es'
@@ -295,21 +296,25 @@ def fetch_arrivals(station, monitor=None):
 
 
 class ArrivalService:
-    def __init__(self, stations, ttl=12, fetcher=None):
+    def __init__(self, stations, ttl=DEFAULT_ARRIVAL_CACHE, fetcher=None, cache_settings=None):
         self.stations = {str(s['id']): s for s in stations}
         self.fetcher = fetcher
         self.ttl = ttl
+        self.cache_settings = cache_settings
         self.lock = threading.Lock()
         self.cache = {}
         self.inflight = {}
         self.capacity = threading.BoundedSemaphore(8)
+
+    def cache_lifetime(self):
+        return self.cache_settings.current() if self.cache_settings is not None else self.ttl
 
     def get(self, station_id):
         if station_id not in self.stations:
             raise ValueError('Unknown station ID')
         with self.lock:
             cached = self.cache.get(station_id)
-            if cached and time.monotonic() - cached[0] < self.ttl:
+            if cached and time.monotonic() - cached[0] < self.cache_lifetime():
                 return cached[1]
             future = self.inflight.get(station_id)
             owner = future is None

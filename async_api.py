@@ -63,7 +63,7 @@ class Boards:
         with service.lock:
             cached = service.cache.get(station)
         now = time.monotonic()
-        if cached and not force and now-cached[0] < service.ttl:
+        if cached and not force and now-cached[0] < service.cache_lifetime():
             self.monitor.count(self.network,'hits')
             return cached[1]
         job = self.jobs.get(key)
@@ -297,7 +297,7 @@ def create_app(http):
             # A stale fallback or a replaced/evicted entry is immediately retryable.
             with service.lock:
                 cached = service.cache.get(ids[0])
-                remaining = (max(0, math.ceil((cached[0]+service.ttl-time.monotonic())*1000))
+                remaining = (max(0, math.ceil((cached[0]+service.cache_lifetime()-time.monotonic())*1000))
                              if cached and cached[1] is data and not data.get('stale') else 0)
             return response(200,data,**{'X-Anden-Refresh-After-Ms':str(remaining)})
         except Busy:
@@ -382,7 +382,7 @@ def create_app(http):
     app.router.add_post('/api/admin',admin)
     from bus_service import install_buses
     control=getattr(http,'control',None)
-    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD,getattr(control,'map_settings',None),force_refresh_key=FORCE_REFRESH)  # On demand only.
+    install_buses(app,getattr(control,'emt',None),getattr(control,'bus_status',None),monitor,BOARD,getattr(control,'map_settings',None),force_refresh_key=FORCE_REFRESH,cache_settings=getattr(control,'arrival_cache',None))  # On demand only.
     install_push(app,http)  # Optional. No worker or private storage until configured.
     app.router.add_route('*','/api',unknown)
     app.router.add_route('*','/api/{tail:.*}',unknown)

@@ -9,7 +9,7 @@ const labels={
  board:['Табло','Сбросить кэш прогнозов обеих сетей']
 };
 const clock=value=>value?new Intl.DateTimeFormat('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value)):'';
-let invitation=takeInvitation(),send,busy=false,timer,latest,shownMapVersion;
+let invitation=takeInvitation(),send,busy=false,timer,latest,shownMapVersion,shownArrivalCache;
 
 const metricNumber=n=>n.toLocaleString('ru-RU');
 const percent=(n,total)=>total?(100*n/total).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'—';
@@ -180,6 +180,13 @@ function mount(){
     <div id="jobs"></div>
     <button class="outline" id="view-catalogue" hidden>Изменения каталогов</button>
     <button id="all">Обновить всё</button>
+    <form class="override-setting" id="arrival-cache-form">
+     <label for="arrival-cache-seconds">Кэш прогнозов, секунд</label>
+     <input id="arrival-cache-seconds" type="number" min="5" max="120" step="1" required disabled>
+     <small>Для всех табло Metro, Cercanías и Bus. По умолчанию 10 с. Меньший интервал увеличивает нагрузку на API источников.</small>
+     <button class="outline" type="submit" id="arrival-cache-save" disabled>Сохранить</button>
+     <small id="arrival-cache-status" role="status"></small>
+    </form>
     <div class="override-setting">
      <div class="line"><strong id="refresh-override-label">Обход ограничений обновления</strong><button id="refresh-override" type="button" class="admin-switch" role="switch" aria-checked="false" aria-labelledby="refresh-override-label" disabled></button></div>
      <small>Только для этого админ-устройства и ручного обновления табло. Обычные посетители, лимиты источников и защита сервера не меняются.</small>
@@ -225,6 +232,8 @@ function mount(){
  $('#catalogue-changes button').onclick=()=>$('#catalogue-changes').close();
  $('#view-catalogue').onclick=()=>showCatalogue(latest.catalogueReport);
  $('#all').onclick=()=>request('all');
+ $('#arrival-cache-seconds').oninput=controls;
+ $('#arrival-cache-form').onsubmit=e=>{e.preventDefault();if(!$('#arrival-cache-save').disabled)request('setArrivalCache',String(Number($('#arrival-cache-seconds').value)));};
  $('#refresh-override').onclick=()=>request('setRefreshOverride',latest?.refreshOverride===true?'0':'1');
  $('#analyze').onclick=()=>request('analyze');
  $('#view-changes').onclick=()=>showChanges(latest.ai);
@@ -292,6 +301,9 @@ function controls(){
  $('#map-version').disabled=busy;
  $('#map-save').disabled=busy||!latest.mapVersion||$('#map-version').value===latest.mapVersion;
  $('#all').disabled=busy||Object.values(jobs).includes('running');
+ const cacheInput=$('#arrival-cache-seconds');
+ cacheInput.disabled=busy||!Number.isInteger(latest.arrivalCacheSeconds);
+ $('#arrival-cache-save').disabled=cacheInput.disabled||!cacheInput.validity.valid||Number(cacheInput.value)===latest.arrivalCacheSeconds;
  $('#refresh-override').disabled=busy||typeof latest.refreshOverride!=='boolean';
  for(const button of document.querySelectorAll('[data-job]'))button.disabled=busy||jobs[button.dataset.job]==='running';
 }
@@ -415,10 +427,12 @@ function renderBusCatalogue(info){
  const when=[state,info.checkedAt?'Проверка: '+clock(info.checkedAt):'',info.changedAt?'Изменён: '+clock(info.changedAt):'Из релиза'].filter(Boolean).join(' · ');
  detail.textContent=[when,...[['6','EMT'],['8','Interurbanos']].map(([key,title])=>{const c=changes[key];return `${title}: ${Number.isInteger(counts[key])?metricNumber(counts[key]):'—'}${sourceDate(date[key])?' · '+sourceDate(date[key]):''}${c&&info.state==='updated'?` · +${c.added} / −${c.removed} / ~${c.modified}`:''}`;})].join('\n');
 }
-function render({networks,jobs,updated,ai,catalogueReport,bus,busCatalogue,mapVersion,refreshOverride}){
- if(!$('#anden-admin')){shownMapVersion=undefined;mount();}
+function render({networks,jobs,updated,ai,catalogueReport,bus,busCatalogue,mapVersion,refreshOverride,arrivalCacheSeconds}){
+ if(!$('#anden-admin')){shownMapVersion=shownArrivalCache=undefined;mount();}
  if(mapVersion&&shownMapVersion!==mapVersion){$('#map-version').value=mapVersion;shownMapVersion=mapVersion;}
  $('#map-summary').textContent=mapVersion||'Нет данных';
+ if(Number.isInteger(arrivalCacheSeconds)&&shownArrivalCache!==arrivalCacheSeconds){$('#arrival-cache-seconds').value=arrivalCacheSeconds;shownArrivalCache=arrivalCacheSeconds;}
+ $('#arrival-cache-status').textContent=Number.isInteger(arrivalCacheSeconds)?'Текущий интервал: '+arrivalCacheSeconds+' с':'Недоступен';
  $('#refresh-override').setAttribute('aria-checked',String(refreshOverride===true));
  $('#refresh-override-status').textContent=refreshOverride===true?'Включён':refreshOverride===false?'Выключен':'Недоступен';
  $('#map-version-status').textContent=mapVersion?'Используется Leaflet '+mapVersion:'Версия пока неизвестна';

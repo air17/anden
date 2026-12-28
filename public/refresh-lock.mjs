@@ -6,7 +6,7 @@ export function refreshDeadline(response,now=Date.now()){
  // A previous backend release or a failed response must not strand the button.
  if(!response.ok||raw===null||!/^\d+$/.test(raw))return 0;
  const remaining=Number(raw);
- return Number.isSafeInteger(remaining)&&remaining>0&&remaining<=15000?now+remaining:0;
+ return Number.isSafeInteger(remaining)&&remaining>0&&remaining<=120000?now+remaining:0;
 }
 export function refreshLock(button,{onBusy=()=>{},now=Date.now,schedule=setTimeout,cancel=clearTimeout}={}){
  let busy=false,bypass=false,until=0,timer=null;

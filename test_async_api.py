@@ -89,18 +89,18 @@ class API(unittest.IsolatedAsyncioTestCase):
             service.fetcher=fetch
             first=await self.client.get(url)
             self.assertEqual(first.status,200)
-            self.assertGreater(int(first.headers['X-Anden-Refresh-After-Ms']),11000)
-            self.assertLessEqual(int(first.headers['X-Anden-Refresh-After-Ms']),12000)
+            self.assertGreater(int(first.headers['X-Anden-Refresh-After-Ms']),9000)
+            self.assertLessEqual(int(first.headers['X-Anden-Refresh-After-Ms']),10000)
             data=service.cache[station][1]
-            service.cache[station]=(time.monotonic()-8,data)
+            service.cache[station]=(time.monotonic()-6,data)
             hit=await self.client.get(url)
             self.assertGreater(int(hit.headers['X-Anden-Refresh-After-Ms']),3500)
             self.assertLessEqual(int(hit.headers['X-Anden-Refresh-After-Ms']),4000)
             self.assertEqual(await hit.json(),data)
             self.assertEqual(len(calls),1)
-            service.cache[station]=(time.monotonic()-13,data)
+            service.cache[station]=(time.monotonic()-11,data)
             new=await self.client.get(url)
-            self.assertGreater(int(new.headers['X-Anden-Refresh-After-Ms']),11000)
+            self.assertGreater(int(new.headers['X-Anden-Refresh-After-Ms']),9000)
             self.assertEqual(len(calls),2)
 
     async def test_merge_and_stale(self):
