@@ -3,7 +3,7 @@ import {makeMap} from './map.mjs';
 
 export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
  const el=id=>document.getElementById(id),toggle=el('map-toggle'),card=toggle.closest('details'),content=el('map-content'),stop=el('map-to-stop'),me=el('map-to-me');
- let open=true,api=null,creating=false,selection=null,pendingStop=null,failed=false,badTiles=false,epoch=0,geo='';
+ let open=true,api=null,creating=false,selection=null,pendingStop=null,failed=false,badTiles=false,geo='';
  try{const saved=localStorage.getItem('anden-bus-map');open=saved===null?!localStorage.getItem('anden-bus-last-stop'):saved!=='closed';}catch{}
  function paint(){
   const t=strings[lang()]||strings.en,l=labels();
@@ -21,31 +21,21 @@ export function mapPanel({stops,select,cluster,lang,labels,bikeCredit}){
   creating=true;failed=false;paint();
   try{
    api=await makeMap(el('bus-map'),stops(),{select,choose:cluster,lang,bikeCredit,visible:()=>open,stopsText:()=>labels().map,
-    tileError:bad=>{badTiles=bad;paint();}});
+    locationLabel:()=>(strings[lang()]||strings.en)[5],locationState:value=>{geo=value;paint();},tileError:bad=>{badTiles=bad;paint();}});
    if(api&&selection&&open){api.focus(selection);pendingStop=null;}
+   if(open)api?.openLocation();else api?.suspend();
   }catch{failed=true;}finally{creating=false;paint();}
  }
  function remember(){try{localStorage.setItem('anden-bus-map',open?'open':'closed');}catch{}}
  function setOpen(next){
   if(open===next){remember();return;}
-  ++epoch;geo='';if(open)api?.suspend();open=next;paint();remember();
-  if(open){if(api){api.resume();if(pendingStop){api.focus(pendingStop);pendingStop=null;}}else void ensure();}
+  geo='';if(open)api?.suspend();open=next;paint();remember();
+  if(open){if(api){api.resume();if(pendingStop){api.focus(pendingStop);pendingStop=null;}api.openLocation();}else void ensure();}
  }
  toggle.addEventListener('click',event=>{event.preventDefault();setOpen(!open);});
- stop.addEventListener('click',()=>{++epoch;geo='';if(open&&selection)api?.focus(selection,17);paint();});
- me.addEventListener('click',()=>{
-  if(!open||!api||geo==='wait')return;
-  const id=++epoch;geo='wait';paint();
-  const denied=()=>{if(id===epoch&&open){geo='error';paint();}};
-  if(!navigator.geolocation){denied();return;}
-  try{navigator.geolocation.getCurrentPosition(({coords})=>{
-   if(id!==epoch||!open)return;
-   if(!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude)){denied();return;}
-   // Coordinates are RAM-only; do not select a stop, change the URL, or call the board.
-   api.near(coords.latitude,coords.longitude);geo='found';paint();
-  },denied,{enableHighAccuracy:true,timeout:10000,maximumAge:30000});}catch{denied();}
- });
- return {ready:ensure,language(){paint();api?.repaint();},pick(s,{collapse=false,persist=false}={}){++epoch;geo='';selection=s;
+ stop.addEventListener('click',()=>{if(open&&selection){api?.focus(selection,17);if(geo==='error')geo='';paint();}});
+ me.addEventListener('click',()=>{if(open)api?.near();});
+ return {ready:ensure,language(){paint();api?.repaint();},pick(s,{collapse=false,persist=false}={}){selection=s;
   if(collapse){pendingStop=s;setOpen(false);}else if(open&&api){api.focus(s);pendingStop=null;}else pendingStop=s;
   if(persist)remember();paint();}};
 }

@@ -1,3 +1,5 @@
+import {mapLocation} from './map-location.mjs';
+import {railContext} from './rail-context.mjs';
 import {dictionary,zoomText} from './strings.mjs';
 import {bikeLayer} from './bikes.mjs';
 import {bindQuickZoom} from './map-gestures.mjs';
@@ -22,7 +24,9 @@ export async function makeMap(container,stops,callbacks){
  tiles.on('tileload',()=>{loaded=true;callbacks.tileError(false);});
  tiles.on('tileerror',()=>{if(!loaded&&++errors>=2)callbacks.tileError(true);});
  const bikes=bikeLayer(map,L,{lang:callbacks.lang,credit:callbacks.bikeCredit});
- const group=new L.LayerGroup().addTo(map);let selected=null,selectedPost=null,raf=0,paused=false,view=null,positionDot=null;
+ const group=new L.LayerGroup().addTo(map);let selected=null,selectedPost=null,raf=0,paused=false,view=null;
+ const live=mapLocation(map,L,{className:'location-dot',minZoom:16,label:callbacks.locationLabel,state:callbacks.locationState});
+ const context=railContext(map,L,'bus',()=>!paused&&callbacks.visible());
  function draw(){
   raf=0;if(paused||map.getContainer().dataset.quickZoomActive==='true')return;map.getContainer().dataset.mapZoom=String(map.getZoom());group.clearLayers();const buckets=new Map(),bounds=map.getBounds().pad(.08),z=map.getZoom(),step=stopClusterGrid(z);
   for(const s of selectedPost?[...stops,selectedPost]:stops){
@@ -52,13 +56,10 @@ export async function makeMap(container,stops,callbacks){
  map.on('zoom',()=>{map.getContainer().dataset.mapZoom=String(map.getZoom());});
  map.on('moveend zoomend resize quickzoomend',paint);paint();
  return {
-  focus(s,minimumZoom=16){bikes.busPicked();selected=s.id;selectedPost=s.hubId?s:null;map.setView([s.lat,s.lon],Math.max(map.getZoom(),minimumZoom),{animate:false});paint();},
-  near(lat,lon){
-   if(positionDot)positionDot.setLatLng([lat,lon]);
-   else positionDot=new L.Marker([lat,lon],{interactive:false,keyboard:false,zIndexOffset:600,icon:new L.DivIcon({className:'location-dot',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map);
-   map.setView([lat,lon],Math.max(map.getZoom(),16),{animate:false});paint();
-  },
-  suspend(){resetQuickZoom();bikes.suspend();map.stop();view={center:map.getCenter(),zoom:map.getZoom()};paused=true;},
+  focus(s,minimumZoom=16){live.cancelCenter();bikes.busPicked();selected=s.id;selectedPost=s.hubId?s:null;map.setView([s.lat,s.lon],Math.max(map.getZoom(),minimumZoom),{animate:false});paint();},
+  openLocation(){context.open();live.open();},
+  near(){live.recenter();},
+  suspend(){live.close();resetQuickZoom();bikes.suspend();map.stop();view={center:map.getCenter(),zoom:map.getZoom()};paused=true;},
   resume(){paused=false;map.invalidateSize({animate:false,pan:false});if(view){map.setView(view.center,view.zoom,{animate:false});view=null;}bikes.resume();paint();},
   repaint(){
    const labels=zoomText[callbacks.lang()]??zoomText.en;

@@ -42,6 +42,9 @@ for(const net of ['metro','renfe']){
    const pins=map.locator('[data-station]');
    await expect(pins.first()).toBeVisible();
    const labels=map.locator('.rail-map-station-label');
+   await expect(labels.first()).toBeHidden(); // Initial city zoom (13).
+   await card.locator('.rail-map-tools button').first().click();
+   await expect(labels.first()).toBeVisible();
    await expect(labels).toHaveCount(await pins.count());
    const stationNames=Object.fromEntries(stations.map(s=>[String(s.id),s.name]));
    expect(await pins.evaluateAll((elements,names)=>elements.every(pin=>{
@@ -93,4 +96,57 @@ test('failure to load geometry does not break the board; failed modern engine fa
  await page.route('**/bus/vendor/leaflet2/leaflet.js',r=>r.abort());
  await page.goto('/en/renfe/');await page.locator('#rail-map-card summary').click();
  await expect(page.locator('#rail-map')).toHaveAttribute('data-leaflet-version','1.9.4');
+});
+
+for(const net of ['bus','metro','renfe'])test(net+' live position lifecycle and contextual rail names only at street zoom',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>{
+  window.gps={watches:[],cleared:[]};
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
+   watchPosition(ok,fail,opts){gps.watches.push({ok,fail,opts});return gps.watches.length;},
+   clearWatch(id){gps.cleared.push(id);},
+  }});
+ });
+ // Separate nearby transfer landmarks so names from each network are readable.
+ for(const n of ['metro','renfe']){
+  const stations=data(n);
+  await page.route('**/api/'+(n==='metro'?'':'renfe/')+'stations',r=>r.fulfill({json:{stations}}));
+ }
+ await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+ if(net==='bus'){
+  const catalog=JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(join(__dirname,'..','data/bus-catalogue.json.gz'))));
+  await page.route('**/api/bus/stops',r=>r.fulfill({json:catalog}));
+ }
+ await page.goto('/en/'+net+'/');
+ const toggle=page.locator(net==='bus'?'#map-toggle':'#rail-map-card summary');
+ if(net!=='bus')await toggle.click();
+ const map=page.locator(net==='bus'?'#bus-map':'#rail-map');
+ await expect.poll(()=>page.evaluate(()=>gps.watches.length)).toBe(1);
+ const fix=(idx,lat,lon)=>page.evaluate(([i,latitude,longitude])=>gps.watches[i].ok({coords:{latitude,longitude}}),[idx,lat,lon]);
+ const dot=map.locator(net==='bus'?'.location-dot':'.rail-map-position');
+ const [lat,lon]=net==='bus'?[40.417,-3.703]:[40.405,-3.695];
+ await fix(0,lat,lon);
+ await expect(dot).toBeVisible();
+ const position=()=>dot.evaluate(el=>el.style.transform);
+ const before=await position();
+ await fix(0,lat+.0004,lon-.0002);
+ await expect.poll(position).not.toBe(before); // live marker moves without dragging camera
+ await expect(map.locator('.rail-context-pin').first()).toBeVisible();
+ await expect(map.locator('.context-name').first()).toBeVisible();
+ if(net==='bus')for(const n of ['metro','renfe'])await expect(map.locator('.context-symbol.'+n).first()).toBeVisible();
+ // Zoom below the SAME 15 threshold on every network and back.
+ while(Number(await map.getAttribute('data-map-zoom'))>=15){
+  const z=await map.getAttribute('data-map-zoom');await map.locator('.leaflet-control-zoom-out').click();
+  await expect(map).not.toHaveAttribute('data-map-zoom',z);
+ }
+ await expect(map.locator('.context-name:visible,.rail-map-station-label:visible')).toHaveCount(0);
+ await map.locator('.leaflet-control-zoom-in').click();await expect(map.locator('.context-name').first()).toBeVisible();
+ await toggle.click();await expect.poll(()=>page.evaluate(()=>gps.cleared)).toEqual([1]);await expect(dot).toHaveCount(0);
+ await toggle.click();await expect.poll(()=>page.evaluate(()=>gps.watches.length)).toBe(2);
+ await fix(0,40.416,-3.72);await expect(dot).toHaveCount(0);
+ await page.evaluate(()=>gps.watches[1].fail({code:1}));
+ await expect(page.locator(net==='bus'?'#map-location-note':'.rail-map-message')).not.toBeEmpty();
+ await page.locator(net==='bus'?'#map-to-me':'.rail-map-tools button:last-child').click();
+ await expect.poll(()=>page.evaluate(()=>gps.watches.length)).toBe(3);
+ await fix(2,40.4052,-3.6951);await expect(dot).toBeVisible();
 });

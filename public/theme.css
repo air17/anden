@@ -87,3 +87,10 @@ body>.theme-control{margin:24px auto 0;max-width:400px;border-top:1px solid var(
 }
 .effective-select-value>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .effective-select-value[hidden]{display:none!important}
+
+/* Reference stations sit beneath the active network and never receive clicks. */
+.rail-context-pin,.rail-context-pin *{pointer-events:none!important}
+.rail-context-pin .context-symbol{position:relative;display:block;width:100%;height:100%;background:center/contain no-repeat;opacity:.76;filter:grayscale(1)}
+.context-symbol.metro{background-image:url('/operator-metro.png')}.context-symbol.renfe{background-image:url('/operator-cercanias.svg')}
+.context-name{position:absolute;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);white-space:nowrap;font:600 10px/1.2 system-ui,sans-serif;color:#414b51;text-shadow:0 1px 2px white,0 -1px 2px white,1px 0 white,-1px 0 white}
+[data-theme=dark] .context-name{color:#eef2f4;text-shadow:0 1px 2px #151b21,0 -1px 2px #151b21,1px 0 #151b21,-1px 0 #151b21}
