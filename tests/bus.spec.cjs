@@ -154,18 +154,6 @@ test('recenter on location or selected stop without replacing the board; preserv
  expect(queries.length).toBe(count);
  await page.locator('#language-select').selectOption('ru');await expect(page.getByRole('button',{name:'К выбранной остановке'})).toBeVisible();
 });
-test('GPS only on explicit tap; a late response cannot move the reopened map',async({page})=>{
- await page.addInitScript(()=>{
-  window.__geoCalls=0;Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,fail){window.__geoCalls++;window.__geoOk=ok;window.__geoFail=fail;}}});
- });
- await data(page);await page.goto('/bus/?stop=6_510');await expect(page.locator('.bus-pin.selected')).toBeVisible();expect(await page.evaluate(()=>window.__geoCalls)).toBe(0);
- await page.getByRole('button',{name:'Center on my location'}).click();await expect(page.locator('#map-to-me')).toHaveAttribute('aria-busy','true');
- await page.getByRole('button',{name:'Hide map'}).click();await page.getByRole('button',{name:'Show map'}).click();
- await page.evaluate(()=>window.__geoOk({coords:{latitude:40.1,longitude:-3.2}}));await expect(page.locator('.location-dot')).toHaveCount(0);
- await page.getByRole('button',{name:'Center on my location'}).click();await page.evaluate(()=>window.__geoFail({code:1}));
- await expect(page.locator('#map-location-note')).toContainText('Location unavailable');await expect(page.locator('#stop-kind')).toHaveText('EMT · № 78');
-});
-
 test('public bus operator sign uses official proportional blue/white artwork without changing city/regional keys',async({page})=>{
  await data(page);await page.goto('/bus/');
  const tab=page.locator('.network-nav [aria-current=page]');

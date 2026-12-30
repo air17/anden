@@ -1,3 +1,5 @@
+import {mapLocation} from '../bus/map-location.mjs';
+import {railContext} from '../bus/rail-context.mjs';
 import {mapEngine} from '../bus/map-engine.mjs';
 import {bindQuickZoom} from '../bus/map-gestures.mjs';
 import {zoomText} from '../bus/strings.mjs';
@@ -38,9 +40,9 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
   tools.append(b);controls[k]=b;
  }
  stage.append(canvas,tools);body.replaceChildren(legend,stage,message,retry,credit);
- let attempts=0,engine=null,geom=null,building=false,failed=false,tilesBad=false,locating=false,locError=false,epoch=0;
+ let attempts=0,engine=null,geom=null,building=false,failed=false,tilesBad=false,locating=false,locError=false;
  const drawn=new Map();
- let markers=null,paths=null,resetGesture=null,focusLine=null,myDot=null,frame=0,lastSelected=null,lastStations=null;
+ let markers=null,paths=null,resetGesture=null,focusLine=null,live=null,context=null,frame=0,lastSelected=null,lastStations=null;
  const L=()=>engine.L,map=()=>engine.map;
  const text=()=>railMapCopy(lang());
  function setLabels(){
@@ -80,7 +82,7 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
   }
  }
  function filter(id){
-  focusLine=focusLine===id?null:id;
+  live?.cancelCenter();focusLine=focusLine===id?null:id;
   for(const b of legend.children)b.setAttribute('aria-pressed',String((b.dataset.line||null)===focusLine));
   repaintRoutes();fit(focusLine);schedule();
  }
@@ -143,7 +145,7 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
  }
  async function open(){
   if(!card.open)return;
-  if(engine){map().invalidateSize({animate:false,pan:false});sync();return;}
+  if(engine){map().invalidateSize({animate:false,pan:false});sync();context.open();live.open();return;}
   if(building)return;
   building=true;failed=false;setLabels();body.setAttribute('aria-busy','true');
   try{
@@ -157,33 +159,22 @@ export function railMapPanel({card,network,lang,stations,selected,select}){
    if(!engine)return;
    const {L:lib,map:m,tiles}=engine;
    resetGesture=bindQuickZoom(m,lib,tiles);paths=new lib.LayerGroup().addTo(m);markers=new lib.LayerGroup().addTo(m);
+   context=railContext(m,lib,network,()=>card.open,stations);
+   live=mapLocation(m,lib,{className:'rail-map-position',minZoom:15,label:()=>text().me,state:value=>{locating=value==='wait';locError=value==='error';setLabels();}});
    let loaded=false,errors=0;
    tiles.on('tileload',()=>{loaded=true;if(tilesBad){tilesBad=false;setLabels();}});
    tiles.on('tileerror',()=>{if(!loaded&&++errors===2){tilesBad=true;setLabels();}});
    m.on('moveend zoomend resize quickzoomend',schedule);
    buildLegend();repaintRoutes();setLabels();lastStations=stations();lastSelected=positionKey(selected());
    if(valid(selected()))centerStation(13);else fit(null);
-   schedule();
+   schedule();context.open();live.open();
   }catch{
    try{engine?.map.remove();}catch{}engine=null;geom=null;failed=true;attempts++;drawn.clear();legend.replaceChildren();credit.replaceChildren();
   }finally{building=false;body.setAttribute('aria-busy','false');setLabels();}
  }
- function close(){++epoch;locating=false;locError=false;resetGesture?.();engine?.map.stop();if(frame)cancelAnimationFrame(frame);frame=0;}
- controls.station.onclick=()=>{if(engine&&card.open)centerStation(Math.max(map().getZoom(),16));};
- controls.me.onclick=()=>{
-  if(!engine||!card.open||locating)return;
-  const ticket=++epoch;locating=true;locError=false;setLabels();
-  const error=()=>{if(ticket===epoch&&card.open){locating=false;locError=true;setLabels();}};
-  if(!navigator.geolocation){error();return;}
-  try{navigator.geolocation.getCurrentPosition(({coords})=>{
-   if(ticket!==epoch||!card.open)return;
-   const {latitude:lat,longitude:lon}=coords;
-   if(!Number.isFinite(lat)||!Number.isFinite(lon)){error();return;}
-   if(myDot)myDot.setLatLng([lat,lon]);else myDot=new (L().Marker)([lat,lon],{interactive:false,keyboard:false,zIndexOffset:650,
-    icon:new (L().DivIcon)({className:'rail-map-position',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map());
-   map().setView([lat,lon],Math.max(map().getZoom(),15),{animate:false});locating=false;setLabels();
-  },error,{enableHighAccuracy:true,maximumAge:30000,timeout:10000});}catch{error();}
- };
+ function close(){live?.close();locating=false;locError=false;resetGesture?.();engine?.map.stop();if(frame)cancelAnimationFrame(frame);frame=0;}
+ controls.station.onclick=()=>{if(engine&&card.open){live.cancelCenter();centerStation(Math.max(map().getZoom(),16));}};
+ controls.me.onclick=()=>{if(card.open)live?.recenter();};
  retry.onclick=open;
  setLabels();
  return {open,close,sync,language(){setLabels();schedule();}};
