@@ -29,6 +29,22 @@ def board(rows=None):
             'estacion': {'stopId': '35702', 'salidas': [row()] if rows is None else rows}}
 
 
+class VallecasBoardTest(unittest.TestCase):
+    def test_operator_board_id_does_not_change_public_station_id(self):
+        station = {'id': '70001', 'name': 'Vallecas'}
+        now = datetime.now(timezone.utc).astimezone(renfe.MADRID)
+        from datetime import timedelta
+        clock = (now + timedelta(minutes=5)).strftime('%d-%m-%Y %H:%M:%S')
+        data = {'fechaActualizacion': now.strftime('%d-%m-%Y %H:%M:%S'),
+                'estacion': {'stopId': '70005', 'salidas': [row(linea='C2', horaSalidaReal=clock)]}}
+        with patch.object(renfe, 'official_json', return_value=data) as get:
+            result, has_rows = renfe._renfe_board(station)
+        self.assertIn('/70005.json?v=', get.call_args.args[0])
+        self.assertTrue(has_rows)
+        self.assertEqual(result['station'], station)
+        self.assertTrue(result['arrivals'][0]['realtime'])
+
+
 class ParserTests(unittest.TestCase):
     def parse(self, data):
         return renfe.parse_arrivals(data, STATION, 'official', FETCHED)

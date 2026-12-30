@@ -116,10 +116,14 @@ def parse_arrivals(data, station, source, fetched_at=None):
 
 
 def _renfe_board(station):
-    sid = station_id(station['id'])
+    public_id = station_id(station['id'])
+    # Renfe's public catalogue retains the old Vallecas code; its active
+    # station board and static GTFS now publish the same stop under 70005.
+    sid = '70005' if public_id == '70001' else public_id
     source = ORIGIN + BOARD_PATH + sid + '.json'
     data = official_json(source + '?v=' + str(time.time_ns() // 1_000_000))
-    result = parse_arrivals(data, station, source)
+    result = parse_arrivals(data, dict(station, id=sid), source)
+    result['station']['id'] = public_id
     routes = {identifier(r.get('tripId')):text(r.get('routeId'))
               for r in data['estacion']['salidas'] if isinstance(r, dict)}
     destinations = {identifier(r.get('tripId')):identifier(r.get('destino'))
