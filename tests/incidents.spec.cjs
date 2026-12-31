@@ -155,9 +155,9 @@ test('closed stop, scoped transfer, dotted track, bus and stale recovery',async(
   if(!i)await card.click({position:{x:22,y:22}});
  }
  feed.stale=true;await page.clock.fastForward(300000);
- await expect(card.locator('.incident-warning')).not.toContainText('Out of date');
+ await expect(card.locator('.incident-warning')).not.toContainText('out of date');
  await page.clock.fastForward(300000);
- await expect(card.locator('.incident-warning')).toContainText('Out of date');
+ await expect(card.locator('.incident-warning')).toContainText('out of date');
  await expect(card.locator('.incident-edge,.incident-closed,.incident-transfer')).toHaveCount(0);
  feed.stale=false;feed.alerts=[];await page.clock.fastForward(600000);
 
@@ -218,7 +218,7 @@ for(const network of ['renfe','metro'])test(network+' line alerts without a rout
  const alerts=[{},{kind:'change'},{kind:'notice'},{kind:'suspension'},{lines:[]},{lines:['C10','13']},{affected:['10']},{end:'2021-01-01T00:00:00Z'},{start:'2099-01-01T00:00:00Z'}]
   .map((props,i)=>({...lineAlert,id:String(i),lines:[line],...props}));
  await board(page,alerts,network,true);
- await expect(page.locator('.incident-warning')).toHaveText(['Service changes']);
+ await expect(page.locator('.incident-warning')).toHaveText(['On this route: service changes']);
  await page.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toHaveText([`${line} · Service changes`]);
 });
@@ -227,7 +227,7 @@ test('affected stops and translated summaries never imply closure; all originals
  const sources=[{url:'https://www.crtm.es/',text:'Acceso por escaleras.'},{url:'javascript:alert(1)',text:'<img src=x>'}];
  await board(page,[{...lineAlert,kind:'accessibility',affected:['35702','20'],summary,analyzedAt:'2026-12-17T09:00:00Z',text:'Ascensor fuera de servicio en la estación B.',sources}]);
  const chip=page.locator('.incident-warning'),dialog=page.locator('#incidents-dialog');
- await expect(chip).toHaveText('Accessibility');
+ await expect(chip).toHaveText('B: accessibility');
  await page.locator('.arrival').click({position:{x:16,y:20}});
  await expect(page.locator('#incidents-banner')).toBeHidden();
  await expect(page.locator('.incident-closed,.incident-transfer,.incident-label')).toHaveCount(0);
@@ -247,7 +247,7 @@ test('affected stops and translated summaries never imply closure; all originals
 });
 test('one chip prioritizes a closure over a line change and keeps both details',async({page})=>{
  await board(page,[{...lineAlert,kind:'change'},{...lineAlert,id:'closed',kind:'closure',stations:['20']}]);
- await expect(page.locator('.incident-warning')).toHaveText(['Station closed']);
+ await expect(page.locator('.incident-warning')).toHaveText(['B: station closed']);
  await page.locator('.incident-warning').click();
  await expect(page.locator('.incident strong')).toHaveText(['C5 · Closure','C5 · Service changes']);
 });

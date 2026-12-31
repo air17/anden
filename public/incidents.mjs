@@ -11,6 +11,7 @@ function el(tag,cls,text){
  if(text!=null)node.textContent=text;
  return node;
 }
+const routeScope={ru:'На маршруте',en:'On this route',es:'En el recorrido',fr:'Sur le trajet',uk:'На маршруті',zh:'沿途'};
 const lineOutage={ru:'Нет движения на этой станции',en:'No service at this station',es:'Sin servicio en esta estación',fr:'Pas de service à cette station',uk:'Немає руху на цій станції',zh:'本站暂停服务'};
 const interrupted=(a,id,line)=>Object.entries(a.lineStops||{}).some(([l,stops])=>matches([l],line)&&stops.includes(id));
 const sectionLabels={
@@ -290,7 +291,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   const current=path?.current;
   const routed=Number.isInteger(current)&&current>=0&&ids[current]===String(data.station?.id);
   const simple=new Set(ids).size===ids.length&&!(network==='metro'&&['6','12'].includes(code(train.line)));
-  const segments=new Map(),markers=new Map();
+  const segments=new Map(),markers=new Map(),routeLocations=new Map();
   const relevant=[];
   const applicable=alerts.filter(a=>matches(a.lines,train.line)&&(!a.directionId||routed&&a.directionId===ids.at(-1)));
   let cut=Infinity;
@@ -319,6 +320,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    }
    if(!ahead.length)continue;
    relevant.push(a);
+   routeLocations.set(a,[...new Set(ahead.map(i=>path.stops[i]||names.get(ids[i])).filter(Boolean))]);
    if(a.planned)continue;
    for(const i of ahead){
     if(!markers.has(i))markers.set(i,[]);
@@ -327,17 +329,25 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   }
   if(relevant.length){
    const warning=el('span','incident-warning');
-   const {kind,planned}=relevant[0];
-   const text=stale?copy.stale:planned?upcoming(relevant[0]):kind==='closure'?copy.closed:copy[kind];
-   const chip=el('span',planned&&!stale?'is-planned':'',join([text,kind==='shortTurn'&&Number.isFinite(cut)&&join([path.stops[cut],fare(ids[cut])])]));
+   const alert=relevant[0],{kind,planned}=alert;
+   const text=stale?copy.stale:planned?upcoming(alert):kind==='closure'?copy.closed:kind==='shortTurn'&&Number.isFinite(cut)?copy.terminus:copy[kind];
+   const locations=routeLocations.get(alert)||[];
+   const ends=alert.segment.map(id=>path?.stops?.[ids.indexOf(id)]||names.get(id));
+   const scoped=kind==='suspension'&&ends.length===2&&ends.every(Boolean)?ends.join(' — '):
+    locations.length>2?locations[0]+' (+'+(locations.length-1)+')':locations.join(', ');
+   const prefix=scoped||routeScope[lang()]||routeScope.en;
+   const shortText=text?text[0].toLocaleLowerCase(lang())+text.slice(1):copy.notice;
+   const chip=el('span',planned&&!stale?'is-planned':'',prefix+': '+shortText);
    if(kind==='suspension'&&!stale&&!planned){
     const alert=relevant[0],section=segments.get(alert);
     const ahead=section?section[0]>current:!alert.segment.includes(ids[current]);
     const ends=section?alert.segment.map(id=>ids.indexOf(id)).sort((a,b)=>a-b).map(i=>path.stops[i]):alert.segment.map(id=>names.get(id));
     const label=(sectionLabels[lang()]||sectionLabels.en)[ahead?0:1];
     const details=el('span','section-label',label);
-    if(ends.length===2&&ends.every(Boolean))details.append(': ',el('span','section-ends',ends.join(' — ')));
-    chip.replaceChildren(details);chip.classList.toggle('section-ahead',ahead);
+    if(ends.length===2&&ends.every(Boolean)){
+     details.append(': ',el('span','section-ends',ends.join(' — ')));
+     chip.replaceChildren(details);chip.classList.toggle('section-ahead',ahead);
+    }
    }
    chip.dataset.kind=kind;chip.prepend(symbol(kind));warning.append(chip);
    bind(warning,relevant);

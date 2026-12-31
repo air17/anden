@@ -173,8 +173,23 @@ test('Sol route diagram keeps transfer badges normal and uses the Russian exit-o
  await page.route('**/api/incidents?network=metro',r=>r.fulfill({json:{updatedAt:now,stale:false,alerts:[duplicate,transfer]}}));
  await page.route('**/api/arrivals?*',r=>r.fulfill({json:{station:from,fetchedAt:now,updatedAt:'22:00:00',arrivals:[{line:'3',destination:'Moncloa',minutes:4}]}}));
  await page.setViewportSize({width:390,height:844});await page.goto('/ru/metro/?station=410');
+ await expect(page.locator('.incident-warning').first()).toHaveText('Sol: закрыта на выход');
  await page.locator('.arrival').first().click();const row=page.locator('.route-stop').filter({has:page.locator('.route-name',{hasText:/^Sol$/})});
  await expect(row.locator('.impact-text')).toHaveText('Закрыта на выход');
  await expect(row.locator('.route-transfers .line-badge')).not.toHaveCount(0);
  await expect(row.locator('.incident-transfer,.incident-label')).toHaveCount(0);await expect(row).not.toHaveClass(/incident-closed/);
+});
+
+test('route notices name the affected station or clearly identify the route',async({page})=>{
+ const now='2026-12-31T21:00:00Z',from={id:'410',name:'Almendrales',lines:['3']};
+ await page.clock.setFixedTime(new Date(now));
+ let alert={id:'skip',kind:'skipStop',lines:['3'],stations:[],affected:['627'],segment:[],start:null,end:null,planned:false,bus:false,text:'Los trenes no paran en Sol.'};
+ await page.route('**/api/stations',r=>r.fulfill({json:{stations:[from,{id:'627',name:'Sol',lines:['1','2','3']}]}}));
+ await page.route('**/api/incidents?network=metro',r=>r.fulfill({json:{updatedAt:now,stale:false,alerts:[alert]}}));
+ await page.route('**/api/arrivals?*',r=>r.fulfill({json:{station:from,fetchedAt:now,updatedAt:'22:00:00',arrivals:[{line:'3',destination:'Moncloa',minutes:4}]}}));
+ await page.goto('/en/metro/?station=410');
+ await expect(page.locator('.incident-warning')).toHaveText('Sol: non-stop');
+ alert={...alert,id:'change',kind:'change',affected:[]};
+ await page.reload();
+ await expect(page.locator('.incident-warning')).toHaveText('On this route: service changes');
 });
