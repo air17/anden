@@ -55,6 +55,31 @@ def window(text, reference):
     return None, None
 
 
+# A bounded exception for the operator's explicit recurring service-day
+# wording. The next service-day boundary is an expiry guard, not a claimed
+# reopening time. All other ambiguous dates remain for the model to analyze.
+def service_day_window(text,reference,now):
+    found=re.search(r'\b(?:(\d{1,2}) y )?(\d{1,2}) de ('+'|'.join(MONTHS)+
+                    r')\b(?: de (\d{4}))?[^.]{0,80}?desde (?:las )?(\d{1,2}):(\d{2})h?\s*(?:horas?\s+)?hasta (?:el |la )?(?:fin|finalizacion) (?:de |del )servicio\b',text)
+    if not found:
+        return None
+    first,last,month,year,h,m=found.groups()
+    try:
+        day=datetime(int(year or reference.year),MONTHS.index(month)+1,int(last),int(h),int(m),tzinfo=MADRID)
+        if not year and abs((day-reference).days)>180:
+            day=day.replace(year=day.year+(1 if day<reference else -1))
+        days=[day.replace(day=int(first)),day] if first and first!=last else [day]
+        if any(timestamp(d.timestamp())!=d for d in days):
+            return None
+        for start in sorted(days):
+            limit=(start+timedelta(days=1)).replace(hour=5,minute=0)
+            if now<limit:
+                return start,limit
+    except ValueError:
+        pass
+    return None
+
+
 def locations(text, lines, catalogue, suspended):
     names = {}
     for station in catalogue:
@@ -135,6 +160,14 @@ def renfe_alerts(data, catalogue):
             ref = timestamp(period['start']) if period.get('start') else now
             key = str(entity['id']) + (f':{i}' if len(periods) > 1 else '')
             row = notice(key, lines, text, RENFE, catalogue, ref, dict(period, now=now))
+            # GTFS-Renfe explicitly names recurring closures until the end of
+            # service; don't force those known dates through an LLM.
+            if row['kind']=='notice':
+                daily=service_day_window(normalize(text),ref,now)
+                ids,_=locations(normalize(text),lines,catalogue,False)
+                if daily and ids:
+                    start,limit=daily
+                    row.update(kind='closure',stations=ids,start=start.isoformat(),validThrough=limit.isoformat())
             row['publishedAt'] = ref.isoformat() if period.get('start') else None
             rows.append(row)
     return rows
@@ -168,6 +201,13 @@ def metro_line(page, line, url, catalogue):
         ids = [str(s['id']) for s in catalogue if line in s['lines']
                and normalize(s['name']) == normalize(label)]
         if len(ids) != 1:
+            continue
+        # A closed-station flag can mean closed entrances, not that trains
+        # bypass the station. Preserve an explicitly permitted transfer.
+        matching = [r for r in rows if re.search(
+            r'\bestacion (?:de )?' + re.escape(normalize(label)) + r'\b[^.]{0,100}\bcerrada\b[^.]{0,120}\.?\s*(?:solo se permitiran|solo se permiten|se podran (?:hacer|realizar)) (?:los |las )?(?:transbordos|correspondencias)\b',normalize(r['text']))]
+        if len(matching) == 1:
+            matching[0].update(kind='transferOnly', affected=ids, stations=[], segment=[])
             continue
         if len(rows) == 1 and rows[0]['kind'] == 'suspension' and not rows[0]['start']:
             if ids[0] not in rows[0]['stations']:
@@ -216,6 +256,7 @@ def metro_alerts(catalogue):
 
 LOG = logging.getLogger(__name__)
 INTERVAL = {'renfe': 600, 'metro': 600}
+POLL_SECONDS = 300
 
 
 def epoch(value):
@@ -230,6 +271,8 @@ class Incidents:
         self.lock = threading.Lock()
         self.failed = set(INTERVAL)
         self.snapshots = {}
+        self.stop_event = threading.Event()
+        self.workers = []
         for network, path in self.paths.items():
             try:
                 saved = json.loads(path.read_text(encoding='utf-8'))
@@ -239,8 +282,8 @@ class Incidents:
                 if not isinstance(saved['alerts'], list):
                     raise ValueError('bad alerts')
                 for row in saved['alerts']:
-                    for field in ('start', 'end'):
-                        if row[field]:
+                    for field in ('start', 'end', 'validThrough'):
+                        if row.get(field):
                             epoch(row[field])
                 self.snapshots[network] = saved
                 age = time.time()-epoch(saved['updatedAt'])
@@ -265,7 +308,7 @@ class Incidents:
             stale |= now - snapshot['source'] > INTERVAL[network] + 300
         alerts = []
         for row in snapshot['alerts']:
-            if row['end'] and epoch(row['end']) <= now:
+            if (row['end'] and epoch(row['end']) <= now) or (row.get('validThrough') and epoch(row['validThrough']) <= now):
                 continue
             planned = bool(row['start'] and epoch(row['start']) > now)
             alerts.append(dict(row, planned=planned))
@@ -314,3 +357,22 @@ class Incidents:
     def refresh(self):
         for network in INTERVAL:
             self._poll(network)
+
+    def start(self):
+        if self.workers:
+            return
+        self.stop_event.clear()
+        def run(network):
+            while not self.stop_event.is_set():
+                try:
+                    self._poll(network)
+                except Exception:
+                    LOG.exception('Background %s notice refresh failed',network)
+                self.stop_event.wait(POLL_SECONDS)
+        for network in INTERVAL:
+            worker=threading.Thread(target=run,args=(network,),name='incidents-'+network,daemon=True)
+            self.workers.append(worker)
+            worker.start()
+
+    def stop(self):
+        self.stop_event.set()

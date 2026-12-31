@@ -15,6 +15,34 @@ MONTHS = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre n
 DAY = re.compile(r'\b(\d{1,2}) de (' + '|'.join(MONTHS) + r')(?: de (20\d\d))?\b', re.I)
 
 
+# CRTM has used both slash and underscore-separated anchor IDs. Handle the
+# other ordinary unambiguous Spanish/ISO representations too. Unknown anchor
+# dates are metadata only: a fresh notice must still reach the model.
+NUM_DATE = r'(?:\d{4}[-/_.]\d{1,2}[-/_.]\d{1,2}|\d{1,2}[-/_.]\d{1,2}[-/_.](?:20\d{2}|\d{2}))(?!\d)'
+TEXT_DATE = r'\d{1,2} de (?:' + '|'.join(MONTHS) + r') de 20\d{2}'
+DATE_PREFIX = re.compile(r'^\s*(' + NUM_DATE + '|' + TEXT_DATE + r')(?=\s|$)', re.I)
+BOARD_CLOCK = re.compile(r'Estado del sistema de transporte.{0,220}?(' + NUM_DATE + '|' + TEXT_DATE + r')\s+(\d{1,2}[:.]\d{2})\s*h',re.S|re.I)
+
+
+def _crtm_date(value):
+    m=DATE_PREFIX.match(value)
+    if not m:
+        return None
+    try:
+        token=m[1].lower()
+        if ' de ' in token:
+            day,month,year=token.split(' de ')
+            return date(int(year),MONTHS.index(month)+1,int(day))
+        a,b,c=re.split(r'[-/_.]',token)
+        if len(a)==4:
+            year,month,day=int(a),int(b),int(c)
+        else:
+            day,month,year=int(a),int(b),int(c)+(2000 if len(c)==2 else 0)
+        return date(year,month,day)
+    except (ValueError,TypeError):
+        return None
+
+
 class _Blocks(HTMLParser):
     """Collect only complete elements matching a particular tag and class."""
     def __init__(self, source, tag, css=None):
@@ -83,10 +111,11 @@ def _crtm(source, title, now):
     source = _clean(source)
     if ('Avisos ' + title) not in [text for _, text in _Blocks(source, 'h2', 'titu1').blocks]:
         raise ValueError('wrong board')
-    clock = re.search(r'Estado del sistema de transporte.{0,220}?(\d\d/\d\d/\d\d \d\d:\d\d) h', source, re.S)
-    if not clock:
+    clock = BOARD_CLOCK.search(source)
+    day = _crtm_date(clock[1]) if clock else None
+    if not day:
         raise ValueError('missing board timestamp')
-    stamp = datetime.strptime(clock[1], '%d/%m/%y %H:%M').replace(tzinfo=MADRID)
+    stamp = datetime.combine(day,datetime.strptime(clock[2].replace('.', ':'),'%H:%M').time(),MADRID)
     if not -120 <= now.timestamp() - stamp.timestamp() <= 1800:
         raise ValueError('stale board')
     # Restrict headings and text to the board, never its navigation list.
@@ -105,8 +134,12 @@ def _crtm(source, title, now):
         if not body:
             raise ValueError('missing notice body')
         # Fragment dates indicate service start, NOT publication time.
-        start = datetime.strptime(anchor.split()[0], '%d_%m_%Y').date()
-        if _timely(body, now.date(), start):
+        start = _crtm_date(anchor)
+        try:
+            timely = not start or _timely(body, now.date(), start)
+        except ValueError:
+            timely = True  # Preserve uncertain dates for the evidence-checked model.
+        if timely:
             rows[anchor] = (heading, body, anchor)
     return list(rows.values())
 
@@ -246,16 +279,18 @@ def collect(catalogues):
                 if not IMPACT.search(text) or len(text) > 2500 or len(anchor) > 300:
                     continue
                 lines = list(dict.fromkeys(l for l in _lines(title, network) if l in allowed))
-                if url == CRTM + 'metro/' and len(lines) == 1:
-                    starts[lines[0]] = datetime.strptime(anchor.split()[0], '%d_%m_%Y').date()
+                start = _crtm_date(anchor) if url.startswith(CRTM) else None
+                if url == CRTM + 'metro/' and len(lines) == 1 and start:
+                    starts[lines[0]] = start
                 identity = anchor if url.startswith(CRTM) else title
                 key = 'extra:' + sha256((url + '\n' + identity).encode()).hexdigest()[:24]
                 link = url + ('#' + quote(anchor, safe='') if anchor else '')
                 batch[key] = dict(id=key, network=network, lines=lines, text=text,
                                   url=link, publishedAt=None)
-                if url.startswith(CRTM):
-                    day=datetime.strptime(anchor.split()[0], '%d_%m_%Y').replace(tzinfo=MADRID)
-                    batch[key]['serviceDate']=day.isoformat()
+                if start:
+                    batch[key]['serviceDate']=datetime.combine(start,datetime.min.time(),MADRID).isoformat()
+                elif url.startswith(CRTM):
+                    batch[key]['sourceDateText']=anchor
                 if len(records) + len(batch) >= 30:
                     break
             if len(records) < 30:

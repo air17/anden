@@ -257,7 +257,8 @@ def create_app(http):
         if control:
             control.reload()
         if incidents:
-            result = control.analysis.public(network) if control else {'alerts':[], 'stale':True, 'updatedAt':None}
+            live=getattr(http,'incidents',None)
+            result = control.analysis.public(network,live.get(network) if live else None) if control else {'alerts':[], 'stale':True, 'updatedAt':None}
             if control and result['alerts'] and not result.get('stale'):
                 lines = control.stations('metro').get('lines',{}) if network=='metro' else {}
                 return annotate(result,network,lines)

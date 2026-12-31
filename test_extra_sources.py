@@ -31,6 +31,23 @@ class Sources(unittest.TestCase):
             with self.assertRaises(ValueError):
                 es._crtm(bad, 'Cercanías', NOW)
 
+    def test_anchor_date_formats_and_unrecognized_dates_do_not_drop_notices(self):
+        formats=['19_12_2026','19/12/2026','19-12-2026','19.12.26','2026-12-19','19 de diciembre de 2026']
+        rows=[notice(f,'Cierre Metro L1 '+str(i),'Cierre el 19 de diciembre.') for i,f in enumerate(formats)]
+        rows.append(notice('sin-fecha','Cierre Metro L1 sin fecha','Cierre de estación.'))
+        rows.append(notice('31/02/2026','Cierre Metro L1 fecha inválida','Cierre de estación.'))
+        rows.append(notice('01/12/2026','Cierre Metro L1 anterior','Cierre el 1 de diciembre.'))
+        page=board('Metro',''.join(rows))
+        self.assertEqual(len(es._crtm(page,'Metro',NOW)),8)
+        with patch.object(es,'_fetch',return_value=page),patch.object(es,'_now',return_value=NOW):
+            collected,states=es.collect(CAT)
+        self.assertEqual(len(collected),8)
+        self.assertEqual(sum(r.get('serviceDate')=='2026-12-19T00:00:00+01:00' for r in collected),6)
+        self.assertEqual(sum('serviceDate' not in r for r in collected),2)
+        self.assertTrue(all(r.get('sourceDateText') for r in collected if 'serviceDate' not in r))
+        for value in formats:self.assertEqual(es._crtm_date(value+' aviso'),es.date(2026,12,19))
+        self.assertIsNone(es._crtm_date('31/02/2026 aviso'))
+
     def test_operator_notices(self):
         banners = ''.join(f'<rf-promo-banner title-text="{title}" subtitle-text="{subtitle}" button-link="https://example.org">{body}</rf-promo-banner>'
                           for title, subtitle, body in [

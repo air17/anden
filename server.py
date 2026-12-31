@@ -470,7 +470,8 @@ class Handler(SimpleHTTPRequestHandler):
             networks = parse_qs(parsed.query).get('network',[])
             if networks not in (['metro'],['renfe']):
                 return self.json_response(400,{'error':'Unknown network'})
-            result = (control.analysis.public(networks[0]) if control else
+            live=getattr(self.server,'incidents',None)
+            result = (control.analysis.public(networks[0],live.get(networks[0]) if live else None) if control else
                       {'alerts':[], 'stale':True, 'updatedAt':None})
             if control and result['alerts'] and not result.get('stale'):
                 from line_outages import annotate
@@ -563,6 +564,7 @@ def main():
         from admin_control import configured_origin
         http.control = Control(http,state,configured_origin())
         http.incidents = Incidents(lambda n:http.control.stations(n)['stations'],Path(state))
+        http.incidents.start()
         if os.getenv('ANDEN_SCHEDULER_UID'):
             from scheduled_analysis import listen
             listen(http,int(os.environ['ANDEN_SCHEDULER_UID']))

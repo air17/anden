@@ -34,6 +34,21 @@ class Parsing(TestCase):
         self.assertEqual(row['start'], '2026-12-18T17:00:00+01:00')
         self.assertEqual(row['end'], '2026-12-18T20:30:00+01:00')
 
+    def test_renfe_explicit_repeated_evening_closure_without_inventing_reopening(self):
+        text='Los días 30 y 31 de diciembre desde las 18:00h hasta fin de servicio, los trenes no efectuarán parada en la estación de SOL, que permanecerá cerrada.'
+        for when,start,limit in [('2026-12-29T12:00:00+01:00','2026-12-30T18:00:00+01:00','2026-12-31T05:00:00+01:00'),
+                                 ('2026-12-31T02:00:00+01:00','2026-12-30T18:00:00+01:00','2026-12-31T05:00:00+01:00'),
+                                 ('2026-12-31T22:00:00+01:00','2026-12-31T18:00:00+01:00','2027-01-01T05:00:00+01:00'),
+                                 ('2027-01-01T02:00:00+01:00','2026-12-31T18:00:00+01:00','2027-01-01T05:00:00+01:00')]:
+            value=feed(text,'10T0013C4a');value['header']['timestamp']=str(int(datetime.fromisoformat(when).timestamp()))
+            value['entity'][0]['alert']['activePeriod']=[{'start':str(int(datetime.fromisoformat('2026-12-29T12:00:00+01:00').timestamp()))}]
+            row,=inc.renfe_alerts(value,catalogue('renfe'))
+            self.assertEqual((row['kind'],row['stations'],row['start'],row['validThrough']),('closure',['18101'],start,limit))
+            self.assertIsNone(row['end'])
+        value['header']['timestamp']=str(int(datetime.fromisoformat('2027-01-01T05:00:00+01:00').timestamp()))
+        row,=inc.renfe_alerts(value,catalogue('renfe'))
+        self.assertNotEqual(row['kind'],'closure')
+
     def test_works(self):
         row, = inc.renfe_alerts(feed('Durante los días 19 y 20 de diciembre, los trenes no '
             'prestarán servicio entre las estaciones de Villaverde Alto y Atocha. Durante este '
@@ -67,6 +82,18 @@ class Parsing(TestCase):
         with self.assertRaises(ValueError):
             inc.metro_line('captcha', '10', '', catalogue('metro'))
 
+    def test_metro_sol_transfers_only_is_not_a_full_closure(self):
+        text='La estación de Sol permanece cerrada por indicación policial. Se podrán hacer transbordos entre L1, L2 y L3.'
+        page=('<li class="list-line__element accordion-item"><p class="list-line__btn__text">Sol</p>'
+              '<strong class="close--station">Estación Cerrada</strong></li><div id="line-incidents">'
+              '<h3>Estación cerrada</h3><div class="text__incidencia">'+text+'</div></div>')
+        for line in ['1','2','3']:
+            row,=inc.metro_line(page,line,'https://www.metromadrid.es',catalogue('metro'))
+            self.assertEqual(row['kind'],'transferOnly')
+            self.assertEqual(row['affected'],['627']);self.assertEqual(row['stations'],[])
+        regular=page.replace(' Se podrán hacer transbordos entre L1, L2 y L3.','')
+        self.assertTrue(any(r['kind']=='closure' and r['stations']==['627'] for r in inc.metro_line(regular,'1','https://www.metromadrid.es',catalogue('metro'))))
+
     def test_c9(self):
         row, = inc.renfe_alerts(feed('Suspendido el servicio entre las estaciones de '
             'Cercedilla-Puerto de Navacerrada-Los Cotos. Servicio especial de autobuses.',
@@ -81,6 +108,19 @@ class Lifecycle(TestCase):
             service=inc.Incidents(catalogue,Path(folder))
             self.assertTrue(service.get('metro')['stale'])
             metro.assert_not_called()
+
+    def test_background_refresh_is_independent_of_public_reads(self):
+        import threading
+        with TemporaryDirectory() as folder:
+            service=inc.Incidents(catalogue,Path(folder));seen=set();ready=threading.Event()
+            def poll(network):
+                seen.add(network)
+                if len(seen)==2:ready.set()
+            with patch.object(service,'_poll',side_effect=poll) as refresh:
+                service.start();self.assertTrue(ready.wait(2));service.start()
+                service.get('metro');service.get('renfe');service.stop()
+                for worker in service.workers:worker.join(2)
+                self.assertEqual(refresh.call_count,2);self.assertEqual(seen,{'metro','renfe'})
 
     def test_expiry_even_during_outage(self):
         with TemporaryDirectory() as folder, patch.object(inc.time, 'time', return_value=1797512075) as clock, \
