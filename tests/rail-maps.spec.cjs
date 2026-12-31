@@ -213,3 +213,34 @@ for(const net of ['bus','metro','renfe'])test(net+' active stop wins a direct ov
  if(net==='bus')await expect(page.locator('#stop-kind')).toContainText('732');else await expect(page.locator('#station-name')).toHaveText(primary.name);
  await expect(map).toBeHidden();
 });
+
+for(const net of ['bus','metro','renfe'])test(net+' hides only contextual rail stations at zoom 19 and restores them on zoom out',async({page,context})=>{
+ const primary=net==='bus'?{id:'6_10',name:'J. Ortega y Gasset',lat:40.430228,lon:-3.680596}:data(net).find(s=>s.name==='Sol');
+ const others=['metro','renfe'].filter(n=>n!==net);
+ for(const n of ['metro','renfe'])await page.route('**/api/'+(n==='metro'?'':'renfe/')+'stations',r=>{
+  const stations=n===net?data(n):[{...data(n)[0],name:n+' contextual station',lat:primary.lat+.00004,lon:primary.lon-.00003}];
+  return r.fulfill({json:{stations}});
+ });
+ if(net==='bus')await page.route('**/api/bus/stops',r=>r.fulfill({json:{version:1,stops:[['6_10','732',primary.name,primary.lat,primary.lon,273,[]]]}}));
+ await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+ await page.setViewportSize({width:390,height:830});await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:primary.lat,longitude:primary.lon});
+ await page.goto('/en/'+net+'/');if(net!=='bus')await page.locator('#rail-map-card summary').click();
+ const map=page.locator(net==='bus'?'#bus-map':'#rail-map'),main=net==='bus'?'.bus-pin':'.rail-map-pin';
+ await expect(map.locator('.location-dot,.rail-map-position')).toBeVisible();
+ const zoom=async(target)=>{
+  while(Number(await map.getAttribute('data-map-zoom'))!==target){
+   const from=await map.getAttribute('data-map-zoom');await map.locator('.leaflet-control-zoom-'+(Number(from)<target?'in':'out')).click();
+   await expect(map).not.toHaveAttribute('data-map-zoom',from);
+  }
+ };
+ await zoom(18);
+ for(const n of others)await expect(map.locator('.context-symbol.'+n)).toBeVisible();
+ await expect(map.locator('.context-name')).toHaveCount(others.length);
+ await zoom(19);
+ await expect(map.locator('.rail-context-pin,.rail-name-pin')).toHaveCount(0);
+ await expect(map.locator(main).first()).toBeVisible();
+ if(net!=='bus')await expect(map.locator('.rail-map-station-label:visible').first()).toBeVisible();
+ await zoom(18);
+ for(const n of others)await expect(map.locator('.context-symbol.'+n)).toBeVisible();
+ await expect(map.locator('.context-name')).toHaveCount(others.length);
+});

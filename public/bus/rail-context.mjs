@@ -2,6 +2,7 @@ import {boardPath} from '../seo-locale.mjs';
 // Full-colour station links centered at their geographic point. Only
 // the visible badge is a hit target, not the entire pane or a larger halo.
 export const STATION_NAME_ZOOM=16;
+const CONTEXT_HIDE_ZOOM=19;
 const catalogues={metro:'/api/stations',renfe:'/api/renfe/stations'};
 export function railContext(map,L,primary,visible,activeStations=()=>[]){
  const pane=map.createPane('railContext');pane.style.zIndex='350';pane.style.pointerEvents='none';
@@ -10,8 +11,11 @@ export function railContext(map,L,primary,visible,activeStations=()=>[]){
  function paint(){
   frame=0;if(!visible()||map.getContainer().dataset.quickZoomActive==='true')return;
   const focus=map.getContainer().contains(document.activeElement)&&document.activeElement.closest('.context-symbol')?.getAttribute('href');
-  group.clearLayers();const z=map.getZoom(),names=z>=STATION_NAME_ZOOM,bounds=map.getBounds().pad(.1);
+  group.clearLayers();const z=map.getZoom(),names=z>=STATION_NAME_ZOOM;
   map.getContainer().classList.toggle('show-station-names',names);
+  // At maximum detail, leave the map to its primary transport network.
+  if(z>=CONTEXT_HIDE_ZOOM)return;
+  const bounds=map.getBounds().pad(.1);
   const cells=new Set(),labels=[];
   for(const s of activeStations())if(Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&bounds.contains([s.lat,s.lon]))labels.push({...map.project([s.lat,s.lon],z),name:s.name});
   const locale=location.pathname.split('/')[1];
