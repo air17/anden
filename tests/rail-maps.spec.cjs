@@ -264,3 +264,42 @@ for(const net of ['bus','metro','renfe'])test(net+' hides contextual rail statio
  await zoom(16);
  await expect(map.locator('.context-name')).toHaveCount(others.length);
 });
+
+for(const net of ['bus','metro','renfe'])for(const gesture of ['mouse','touch'])test(net+' pans from a contextual station logo with '+gesture+' without navigation',async({page,context})=>{
+ const target=net==='metro'?'renfe':'metro',id=target==='metro'?'539':'18000',row=data(target).find(s=>s.id===id);
+ await page.setViewportSize({width:390,height:830});
+ const cdp=gesture==='touch'?await context.newCDPSession(page):null;
+ if(cdp)await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:row.lat,longitude:row.lon+.0008});
+ for(const n of ['metro','renfe'])await page.route('**/api/'+(n==='metro'?'':'renfe/')+'stations',r=>r.fulfill({json:{stations:n===net?data(n):n===target?[row]:[]}}));
+ if(net==='bus')await page.route('**/api/bus/stops',r=>r.fulfill({json:{version:1,stops:[['6_10','732','J. Ortega y Gasset',40.430228,-3.680596,273,[]]]}}));
+ await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+ await page.goto('/en/'+net+'/');if(net!=='bus')await page.locator('#rail-map-card summary').click();
+ const map=page.locator(net==='bus'?'#bus-map':'#rail-map'),selector='a.context-symbol.'+target+'[data-station-id="'+id+'"]';
+ await expect(map.locator('.location-dot,.rail-map-position')).toBeVisible();await map.scrollIntoViewIfNeeded();
+ // Read hit target and position together; transient markers may be repainted.
+ const point=()=>map.evaluate((m,selector)=>{const a=m.querySelector(selector);if(!a)return null;const b=a.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return document.elementFromPoint(x,y)?.closest(selector)?{x,y}:null;},selector);
+ let start;await expect.poll(async()=>{start=await point();return !!start;}).toBe(true);
+ const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:Math.round(x),y:Math.round(y),id:1}]});
+ if(cdp){await touch('touchStart',start.x,start.y);for(let i=1;i<=8;i++)await touch('touchMove',start.x+i*8,start.y);await touch('touchEnd',0,0);}
+ else{await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(start.x+64,start.y,{steps:8});await page.mouse.up();}
+ await expect.poll(async()=>{const p=await point();return p?Math.abs(p.x-start.x):0;}).toBeGreaterThan(30);
+ expect(new URL(page.url()).pathname).toBe('/en/'+net+'/');
+ await expect(map).toBeVisible();
+ // Return to the logo and verify an ordinary tap/click still opens its board.
+ const locate=page.locator(net==='bus'?'#map-to-me':'.rail-map-tools button:last-child');await locate.click();
+ let tap;await expect.poll(async()=>{tap=await point();return !!tap;}).toBe(true);
+ if(cdp&&net==='bus'){
+  const startZoom=Number(await map.getAttribute('data-map-zoom')),x=Math.round(tap.x),y=Math.round(tap.y);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1},{x:x+34,y,id:2}]});
+  for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*4,y,id:1},{x:x+34+i*4,y,id:2}]});
+  await touch('touchEnd',0,0);
+  await expect.poll(async()=>Number(await map.getAttribute('data-map-zoom'))).toBeGreaterThan(startZoom);
+  expect(new URL(page.url()).pathname).toBe('/en/'+net+'/');
+  await locate.click();await expect.poll(async()=>{tap=await point();return !!tap;}).toBe(true);
+ }
+ const nav=page.waitForRequest(r=>r.isNavigationRequest()&&new URL(r.url()).searchParams.get('station')===id);
+ if(cdp){await touch('touchStart',tap.x,tap.y);await touch('touchEnd',0,0);}else await page.mouse.click(tap.x,tap.y);
+ await nav;await expect(page.locator('#station-name')).toHaveText(row.name);
+});
