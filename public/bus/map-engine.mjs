@@ -42,7 +42,7 @@ export async function mapEngine(container,callbacks){
    const [L]=await Promise.race([Promise.all([loadLibrary(candidate),ready]),deadline]);
    if(!callbacks.visible()){link.remove();return null;}
    // Both 1.9 and 2.0 export these constructors; no deprecated factories.
-   map=new L.Map(target,{maxZoom:19,minZoom:6,zoomControl:false,doubleClickZoom:false,scrollWheelZoom:false,zoomSnap:.25});map.setView([40.4168,-3.7038],13);
+   map=new L.Map(target,{maxZoom:19,minZoom:6,zoomControl:false,doubleClickZoom:false,scrollWheelZoom:true,wheelPxPerZoomLevel:180,zoomSnap:.25});map.setView([40.4168,-3.7038],13);
    const ZoomControl=L.ZoomControl||L.Control.Zoom;const [zoomInTitle,zoomOutTitle]=zoomText[callbacks.lang()]??zoomText.en;new ZoomControl({position:'topright',zoomInTitle,zoomOutTitle}).addTo(map);
    // Keep one visible attribution and send the origin/referrer required by the tile policy.
    const tiles=new L.TileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);

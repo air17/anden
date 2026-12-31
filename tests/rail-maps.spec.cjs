@@ -303,3 +303,19 @@ for(const net of ['bus','metro','renfe'])for(const gesture of ['mouse','touch'])
  if(cdp){await touch('touchStart',tap.x,tap.y);await touch('touchEnd',0,0);}else await page.mouse.click(tap.x,tap.y);
  await nav;await expect(page.locator('#station-name')).toHaveText(row.name);
 });
+
+for(const net of ['bus','metro','renfe'])test(net+' mouse wheel zooms the map in and out rather than scrolling the page',async({page,context})=>{
+ await page.setViewportSize({width:1100,height:900});await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:40.417,longitude:-3.703});
+ if(net==='bus')await page.route('**/api/bus/stops',r=>r.fulfill({json:{version:1,stops:[['6_10','732','J. Ortega y Gasset',40.430228,-3.680596,273,[]]]}}));
+ await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+ await page.goto('/en/'+net+'/');if(net!=='bus')await page.locator('#rail-map-card summary').click();
+ const map=page.locator(net==='bus'?'#bus-map':'#rail-map');await expect(map.locator('.location-dot,.rail-map-position')).toBeVisible();await map.scrollIntoViewIfNeeded();
+ // Leaflet 2 suppresses additional zoom input for 250ms after the first GPS setView.
+ await page.waitForTimeout(300);await map.hover({position:{x:70,y:90}});
+ const zoom=async()=>Number(await map.getAttribute('data-map-zoom')),initial=await zoom(),scroll=await page.evaluate(()=>window.scrollY);
+ await page.mouse.wheel(0,-120);await expect.poll(zoom).toBeGreaterThan(initial);
+ await expect(map.locator('.leaflet-map-pane')).not.toHaveClass(/leaflet-zoom-anim/);
+ const closer=await zoom();expect(closer-initial).toBeLessThanOrEqual(.75);await page.mouse.wheel(0,120);await expect.poll(zoom).toBeLessThan(closer);
+ await expect(map.locator('.leaflet-map-pane')).not.toHaveClass(/leaflet-zoom-anim/);
+ expect(await page.evaluate(()=>window.scrollY)).toBe(scroll);
+});
