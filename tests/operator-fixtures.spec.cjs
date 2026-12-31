@@ -153,3 +153,28 @@ test('L6 displays separately identified tracks even when both trains have the sa
  await page.locator('#language-select').selectOption('ru');
  await expect(cards.locator('.track-label')).toHaveText(['Путь 1','Путь 2']);
 });
+
+test('Sol shows a freshly confirmed transfer-only restriction without an AI summary or full closure',async({page})=>{
+ const now='2026-12-31T21:00:00Z';await page.clock.setFixedTime(new Date(now));
+ await page.route('**/api/stations',r=>r.fulfill({json:{stations:[{id:'627',name:'Sol',lines:['1','2','3']}]}}));
+ await page.route('**/api/incidents?network=metro',r=>r.fulfill({json:{updatedAt:now,stale:false,alerts:[{id:'live-sol',kind:'transferOnly',lines:['1','2','3'],stations:[],affected:['627'],segment:[],start:null,end:null,planned:false,bus:false,text:'La estación de Sol permanece cerrada por indicación policial. Se podrán hacer transbordos entre L1, L2 y L3.',url:'https://www.metromadrid.es/es/linea/linea-1#line-incidents'}]}}));
+ await page.route('**/api/arrivals?station=627*',r=>r.fulfill({json:{station:{id:'627',name:'Sol',lines:['1','2','3']},fetchedAt:now,updatedAt:'22:00:00',arrivals:[]}}));
+ await page.goto('/en/metro/?station=627');await expect(page.locator('#station-name')).toHaveText('Sol');
+ const chip=page.locator('#service-hours .incidents-banner');await expect(chip).toContainText('Transfers only');await expect(page.locator('#incidents-banner')).toBeHidden();
+ await chip.click();await expect(page.locator('#incidents-dialog')).toBeVisible();await expect(page.locator('.incident-original')).toContainText('Se podrán hacer transbordos');
+});
+
+test('Sol route diagram keeps transfer badges normal and uses the Russian exit-only label even with a generic duplicate closure',async({page})=>{
+ const now='2026-12-31T21:00:00Z',from={id:'410',name:'Almendrales',lines:['3']},sol={id:'627',name:'Sol',lines:['1','2','3']};
+ await page.clock.setFixedTime(new Date(now));
+ const transfer={id:'live-sol',kind:'transferOnly',lines:['1','2','3'],stations:[],affected:['627'],segment:[],start:null,end:null,planned:false,bus:false,text:'Se podrán hacer transbordos entre L1, L2 y L3.',url:'https://www.metromadrid.es/'};
+ const duplicate={...transfer,id:'generic',kind:'closure',stations:['627'],affected:[],text:'Cierre estación Sol'};
+ await page.route('**/api/stations',r=>r.fulfill({json:{stations:[from,sol]}}));
+ await page.route('**/api/incidents?network=metro',r=>r.fulfill({json:{updatedAt:now,stale:false,alerts:[duplicate,transfer]}}));
+ await page.route('**/api/arrivals?*',r=>r.fulfill({json:{station:from,fetchedAt:now,updatedAt:'22:00:00',arrivals:[{line:'3',destination:'Moncloa',minutes:4}]}}));
+ await page.setViewportSize({width:390,height:844});await page.goto('/ru/metro/?station=410');
+ await page.locator('.arrival').first().click();const row=page.locator('.route-stop').filter({has:page.locator('.route-name',{hasText:/^Sol$/})});
+ await expect(row.locator('.impact-text')).toHaveText('Закрыта на выход');
+ await expect(row.locator('.route-transfers .line-badge')).not.toHaveCount(0);
+ await expect(row.locator('.incident-transfer,.incident-label')).toHaveCount(0);await expect(row).not.toHaveClass(/incident-closed/);
+});

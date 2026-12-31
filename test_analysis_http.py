@@ -63,7 +63,10 @@ class SignedAnalysis(unittest.TestCase):
                     submit('all')
                     http.incidents.request.assert_not_called()
                     http.incidents.refresh.assert_called_once()
-                    http.incidents.get.side_effect=lambda n:dict(alerts=[],stale=False)
+                    http.incidents.get.side_effect=lambda n:dict(updatedAt=timestamp(time.time()).isoformat(),alerts=[],stale=False)
+                    res=requests.get(base+'/api/incidents?network=metro',timeout=4)
+                    self.assertEqual(res.json()['alerts'],[])  # Fresh operator withdrawal is immediate.
+                    http.incidents.get.side_effect=lambda n:dict(alerts=[],stale=True)
                     res=requests.get(base+'/api/incidents?network=metro',timeout=4)
                     self.assertEqual(res.json()['alerts'][0]['summary'],RESULT['summary'])
                     self.assertEqual(len(submit('status')['current']),1)

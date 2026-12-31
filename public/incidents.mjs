@@ -20,12 +20,12 @@ const sectionLabels={
 };
 const impactKeys=['transferOnly','skipStop','shortTurn','platform','lift','escalator','terminus','noService'];
 const impacts={
- ru:['Только пересадка · выхода нет','Без остановки','Сокращённый маршрут','Платформа','Лифт','Эскалатор','Конечная','Нет движения'],
- en:['Transfers only · no exit','Non-stop','Shortened route','Platform','Lift','Escalator','Last stop','No service'],
- es:['Solo transbordo · sin salida','Sin parada','Recorrido reducido','Andén','Ascensor','Escalera mecánica','Fin de trayecto','Sin servicio'],
- fr:['Correspondance uniquement · sortie fermée','Sans arrêt','Trajet écourté','Quai','Ascenseur','Escalier mécanique','Terminus','Trafic interrompu'],
- uk:['Лише пересадка · виходу немає','Без зупинки','Скорочений маршрут','Платформа','Ліфт','Ескалатор','Кінцева','Рух зупинено'],
- zh:['仅可换乘 · 无法出站','通过不停','区间运行','站台','电梯','自动扶梯','终点站','停运']
+ ru:['Закрыта на выход','Без остановки','Сокращённый маршрут','Платформа','Лифт','Эскалатор','Конечная','Нет движения'],
+ en:['Transfers only','Non-stop','Shortened route','Platform','Lift','Escalator','Last stop','No service'],
+ es:['Solo transbordo','Sin parada','Recorrido reducido','Andén','Ascensor','Escalera mecánica','Fin de trayecto','Sin servicio'],
+ fr:['Correspondance uniquement','Sans arrêt','Trajet écourté','Quai','Ascenseur','Escalier mécanique','Terminus','Trafic interrompu'],
+ uk:['Лише пересадка','Без зупинки','Скорочений маршрут','Платформа','Ліфт','Ескалатор','Кінцева','Рух зупинено'],
+ zh:['仅可换乘','通过不停','区间运行','站台','电梯','自动扶梯','终点站','停运']
 };
 for(const [locale,words] of Object.entries(impacts))impactKeys.forEach((key,i)=>labels[locale][key]=words[i]);
 const priority=['suspension','closure','shortTurn','skipStop','transferOnly','platform','lift','escalator','accessibility','change','notice'];
@@ -57,6 +57,9 @@ const code=line=>{
 };
 // A family bulletin covers both branches, but a branch bulletin does not identify a generic train.
 const matches=(lines,line)=>lines.some(l=>code(l)===code(line)||code(l)===code(line).replace(/^(C[48])[AB]$/,'$1'));
+// An explicit transfer-only report refines a generic station closure on the
+// same line, but cannot override an independent confirmed service suspension.
+const stationClosed=(a,id,line,all)=>a.stations.includes(String(id))&&(!a.lines.length||matches(a.lines,line))&&!(!a.planned&&a.kind==='closure'&&all.some(b=>!b.planned&&b.kind==='transferOnly'&&b.affected.includes(String(id))&&matches(b.lines,line)));
 const madridDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
 const join=parts=>parts.filter(Boolean).join(' · ');
 
@@ -75,7 +78,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
  }
  function openClosed(id,line){
   if(stale)return false;
-  const group=alerts.filter(a=>!a.planned&&a.stations.includes(String(id))&&matches(a.lines,line));
+  const group=alerts.filter(a=>!a.planned&&stationClosed(a,id,line,alerts));
   if(!group.length)return false;
   show(group,id);return true;
  }
@@ -188,7 +191,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
    return Number.isFinite(start)?start<=now+1800000:!a.planned;
   }).map(a=>({...a,planned:Date.parse(a.previewAt||a.start)>now})).sort((a,b)=>a.planned-b.planned||priority.indexOf(a.kind)-priority.indexOf(b.kind));
   const state=stale?copy.stale:'';
-  const relevant=alerts.filter(a=>!a.planned&&!stale&&a.stations.includes(String(selected?.id))&&selected?.lines?.some(l=>matches(a.lines,l)));
+  const relevant=alerts.filter(a=>!a.planned&&!stale&&selected?.lines?.some(l=>stationClosed(a,selected?.id,l,alerts)));
   const here=a=>a.affected.includes(String(selected?.id));
   const visible=a=>selected?.lines?.filter(l=>matches(a.lines,l))||[];
   const times=alerts.filter(a=>(a.closing||a.opening)&&(a.networkWide||visible(a).length&&(!a.affected.length||here(a))));
@@ -216,13 +219,13 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
   }
   // Check full closure against the whole station, not the current filter.
   const all=selected?.allLines||[];
-  const full=relevant.length>0&&all.length>0&&all.every(l=>relevant.some(a=>matches(a.lines,l)));
+  const full=relevant.length>0&&all.length>0&&all.every(l=>relevant.some(a=>stationClosed(a,selected.id,l,alerts)));
   banner.hidden=!full;
   if(full){
    bind(banner,relevant);banner.replaceChildren(symbol('closure'),copy.closed);
   }else if(!stale){
    for(const line of selected?.lines||[]){
-    const group=alerts.filter(a=>!a.planned&&matches(a.lines,line)&&(relevant.includes(a)||interrupted(a,String(selected.id),line)));
+    const group=alerts.filter(a=>!a.planned&&matches(a.lines,line)&&(stationClosed(a,selected.id,line,alerts)||interrupted(a,String(selected.id),line)));
     if(!group.length)continue;
     const label=network==='metro'&&/^\d+$/.test(line)?'L'+line:line;
     const chip=el('button','incidents-banner line-outage',join([label,lineOutage[lang()]||lineOutage.en]));
@@ -306,7 +309,7 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
     continue;
    }
    if(!routed)continue;
-   const ahead=ids.flatMap((id,i)=>i>current&&i<=cut&&id!==ids[current]&&(a.stations.includes(id)||a.affected.includes(id))?[i]:[]);
+   const ahead=ids.flatMap((id,i)=>i>current&&i<=cut&&id!==ids[current]&&(stationClosed(a,id,train.line,alerts)||a.affected.includes(id))?[i]:[]);
    if(simple&&a.segment.length===2){
     const [start,end]=a.segment.map(id=>ids.indexOf(id)).sort((x,y)=>x-y);
     if(start>=0&&start<end&&end>current&&end<=cut){
@@ -365,11 +368,10 @@ export function initIncidents({network,fare,lang,station,stations,refresh,jumpBu
      label.dataset.kind=kind;label.dataset.routeFocus=JSON.stringify(['impact',marker.id]);bind(label,group);row.append(label);
     }
    }
-   const closures=active.filter(a=>a.stations.includes(ids[i]));
-   const closed=closures.some(a=>!a.lines.length||matches(a.lines,train.line));
+   const closed=active.some(a=>stationClosed(a,ids[i],train.line,active));
    if(closed){row.classList.add('incident-closed');row.append(el('span','incident-label',copy.closed));}
    for(const badge of row.querySelectorAll('.route-transfers .line-badge')){
-    const blocked=active.filter(a=>closures.includes(a)&&matches(a.lines,badge.textContent)||interrupted(a,ids[i],badge.textContent));
+    const blocked=active.filter(a=>stationClosed(a,ids[i],badge.textContent,active)||interrupted(a,ids[i],badge.textContent));
     if(!closed&&!blocked.length)continue;
     if(!closed){badge.dataset.routeFocus=JSON.stringify(['transfer',badge.textContent]);bind(badge,blocked);}
     badge.classList.add('incident-transfer');badge.title=copy.transfer;

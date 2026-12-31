@@ -87,6 +87,23 @@ class AnalysisTest(unittest.TestCase):
         self.ai.saved={}
         self.assertEqual(self.ai.public('metro')['alerts'],[])
 
+    def test_live_station_restriction_without_model_or_prior_analysis(self):
+        live=dict(updatedAt=self.now,stale=False,alerts=[dict(ROW,kind='transferOnly',stations=[],affected=['1'],segment=[]),dict(ROW,id='delay',kind='delay')])
+        with patch('incident_analysis.analyze') as ask:
+            result=self.ai.public('metro',live)
+            ask.assert_not_called()
+        self.assertFalse(result['stale']);self.assertEqual(result['updatedAt'],self.now)
+        self.assertEqual(result['alerts'][0]['kind'],'transferOnly');self.assertEqual(len(result['alerts']),1)
+        self.assertEqual(result['alerts'][0]['affected'],['1']);self.assertFalse(self.ai.snapshot('metro')['alerts'])
+        self.assertLessEqual(result['refreshInMs'],60000)
+        valid=dict(live,alerts=[dict(ROW,kind='closure',stations=['1'],validThrough=timestamp(time.time()-1).isoformat())])
+        self.assertEqual(self.ai.public('metro',valid)['alerts'],[])
+    def test_station_wide_crtm_notice_without_explicit_line_numbers(self):
+        row=dict(self.row,id='extra:crtm',lines=[],stations=[],text='Cierre de la estación Uno. La estación de Uno permanecerá cerrada.')
+        result=materialize(row,dict(RESULT,kind='closure',lines=[],stations=['1']),CAT,self.now)['alert']
+        self.assertEqual(set(result['lines']),set(CAT['metro'][0]['lines']))
+        self.assertEqual(result['stations'],['1'])
+
     def test_secret(self):
         self.ai.configure('saveKey',KEY)
         self.assertTrue(Analysis(self.path).status()['configured'])
@@ -205,7 +222,7 @@ class AnalysisTest(unittest.TestCase):
         gate.set();first.join(3)
         self.assertIs(first,self.ai.worker)
 
-    def test_supplement_does_not_resurrect_withdrawn_or_changed_notice(self):
+    def test_independent_supplement_survives_primary_withdrawal_until_its_own_expiry(self):
         from incident_analysis import anchor_extras
         base=dict(self.row,text='Suspendido entre Uno y Dos',segment=['1','2'],kind='suspension')
         other=dict(base,id='extra:crtm',segment=['2','1'],text='Corte entre Dos y Uno',url='https://www.crtm.es/')
@@ -214,6 +231,17 @@ class AnalysisTest(unittest.TestCase):
         anchor_extras(rows,[base])
         saved={'rows':rows}
         self.assertEqual(len(merge('metro',{'alerts':[base]},saved)['alerts'][0]['sources']),1)
+        self.assertEqual([a['id'] for a in merge('metro',{'alerts':[]},saved)['alerts']],['extra:crtm'])
+        revised=dict(base,text='Cambio de horario',segment=[],kind='notice')
+        self.assertEqual([a['id'] for a in merge('metro',{'alerts':[revised]},saved)['alerts']],[revised['id'],'extra:crtm'])
+        rows[1]['alert']['analyzedAt']=timestamp(time.time()-86401).isoformat()
         self.assertEqual(merge('metro',{'alerts':[]},saved)['alerts'],[])
-        revised=dict(base,text='Cambio de horario')
-        self.assertEqual(merge('metro',{'alerts':[revised]},saved)['alerts'],[revised])
+
+    def test_supplement_not_anchored_to_rejected_primary(self):
+        from incident_analysis import anchor_extras
+        base=dict(self.row,text='Suspendido entre Uno y Dos',segment=['1','2'],kind='suspension')
+        other=dict(base,id='extra:crtm',segment=['2','1'],text='Corte entre Dos y Uno',url='https://www.crtm.es/')
+        row=materialize(other,dict(RESULT,kind='suspension',affected=[]),CAT,self.now)
+        anchor_extras([row],[base,other])
+        self.assertNotIn('anchor',row)
+        self.assertEqual([a['id'] for a in merge('metro',{'alerts':[]},{'rows':[row]})['alerts']],['extra:crtm'])

@@ -43,6 +43,10 @@ def atomic(path, value):
 
 def fingerprint(row):
     fields = ('network','id','text','url','lines','publishedAt','stations','segment','start','end','kind','bus')
+    if row.get('affected'):
+        fields+=('affected',)  # Only new structured restrictions; retain legacy hashes.
+    if row.get('validThrough'):
+        fields+=('validThrough',)
     return hashlib.sha256(json.dumps([row.get(k) for k in fields], sort_keys=True).encode()).hexdigest()
 
 
@@ -51,7 +55,7 @@ def prompt(records, catalogues):
 {"items":[{"index":0,"kind":"change","lines":["C5"],"affected":[],"stations":[],"segment":[],"start":null,"end":null,"bus":false,"summary":{"es":"Cambios por obras.","en":"Service changes due to works.","fr":"Travaux : service modifié.","uk":"Зміни через роботи.","ru":"Изменения из-за работ.","zh":"因施工调整服务。"}}]}
 For explicit changed service hours (not station or entrance closures), return kind change, six localized summaries and hours:[{"day":"YYYY-MM-DD","stationIds":[],"lines":[],"networkWide":true,"close":"23:00","open":null}] with the correct local service day and exact HH:MM; separate days, omit unchanged hours. networkWide only for the whole network. For station hours give stationIds; for line hours give lines; for specific lines at a station give both. Never generalize station hours to an entire line. Do not mix other dates into the summaries. Skip delay-only announcements even if raw kind says delay. Raw kinds are hints. Choose the most specific impact:
 closure = fully closed station; suspension = no trains on a section; change = other service changes; notice = other relevant advisory; accessibility = other access restrictions (e.g. one exit closed).
-Require affected IDs and empty stations/segment for: lift (ascensor), escalator (escaleras mecánicas), transferOnly (transfers possible but NO street exit, not a single blocked entrance), skipStop (train passes without stopping), shortTurn (one affected ID = earlier terminus), platform (both oldPlatform and newPlatform as exact strings, otherwise change). For platform, skipStop and shortTurn give directionId only for an explicitly named original destination, never the new terminus. Never mark a partial restriction as closure. Preserve structured fields. Use exact string station IDs from the correct network and lines, explicitly named only. stations = fully CLOSED stations only; affected = other specific impacted stops, not all mentions; segment = two explicit endpoints or []. Never infer a closure from a segment. Preserve lines if given. Only use explicit continuous service dates in ISO 8601 Europe/Madrid with timezone offset, exclusive end; not publication times. Omit ambiguous dates (null). bus true only for explicit replacement service. Six short localized plain summaries, 1 sentence up to 220 characters each; emphasize practical consequence or alternative, preserve station names. Do not invent dates, bus routes, delays or reopening times.'''
+Require affected IDs and empty stations/segment for: lift (ascensor), escalator (escaleras mecánicas), transferOnly (transfers possible but NO street exit, not a single blocked entrance), skipStop (train passes without stopping), shortTurn (one affected ID = earlier terminus), platform (both oldPlatform and newPlatform as exact strings, otherwise change). For platform, skipStop and shortTurn give directionId only for an explicitly named original destination, never the new terminus. Never mark a partial restriction as closure. Preserve structured fields. Use exact string station IDs from the correct network and lines, explicitly named only. stations = fully CLOSED stations only; affected = other specific impacted stops, not all mentions; segment = two explicit endpoints or []. Never infer a closure from a segment. Preserve lines if given. Only use explicit continuous service dates in ISO 8601 Europe/Madrid with timezone offset, exclusive end; not publication times. sourceDateText is unverified board metadata; do not infer an effective time from it alone. validThrough is a safety expiry, not a stated reopening time. Omit ambiguous dates (null). bus true only for explicit replacement service. Six short localized plain summaries, 1 sentence up to 220 characters each; emphasize practical consequence or alternative, preserve station names. Do not invent dates, bus routes, delays or reopening times.'''
     data = {'now':timestamp(time.time()).isoformat(), 'stations':{n:[[s['id'],s['name'],s['lines']] for s in rows] for n,rows in catalogues.items()},
             'records':[dict({k:v for k,v in row.items() if k not in ('url','planned')},index=i) for i,row in enumerate(records)]}
     return [dict(role='system',content=system),dict(role='user',content=json.dumps(data,ensure_ascii=False))]
@@ -124,9 +128,21 @@ def materialize(row, item, catalogues, now):
     lines=row['lines'] or item.get('lines')
     catalogue=catalogues[net]
     allowed={line for s in catalogue for line in s['lines']}
+    station_scope=False
+    if not row['lines'] and item.get('kind')=='closure' and isinstance(item.get('stations'),list) and item['stations']:
+        wanted=item['stations'];by_id={s['id']:s for s in catalogue}
+        # A station-wide closure covers its actual lines even when CRTM
+        # does not repeat line numbers in the bulletin. Reject other guesses.
+        if all(isinstance(sid,str) and sid in by_id for sid in wanted):
+            def explicit(sid):
+                name=re.escape(normalize(by_id[sid]['name']).removesuffix(' cercanias'))
+                return re.search(rf'\bestacion (?:de )?{name}(?:, que)? (?:permanecera |estara |esta |permanece )?cerrada\b|\bestacion (?:de )?{name} cerrara\b|\bcierre (?:total )?de (?:la )?estacion (?:de )?{name}\b',text)
+            if all(explicit(sid) for sid in wanted):
+                lines=list(dict.fromkeys(l for sid in wanted for l in by_id[sid]['lines']))
+                station_scope=True
     if not isinstance(lines,list) or not lines or any(not isinstance(l,str) or l not in allowed for l in lines):
         raise Failure(INVALID)
-    if not row['lines'] and any(not re.search(r'(?<!\w)'+re.escape(l.lower()).replace('c',r'c[ -]?')+r'(?!\w)',text) for l in lines):
+    if not row['lines'] and not station_scope and any(not re.search(r'(?<!\w)'+re.escape(l.lower()).replace('c',r'c[ -]?')+r'(?!\w)',text) for l in lines):
         raise Failure(INVALID)
     names={s['id']:normalize(s['name']) for s in catalogue if set(lines).intersection(s['lines'])}
     kind=item.get('kind')
@@ -137,11 +153,15 @@ def materialize(row, item, catalogues, now):
         if not isinstance(value,str) or not 1<=len(value.strip())<=300 or re.search(r'[<>\x00-\x1f]|https?://|www\.',value,re.I):
             raise Failure(INVALID)
     result=dict(row,lines=lines,summary=summary,analyzedAt=now)
+    if kind=='closure' and re.search(r'\b(?:solo se permit(?:e[n]?|iran)|se podran (?:hacer|realizar)) (?:los |las )?(?:transbordos|correspondencias)\b',text):
+        raise Failure(INVALID)
+    if row.get('kind')=='transferOnly' and kind!='transferOnly':
+        raise Failure(INVALID)
     if kind in SPECIAL:
         if not re.search(SPECIAL[kind],text) or not item.get('affected') or item.get('stations') or item.get('segment'):
             raise Failure(INVALID)
-        if kind=='transferOnly' and not re.search(
-                r'(?:solo|unicamente|exclusivamente) (?:se permiten? |para |de |los |las |para realizar )*'
+        if kind=='transferOnly' and row.get('kind')!='transferOnly' and not re.search(
+                r'(?:solo|unicamente|exclusivamente) (?:se permit(?:e[n]?|iran) |para |de |los |las |para realizar )*'
                 r'(?:transbord|correspondenc|intercambio)|sin salida|no (?:se )?podra\w* salir|salidas cerradas',text):
             raise Failure(INVALID)
         if kind=='shortTurn' and (not isinstance(item['affected'],list) or len(item['affected'])!=1 or item.get('directionId') in item['affected']):
@@ -174,7 +194,7 @@ def materialize(row, item, catalogues, now):
                 raise Failure(INVALID)
         result[field]=values
     # An unverified guess must not turn a non-stop, inaccessible entrance or work zone into a closed station.
-    if result['stations'] and not row.get('stations'):
+    if result['stations'] and not row.get('stations') and not station_scope:
         for sid in result['stations']:
             name=re.escape(names[sid].removesuffix(' cercanias'))
             if not re.search(rf'\bcierre (?:total )?de (?:la )?estacion (?:de )?{name}\b|\bestacion (?:de )?{name}(?:, que)? (?:permanecera |estara |esta )?cerrada\b',text):
@@ -202,6 +222,8 @@ def materialize(row, item, catalogues, now):
     result['planned']=bool(start and start>_date(now))
     if start and end and end<=start:
         raise Failure(INVALID)
+    if row.get('validThrough') and end and end>_date(row['validThrough']):
+        raise Failure(INVALID)
     if not start and not end and re.search(r'\b(?:manana|proxim[oa]|\d+ de (?:'+'|'.join(MONTHS)+r'))\b',text) and not row.get('stations'):
         raise Failure(INVALID)
     return {'network':net,'fingerprint':fingerprint(row),'extra':extra_row,'alert':{k:v for k,v in result.items() if k!='network'}}
@@ -210,7 +232,9 @@ def materialize(row, item, catalogues, now):
 def anchor_extras(rows, records):
     # Corroboration is not a second closure. Bind an overlapping segment to the
     # exact operator revision, even if a secondary page gives different dates.
-    primary=[a for a in records if not a['id'].startswith('extra:')]
+    # Only link evidence to a primary revision that actually survived validation.
+    validated={r['fingerprint'] for r in rows if not r['extra']}
+    primary=[a for a in records if not a['id'].startswith('extra:') and fingerprint(a) in validated]
     for r in rows:
         if not r['extra'] or r.get('anchor'):
             continue
@@ -233,6 +257,9 @@ def anchor_extras(rows, records):
 
 def display_end(alert):
     end=_date(alert.get('end'))
+    limit=_date(alert.get('validThrough'))
+    if limit:
+        end=min(end,limit) if end else limit
     # Keep early-closing notices visible after the usual end of service,
     # including notices already saved before this display rule took effect.
     return end+timedelta(minutes=30) if end and alert.get('closing') else end
@@ -323,9 +350,12 @@ def merge(network, feed, saved):
                      (a['start']==b['start'] and a['end']==b['end'] and a['kind']==b['kind'] and
                       ((a['segment'] and set(a['segment'])==set(b['segment'])) or (a['stations'] and set(a['stations'])==set(b['stations']))))))
         anchor=r.get('anchor') if not (a.get('closing') or a.get('opening')) else None
-        if anchor and anchor not in positions:
-            continue
-        pos=positions[anchor] if anchor else next((i for i,b in enumerate(out) if same(b)),None)
+        # An independently validated notice is not withdrawn merely because the
+        # matching primary revision has vanished. Its own source and expiry
+        # determine whether it is still visible; the anchor is a dedup hint.
+        pos=positions.get(anchor) if anchor else None
+        if pos is None:
+            pos=next((i for i,b in enumerate(out) if same(b)),None)
         if pos is None:
             out.append(dict(a,planned=bool(a['start'] and _date(a['start']).timestamp()>now)))
         elif a['start'] and _date(a['start']).timestamp()>now:
@@ -453,10 +483,22 @@ class Analysis:
         return dict(updatedAt=updated,stale=stale,partial=bool((saved.get('report') or {}).get('partial')),
                     alerts=[a for a in rows if a.get('kind')!='delay'])
 
-    def public(self,network):
-        feed = self.snapshot(network)
-        feed.pop('partial', None)  # Internal coverage signal, not a public API change.
-        return active_only(feed)
+    def public(self,network,live=None):
+        # For a fresh official feed, render deterministic closure/transfer and
+        # suspension evidence immediately. The exact analyzed revision can add
+        # a validated summary; the model is never a prerequisite for display.
+        if live and not live.get('stale') and live.get('updatedAt'):
+            feed=self.apply(network,live)
+            feed=dict(feed,alerts=[a for a in feed['alerts'] if a.get('kind')!='delay'
+                      and (a.get('summary') or a.get('kind') in ('closure','suspension','transferOnly','skipStop'))])
+            result=active_only(feed)
+        else:
+            feed = self.snapshot(network)
+            feed.pop('partial', None)  # Internal coverage signal, not a public API change.
+            result=active_only(feed)
+        if live is not None:
+            result['refreshInMs']=min(result['refreshInMs'],60000)
+        return result
 
     def audit(self,**event):
         entry=dict(at=timestamp(time.time()).isoformat(),model=self.model,**event)

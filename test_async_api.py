@@ -16,6 +16,24 @@ class API(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.close()
 
+    async def test_station_alert_from_live_source_before_any_model_analysis(self):
+        from unittest.mock import patch,Mock
+        from operations import Control
+        from incidents import timestamp
+        from test_analysis import ROW
+        with tempfile.TemporaryDirectory() as state:
+            self.http.control=Control(self.http,state,'http://127.0.0.1')
+            self.http.incidents=Mock()
+            self.http.incidents.get.return_value=dict(updatedAt=timestamp(time.time()).isoformat(),stale=False,
+                alerts=[dict(ROW,kind='transferOnly',lines=['1','2','3'],stations=[],affected=['627'])])
+            with patch('incident_analysis.analyze') as analyze:
+                resp=await self.client.get('/api/incidents?network=metro')
+                self.assertEqual(resp.status,200)
+                data=await resp.json();self.assertEqual(data['alerts'][0]['affected'],['627']);self.assertEqual(data['alerts'][0]['kind'],'transferOnly')
+                self.assertFalse(data['alerts'][0]['stations']);analyze.assert_not_called()
+                self.http.incidents.refresh.assert_not_called()
+                self.assertEqual(self.http.control.analysis.snapshot('metro')['alerts'],[])
+
     async def test_station_switch_restarts_at_en(self):
         from unittest.mock import patch, Mock
         with patch('server.official_get',return_value=Mock()) as get, patch('server.parse_arrivals',side_effect=[UpstreamError('empty'),{'source':'es'}, {'source':'en'}]):
