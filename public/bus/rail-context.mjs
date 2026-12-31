@@ -2,7 +2,7 @@ import {boardPath} from '../seo-locale.mjs';
 // Full-colour station links centered at their geographic point. Only
 // the visible badge is a hit target, not the entire pane or a larger halo.
 export const STATION_NAME_ZOOM=16;
-const CONTEXT_HIDE_ZOOM=19;
+const CONTEXT_MIN_ZOOM=12;
 const catalogues={metro:'/api/stations',renfe:'/api/renfe/stations'};
 export function railContext(map,L,primary,visible,activeStations=()=>[]){
  const pane=map.createPane('railContext');pane.style.zIndex='350';pane.style.pointerEvents='none';
@@ -13,16 +13,15 @@ export function railContext(map,L,primary,visible,activeStations=()=>[]){
   const focus=map.getContainer().contains(document.activeElement)&&document.activeElement.closest('.context-symbol')?.getAttribute('href');
   group.clearLayers();const z=map.getZoom(),names=z>=STATION_NAME_ZOOM;
   map.getContainer().classList.toggle('show-station-names',names);
-  // At maximum detail, leave the map to its primary transport network.
-  if(z>=CONTEXT_HIDE_ZOOM)return;
+  // At city overview scales, leave the map to its primary transport network.
+  if(z<=CONTEXT_MIN_ZOOM)return;
   const bounds=map.getBounds().pad(.1);
-  const cells=new Set(),labels=[];
+  const labels=[];
   for(const s of activeStations())if(Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&bounds.contains([s.lat,s.lon]))labels.push({...map.project([s.lat,s.lon],z),name:s.name});
   const locale=location.pathname.split('/')[1];
   for(const net of Object.keys(catalogues))for(const s of rows.get(net)||[]){
    if(!/^\d+$/.test(s.id)||!Number.isFinite(s.lat)||!Number.isFinite(s.lon)||!bounds.contains([s.lat,s.lon]))continue;
-   const p=map.project([s.lat,s.lon],z),cell=net+':'+Math.floor(p.x/36)+':'+Math.floor(p.y/36);
-   if(z<12){if(cells.has(cell))continue;cells.add(cell);}
+   const p=map.project([s.lat,s.lon],z);
    const icon=document.createElement('a');icon.className='context-symbol '+net;
    icon.href=boardPath(net,locale)+'?station='+encodeURIComponent(s.id);
    icon.dataset.stationId=s.id;

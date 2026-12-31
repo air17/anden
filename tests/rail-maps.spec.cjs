@@ -224,7 +224,7 @@ for(const net of ['bus','metro','renfe'])test(net+' active stop wins a direct ov
  await expect(map).toBeHidden();
 });
 
-for(const net of ['bus','metro','renfe'])test(net+' hides only contextual rail stations at zoom 19 and restores them on zoom out',async({page,context})=>{
+for(const net of ['bus','metro','renfe'])test(net+' hides contextual rail stations when zooming out to 12 and restores them when zooming in',async({page,context})=>{
  const primary=net==='bus'?{id:'6_10',name:'J. Ortega y Gasset',lat:40.430228,lon:-3.680596}:data(net).find(s=>s.name==='Sol');
  const others=['metro','renfe'].filter(n=>n!==net);
  for(const n of ['metro','renfe'])await page.route('**/api/'+(n==='metro'?'':'renfe/')+'stations',r=>{
@@ -243,14 +243,24 @@ for(const net of ['bus','metro','renfe'])test(net+' hides only contextual rail s
    await expect(map).not.toHaveAttribute('data-map-zoom',from);
   }
  };
- await zoom(18);
+ await zoom(19);
  for(const n of others)await expect(map.locator('.context-symbol.'+n)).toBeVisible();
  await expect(map.locator('.context-name')).toHaveCount(others.length);
- await zoom(19);
+ if(net!=='bus')await expect(map.locator('.rail-map-station-label:visible').first()).toBeVisible();
+ await zoom(16);
+ await expect(map.locator('.context-name')).toHaveCount(others.length);
+ await zoom(15);
+ await expect(map.locator('.context-name')).toHaveCount(0);
+ await zoom(13);
+ for(const n of others)await expect(map.locator('.context-symbol.'+n)).toBeVisible();
+ await zoom(12);
  await expect(map.locator('.rail-context-pin,.rail-name-pin')).toHaveCount(0);
  await expect(map.locator(main).first()).toBeVisible();
- if(net!=='bus')await expect(map.locator('.rail-map-station-label:visible').first()).toBeVisible();
- await zoom(18);
+ await zoom(6);
+ await expect(map.locator('.rail-context-pin,.rail-name-pin')).toHaveCount(0);
+ await expect(map.locator(main).first()).toBeVisible();
+ await zoom(13);
  for(const n of others)await expect(map.locator('.context-symbol.'+n)).toBeVisible();
+ await zoom(16);
  await expect(map.locator('.context-name')).toHaveCount(others.length);
 });
