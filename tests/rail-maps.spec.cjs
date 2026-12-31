@@ -205,10 +205,20 @@ for(const net of ['bus','metro','renfe'])test(net+' active stop wins a direct ov
  await page.goto('/en/'+net+'/'+(net==='bus'?'?stop=6_100':''));if(net!=='bus')await page.locator('#rail-map-card summary').click();
  const map=page.locator(net==='bus'?'#bus-map':'#rail-map'),shape=net==='bus'?'.bus-pin':'.rail-map-pin';
  await expect(map.locator('.location-dot,.rail-map-position')).toBeVisible();
- const logo=map.locator('a.context-symbol.'+other+'[data-station-id="'+contextId+'"]');await expect(logo).toBeVisible();await logo.scrollIntoViewIfNeeded();
- const b=await logo.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
- expect(await page.evaluate(([x,y,shape])=>!!document.elementFromPoint(x,y)?.closest(shape),[x,y,shape])).toBe(true);
- await page.mouse.click(x,y);
+ const selector='a.context-symbol.'+other+'[data-station-id="'+contextId+'"]';
+ // The context layer is repainted on moveend; don't hold a transient marker
+ // across the scroll, rectangle measurement and hit-test operations.
+ await map.scrollIntoViewIfNeeded();
+ let point;
+ await expect.poll(async()=>{
+  point=await map.evaluate((m,{selector,shape})=>{
+   const logo=m.querySelector(selector);if(!logo)return null;
+   const b=logo.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+   return b.width>0&&b.height>0&&document.elementFromPoint(x,y)?.closest(shape)?{x,y}:null;
+  },{selector,shape});
+  return !!point;
+ }).toBe(true);
+ await page.mouse.click(point.x,point.y);
  await expect.poll(()=>new URL(page.url()).pathname).toBe('/en/'+net+'/');
  if(net==='bus')await expect(page.locator('#stop-kind')).toContainText('732');else await expect(page.locator('#station-name')).toHaveText(primary.name);
  await expect(map).toBeHidden();
