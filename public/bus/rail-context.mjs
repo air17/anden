@@ -1,11 +1,11 @@
 import {boardPath} from '../seo-locale.mjs';
-// Full-colour station links anchored just above their geographic point. Only
+// Full-colour station links centered at their geographic point. Only
 // the visible badge is a hit target, not the entire pane or a larger halo.
-export const STATION_NAME_ZOOM=15;
+export const STATION_NAME_ZOOM=16;
 const catalogues={metro:'/api/stations',renfe:'/api/renfe/stations'};
 export function railContext(map,L,primary,visible,activeStations=()=>[]){
- const pane=map.createPane('railContext');pane.style.zIndex='625';pane.style.pointerEvents='none';
- const titlePane=map.createPane('railContextNames');titlePane.style.zIndex='620';titlePane.style.pointerEvents='none';
+ const pane=map.createPane('railContext');pane.style.zIndex='350';pane.style.pointerEvents='none';
+ const titlePane=map.createPane('railContextNames');titlePane.style.zIndex='345';titlePane.style.pointerEvents='none';
  const group=new L.LayerGroup().addTo(map),rows=new Map(),pending=new Set();let frame=0;
  function paint(){
   frame=0;if(!visible()||map.getContainer().dataset.quickZoomActive==='true')return;
@@ -26,16 +26,15 @@ export function railContext(map,L,primary,visible,activeStations=()=>[]){
    // A native link supports touch, keyboard and opening a board in a new tab.
    L.DomEvent.disableClickPropagation(icon);
    const nearby=names?labels.filter(q=>Math.abs(p.x-q.x)<70&&Math.abs(p.y-q.y)<15):[];
-   const size=names?26:20;
+   const size=z>=15?26:20;
    if(names&&!nearby.some(q=>q.name===s.name)){
     // Never paint a station name over another station's network badge.
-    const name=icon.cloneNode(false);name.className='context-name';name.tabIndex=-1;name.textContent=s.name;
-    L.DomEvent.disableClickPropagation(name);
+    const name=document.createElement('span');name.className='context-name';name.setAttribute('aria-hidden','true');name.textContent=s.name;
     new L.Marker([s.lat,s.lon],{pane:'railContextNames',interactive:false,keyboard:false,alt:'',
-     icon:new L.DivIcon({className:'rail-name-pin',html:name,iconSize:[0,0],iconAnchor:[0,size+7+Math.min(nearby.length,3)*14]})}).addTo(group);
+     icon:new L.DivIcon({className:'rail-name-pin',html:name,iconSize:[0,0],iconAnchor:[0,size/2+3+Math.min(nearby.length,3)*14]})}).addTo(group);
     labels.push({...p,name:s.name});
    }
-   new L.Marker([s.lat,s.lon],{pane:'railContext',interactive:false,keyboard:false,alt:'',icon:new L.DivIcon({className:'rail-context-pin',html:icon,iconSize:[size,size],iconAnchor:[size/2,size+3]})}).addTo(group);
+   new L.Marker([s.lat,s.lon],{pane:'railContext',interactive:false,keyboard:false,alt:'',icon:new L.DivIcon({className:'rail-context-pin',html:icon,iconSize:[size,size],iconAnchor:[size/2,size/2]})}).addTo(group);
   }
   if(focus)pane.querySelector('a[href="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
  }

@@ -88,12 +88,11 @@ body>.theme-control{margin:24px auto 0;max-width:400px;border-top:1px solid var(
 .effective-select-value>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .effective-select-value[hidden]{display:none!important}
 
-/* Landmarks stay above clusters without trapping clicks in the surrounding pane. */
-.rail-context-pin,.rail-name-pin{pointer-events:none;--rail-plate:#fff;--rail-edge:#6b7683;--rail-ink:#223143}
-.rail-context-pin .context-symbol{display:block;position:relative;width:100%;height:100%;box-sizing:border-box;pointer-events:auto;cursor:pointer;border:1px solid var(--rail-edge);border-radius:6px;background-color:var(--rail-plate);box-shadow:0 1px 3px #16202f55;text-decoration:none}
-.context-symbol::before{content:"";position:absolute;inset:2px;background:center/contain no-repeat}
+/* The context layers are below the active network; only a logo receives clicks. */
+.rail-context-pin,.rail-name-pin,.rail-name-pin *{pointer-events:none}
+.rail-context-pin .context-symbol{display:block;position:relative;width:100%;height:100%;pointer-events:auto;cursor:pointer}
+.context-symbol::before{content:"";position:absolute;inset:0;background:center/contain no-repeat}
 .context-symbol.metro::before{background-image:url('/operator-metro.png')}.context-symbol.renfe::before{background-image:url('/operator-cercanias.svg')}
-.context-symbol::after{content:"";position:absolute;bottom:-4px;left:calc(50% - 3px);width:5px;height:5px;transform:rotate(45deg);background:var(--rail-plate);border:solid var(--rail-edge);border-width:0 1px 1px 0}
 .context-symbol:focus-visible{outline:3px solid #1267c2;outline-offset:2px}
-.rail-name-pin .context-name{position:absolute;pointer-events:auto;text-decoration:none;bottom:0;left:0;transform:translateX(-50%);box-sizing:border-box;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 4px;border:1px solid var(--rail-edge);border-radius:4px;background:var(--rail-plate);color:var(--rail-ink);font:600 11px/1.2 system-ui,sans-serif}
-[data-theme=dark] :is(.rail-context-pin,.rail-name-pin){--rail-plate:#eaf0f4;--rail-edge:#526170;--rail-ink:#1b2936}
+.rail-name-pin .context-name{position:absolute;bottom:0;left:0;transform:translateX(-50%);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#263744;font:600 11px/1.2 system-ui,sans-serif;text-shadow:0 1px 2px #fff,0 -1px 2px #fff,1px 0 #fff,-1px 0 #fff}
+[data-theme=dark] .rail-name-pin .context-name{color:#f3f6f8;text-shadow:0 1px 2px #1b252e,0 -1px 2px #1b252e,1px 0 #1b252e,-1px 0 #1b252e}
