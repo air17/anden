@@ -150,3 +150,33 @@ for(const net of ['bus','metro','renfe'])test(net+' live position lifecycle and 
  await expect.poll(()=>page.evaluate(()=>gps.watches.length)).toBe(3);
  await fix(2,40.4052,-3.6951);await expect(dot).toBeVisible();
 });
+
+// Exercise native station links through the public application, not just DOM
+// counts: the old, tiny badges existed but were hidden behind stop clusters.
+for(const [net,target,id,zoom,scheme] of [
+ ['bus','metro','539',13,'dark'],['bus','renfe','18000',16,'light'],
+ ['metro','renfe','18000',15,'dark'],['renfe','metro','539',15,'light'],
+])test(net+' → '+target+': full-colour station opens exact board at z'+zoom,async({page,context})=>{
+ const row=data(target).find(s=>s.id===id);
+ await page.setViewportSize({width:390,height:830});await page.emulateMedia({colorScheme:scheme});
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:row.lat,longitude:row.lon});
+ for(const n of ['metro','renfe'])await page.route('**/api/'+(n==='metro'?'':'renfe/')+'stations',r=>r.fulfill({json:{stations:data(n)}}));
+ if(net==='bus')await page.route('**/api/bus/stops',r=>r.fulfill({json:JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(join(__dirname,'..','data/bus-catalogue.json.gz'))))}));
+ await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')}));
+ await page.goto('/ru/'+net+'/');if(net!=='bus')await page.locator('#rail-map-card summary').click();
+ const map=page.locator(net==='bus'?'#bus-map':'#rail-map');await expect(map.locator('.location-dot,.rail-map-position')).toBeVisible();
+ while(Number(await map.getAttribute('data-map-zoom'))>zoom){
+  const from=await map.getAttribute('data-map-zoom');await map.locator('.leaflet-control-zoom-out').click();
+  await expect(map).not.toHaveAttribute('data-map-zoom',from);
+ }
+ await expect(map).toHaveAttribute('data-map-zoom',String(zoom));
+ const link=map.locator('a.context-symbol.'+target+'[data-station-id="'+id+'"]');
+ await expect(link).toHaveAttribute('href','/ru/'+target+'/?station='+id);
+ await expect(link).toBeVisible();await expect(link).toHaveCSS('opacity','1');
+ const visual=await link.evaluate(el=>({image:getComputedStyle(el,'::before').backgroundImage,filter:getComputedStyle(el,'::before').filter,width:el.offsetWidth}));
+ expect(visual.image).toContain(target==='metro'?'operator-metro.png':'operator-cercanias.svg');expect(visual.filter).toBe('none');expect(visual.width).toBeGreaterThanOrEqual(20);
+ if(zoom<15)await expect(map.locator('.context-name:visible,.rail-map-station-label:visible')).toHaveCount(0);
+ const nav=page.waitForRequest(r=>r.isNavigationRequest()&&new URL(r.url()).searchParams.get('station')===id);
+ if(net==='renfe'){await link.focus();await page.keyboard.press('Enter');}else await link.click();
+ await nav;await expect.poll(()=>new URL(page.url()).pathname).toBe('/ru/'+target+'/');await expect(page.locator('#station-name')).toHaveText(row.name);
+});
